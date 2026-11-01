@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-02 — check-sw.mjs must be re-verified on every serwist upgrade
+
+- **Decision:** `scripts/check-sw.mjs` depends on serwist's built output; re-verify it by deleting the `/api` matcher and confirming the check fails whenever serwist is upgraded.
+- **Why:** the script identifies the minified handler class by its behaviour (fetches, never touches a cache) and the precache manifest by its quoting style. A new serwist version could change either and make the check pass for the wrong reason.
+- **Decided by:** team lead, after review fix 2.
+
 ## 2026-11-02 — Dependencies added in T01 are approved
 
 - **Decision:** keep `@types/better-sqlite3` (dev) and the `@types/node` bump from `^20` to `^22` (dev). Both were added in T01 (`7ebfad1`) without the ask that CLAUDE.md requires.

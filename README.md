@@ -14,10 +14,10 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 2 Nov 2026, after audit-fix batch 3 of 3.
+> Updated after every task. Last update: 2 Nov 2026, after the T03 review and its five fixes.
 
-**Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built and curl-verified, awaiting the team lead's confirmation.
-**Working on:** nothing in progress. T03 is waiting for confirmation; T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
+**Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed and curl-verified; its three blocking review findings are fixed. Not accepted.
+**Working on:** nothing in progress. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
 **Next up:** T04, the map page. It cannot be verified without the ward bounding box and a phone with the Chrome flag set.
 
 ### Tasks
@@ -28,7 +28,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 |---|---|---|
 | T01 | Scaffold, pinned deps, `/api/hazards` stub | **Accepted** by the team lead on 2 Nov 2026 |
 | T02 | State machine (`src/lib/state.ts`) and chip texts | Committed, not accepted. Automated tests green. **Acceptance pending final review of plan section 4** |
-| T03 | Gateway API and SQLite | Built. 209 tests pass; the plan's four curls and the three Done-when checks pass against `npm run build && npm start`. **Awaiting confirmation** |
+| T03 | Gateway API and SQLite | Built, then hardened in three audit batches, then reviewed (verdict: request changes) and the three blocking findings fixed in `017c40b..4394acf`. `npm run check` passes (385 tests); the plan's four curls and three Done-when checks pass against the production build. **Not accepted**: awaiting the team lead and the Next.js expert's review of the critical files |
 | T04 | Map page | Not started. Needs ward bbox and a phone |
 | T05 | Offline pack (service worker, PMTiles) | Not started |
 | T06 | IndexedDB queue and one-tap SOS | Not started |
@@ -42,6 +42,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 
 ### Done so far
 
+- T03 review fixes, 2 Nov (`017c40b..4394acf`, five small commits, nothing accepted): `.env.example` restored and guarded by a test after batch 1 had emptied it; `scripts/check-sw.mjs` runs after every `next build` and fails the build if the worker could cache `/api` (proved by deleting the matcher); TASKS.md T02 Done-when amended to "every illegal pair (11) plus unknown inputs" on the team lead's decision; `npm run check` added (`tsc`, lint, tests, build); the four optional findings are listed in TASKS.md as follow-ups R4 to R7. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Audit fixes, batch 3 of 3 (nothing here is accepted): stack packages are pinned to exact versions, with a test that rejects `^` and checks the lockfile agrees; the service-worker `/api` matcher now also covers bare `/api` and is tested, and the built `sw.js` was checked for it; `public/sw.js` is on the ESLint ignore list, so `npm run lint` now passes; placeholder 192 and 512 icons are in the manifest (a flat red square, replace before submission); unsupported methods answer 405 with `Allow` and `Cache-Control: no-store`, and each route answers `OPTIONS` itself.
 - Audit fixes, batch 2 of 3 (nothing here is accepted): an event log (`report_events`) is written in the same database transaction as every insert and state change, and a failed event write rolls the change back; Clear is now per edge (one Clear clears every open report on that edge, one event row each); `clear` is legal from `received` as well as `confirmed` (the one `state.ts` change, approved by the team lead, so T02 is now even less "accepted": its contract changed); `GET /api/status` and `GET /api/hazards` carry `server_time`, POST receipts are unchanged. A database from before this batch is refused (schema version 2). Known gaps: events record no actor (the PIN is shared), and nothing stops the database from editing event rows.
 - Audit fixes for T01 to T03, batch 1 of 3 (nothing here is accepted). **Correction, 2 Nov:** this batch emptied `.env.example` by mistake (a bad edit truncated it); it was reported as having gained a PIN note. The review caught it; the file is restored with its six placeholder lines plus the PIN and `DB_PATH` notes, and a test now guards it. The rest of the batch: weak or placeholder `VERIFIER_PIN` is treated as unset (401); the 16 KB body cap now holds while the stream is read, with or without `Content-Length`; `foreign_keys` on and WAL verified; all five routes export `runtime = "nodejs"` and `dynamic = "force-dynamic"`; a 503 logs only the route and an error code; `DB_PATH` is made absolute and printed at server start; field caps (`edge_id`, `app_version`, `accuracy_m`, `created_at`); a database check that ties report kind to state; `chipText` returns `null` for an unknown language or state; `device_id` is no longer returned by `/api/reports`. A database file from before this batch is refused (move it aside; there is no migration yet). Batches 2 (audit trail, edge-wide Clear, `server_time`) and 3 (pinned versions, service-worker test, lint ignore, icons, 405 headers) are next.
