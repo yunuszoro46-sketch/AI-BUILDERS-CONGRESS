@@ -14,10 +14,10 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 2 Nov 2026, after T02 corrections.
+> Updated after every task. Last update: 2 Nov 2026, T01 accepted.
 
-**Stage:** Gate 1, offline core (due 2 Nov). 2 of 7 tasks built; T01 still pending explicit confirmation.
-**Working on:** nothing in progress. T02 is committed but not accepted: acceptance is held until T01 is confirmed and the contract is reviewed (see "Blocked on").
+**Stage:** Gate 1, offline core (due 2 Nov). 2 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted.
+**Working on:** starting T03. T02 stays "committed, not accepted" until the final review of plan section 4 is done (see "Blocked on").
 **Next up:** T03, the gateway API and SQLite.
 
 ### Tasks
@@ -26,8 +26,8 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 
 | Task | What | Status |
 |---|---|---|
-| T01 | Scaffold, pinned deps, `/api/hazards` stub | Built, tests and build green. Awaiting confirmation |
-| T02 | State machine (`src/lib/state.ts`) and chip texts | Committed. Automated tests green. **Acceptance pending T01 confirmation and final contract review** |
+| T01 | Scaffold, pinned deps, `/api/hazards` stub | **Accepted** by the team lead on 2 Nov 2026 |
+| T02 | State machine (`src/lib/state.ts`) and chip texts | Committed, not accepted. Automated tests green. **Acceptance pending final review of plan section 4** |
 | T03 | Gateway API and SQLite | Not started |
 | T04 | Map page | Not started. Needs ward bbox and a phone |
 | T05 | Offline pack (service worker, PMTiles) | Not started |
@@ -43,7 +43,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 ### Done so far
 
 - T02 (committed, not yet accepted): `transition(current, event)` in `src/lib/state.ts`, a branched lifecycle (SOS: saved, gateway, acknowledged. Hazard: saved, gateway, confirmed, cleared) with 4 events (gateway_receipt, acknowledge, confirm, clear). Repeating an event returns the same state; every other pair throws. Five chips in Bangla and English in `src/lib/strings.ts`. The contract is in plan section 4. It checks lifecycle legality only: report kind, authorisation and receipt evidence must be validated by the caller. 86 tests pass; type check and build pass; `npm run lint` fails, but only on the generated `public/sw.js`, and it fails the same way at the T01 commit.
-- T01: Next.js 15 app builds and serves. `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`. Service worker is set up and never caches `/api/*`.
+- T01 (accepted 2 Nov): Next.js 15 app builds and serves. `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`. Service worker is set up and never caches `/api/*`.
 
 ### Not built yet
 
@@ -51,8 +51,7 @@ Everything a user would see: the map, SOS button, offline queue, sync, status ch
 
 ### Blocked on
 
-- Team lead to explicitly confirm T01. T02 is not recorded as accepted until then.
-- Final contract review of plan section 4 ("State machine contract") by the team lead.
+- Final review of plan section 4 ("State machine contract") by the team lead. T02 is not accepted until then.
 - Independent Bangla usability review of the five chip texts. The current Bangla is the initial approved product copy.
 - A decision on the `cleared` chip colour (none assigned yet).
 - `npm run lint` fails on generated `public/sw.js` (same at T01). Not fixed.
