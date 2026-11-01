@@ -18,7 +18,7 @@ Session opener, every time:
 - [ ] **T01 Scaffold.** `create-next-app` with TypeScript, App Router, Tailwind, src dir. Install pinned deps (CLAUDE.md). `next.config.ts` with serwist and `serverExternalPackages`. Folder layout per CLAUDE.md. `public/manifest.json`. `.env.example` with `VERIFIER_PIN=` and `GROQ_API_KEY=` placeholders.
   Done when: `npm run build` succeeds; `npm start` serves `/`; `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`.
 
-- [ ] **T02 State machine.** `src/lib/state.ts` exporting `transition(current: State, event: Event): State` that throws on any illegal move, plus `src/lib/strings.ts` with the four chip texts in bn and en exactly as plan §4. Vitest file covering every legal transition and every illegal one (including backwards).
+- [ ] **T02 State machine.** `src/lib/state.ts` exporting `transition(current: State, event: Event): State` that throws on any illegal move, plus `src/lib/strings.ts` with the five chip texts (saved, gateway, acknowledged, confirmed, cleared) in bn and en exactly as plan §4. Vitest file covering every legal transition and every illegal one (including backwards).
   Done when: `npm test` green; the test file lists at least 12 illegal transitions.
 
 - [ ] **T03 Gateway API.** `src/lib/db.ts` (better-sqlite3, WAL, schema from plan §4 with `state`, `received_at`, `cleared_reason`). Routes: `POST /api/report` (validate, insert once, repeat id returns original receipt, 400 with reason on bad body, never 500), `GET /api/status/[id]`, `GET /api/hazards` (one row per edge, strongest state, cleared omitted), `GET /api/reports` (PIN header), `POST /api/verify/[id]` (PIN, body `{state, reason?}`, uses `transition()` server-side, rejects illegal). All `force-dynamic`.

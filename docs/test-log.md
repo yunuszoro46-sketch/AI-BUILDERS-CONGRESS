@@ -37,5 +37,25 @@ Record only what was actually run. Every row needs a date, a phone, and a screen
 | T13 | Malformed report in queue | others sync, 400 marked | | | |
 | T14 | Clear a confirmed hazard | route restores, reason stored | | | |
 
+## Automated checks (npm, no phone)
+Run on the dev machine (Node 22.23). These are not the acceptance tests above.
+
+| Date | Task | Command | Result |
+|---|---|---|---|
+| 1 Nov 2026 | T01 baseline | `npm test` / `npm run build` / `npm start` + curl | 2 tests pass; build ok; `GET /` 200; `GET /api/hazards` returns `{as_of, hazards: []}` |
+| 2 Nov 2026 | T02 corrections | `npm test` | 86 passed, 0 failed, 0 todo (3 files) |
+| 2 Nov 2026 | T02 corrections | `npx tsc --noEmit` | exit 0, no errors |
+| 2 Nov 2026 | T02 corrections | `npm run build` | exit 0 |
+| 2 Nov 2026 | T02 corrections | `npm run lint` | **FAILED, exit 1**: 1 error + 69 warnings, all in generated `public/sw.js` |
+| 2 Nov 2026 | T02 corrections | lint baseline | Checked out T01 commit `7ebfad1` in a separate worktree, built it, ran `npm run lint`: also exit 1, same 70 problems (1 error, 69 warnings), all in generated `public/sw.js`. `sw.ts`, `next.config.ts`, `package.json` unchanged since T01. `npx eslint src vitest.config.mts next.config.ts` exits 0. `public/sw.js` was not edited and no check was suppressed |
+| 2 Nov 2026 | T02 corrections | transition coverage | 4 legal, 4 repeats, 12 illegal = all 20 state/event pairs once; 24 unknown-runtime-value cases; 5 report-kind boundary-limitation tests (1 arity check + 4 accepted-without-kind/evidence cases) |
+
+Notes on how T02 was produced:
+- The state machine and English chips were first written on 1 Nov against decisions made in chat (5 states, 4 events, repeats return the same state). The contract table in plan section 4 was written on 2 Nov, after that first implementation, and the code and tests were then corrected to match it. It was not produced before the original implementation.
+- The 1 Nov entries for `npm test` (61 pass, 1 todo) are superseded by the 2 Nov results above.
+- T01 acceptance is still pending explicit confirmation. T02 acceptance is held until then and until the contract is reviewed.
+
 ## Bangla string sign-off
+The Bangla chip text in `src/lib/strings.ts` (5 chips) is the initial approved product copy, supplied by the team lead on 2 Nov 2026. **Independent Bangla usability review is still pending.**
+
 Signed off by: ___ on ___

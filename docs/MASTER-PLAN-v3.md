@@ -65,13 +65,68 @@ One plan, merged from the Master Plan v2 brief, the Pre-Build Plan (28 Oct) and 
 
 **Report object (phone → gateway).** `{ id: uuid, kind: 'sos' | 'hazard', device_id: uuid, created_at: ISO, lat, lon, accuracy_m, location_source: 'gnss' | 'manual', people?: '1' | '2-5' | '6+', situation?: 'trapped' | 'injured' | 'fire' | 'medical' | 'other' | 'unknown', hazard_type?: 'blocked' | 'flood' | 'fire', edge_id?: string, note?: string (≤140), lang: 'bn' | 'en', app_version }`
 
-**Phone states and fixed chip text.** `saved` "Saved on this phone. Waiting for connection." (amber) · `gateway` "Received by ward gateway at HH:MM." (blue) · `acknowledged` "A responder has seen this." (green) · `confirmed` "Confirmed by a verifier." (green).
+**Phone states and fixed chip text.** Five states, one chip each; exact text in both languages is in "State machine contract" below. Colours as before: `saved` amber · `gateway` blue · `acknowledged` green · `confirmed` green. `cleared` has no colour assigned yet.
 
 **Gateway states.** `received` → `acknowledged` (SOS) or `confirmed` → `cleared` (hazard). Cleared edges are omitted from `/api/hazards`; the phone replaces its hazard list in one transaction, so the edge drops out on the next sync. Cleared rows keep their history and the reason.
 
 **Endpoints.** `POST /api/report` · `GET /api/status/:id` · `GET /api/hazards` (one row per edge, strongest state) · `GET /api/reports` (PIN) · `POST /api/verify/:id` body `{state, reason?}` (PIN, rejects illegal transitions) · `POST /api/classify` (internal, Tier 2).
 
 **Clocks.** Gateway sets `received_at` and orders by it. Phone sets `created_at`. Dashboard shows both; flags "phone clock ahead" if `created_at` \> `received_at` + 5 min.
+
+### State machine contract (`src/lib/state.ts`, T02)
+
+*Added 2 Nov 2026 on the team lead's approval. The code was first written on 1 Nov against decisions agreed in chat; this table was written afterwards to match it and then corrected.*
+
+This is a **branched lifecycle**, not a linear delivery ledger. Delivery progress (`saved` → `gateway`) and incident disposition (`acknowledged`, `confirmed`, `cleared`) are different things: gateway receipt is not responder acknowledgement, hazard confirmation is not SOS acknowledgement, and clearing a hazard is not cancellation of anything.
+
+- SOS: `saved` → `gateway` → `acknowledged`
+- Hazard: `saved` → `gateway` → `confirmed` → `cleared`
+
+`acknowledged` and `cleared` are terminal only within this MVP contract. Later tasks may add states.
+
+| State | Report kind | Meaning |
+|---|---|---|
+| `saved` | both | Stored on this phone only. Written only by the Save action, never by `transition()`. |
+| `gateway` | both | The gateway returned a receipt for this report. |
+| `acknowledged` | SOS | A verifier has seen this SOS. |
+| `confirmed` | hazard | A verifier confirmed this hazard. |
+| `cleared` | hazard | An authorised verifier marked this specific hazard as cleared and recorded a reason. |
+
+| Event | Moves | Evidence the **caller** must validate before calling |
+|---|---|---|
+| `gateway_receipt` | `saved` → `gateway` | A validated gateway response matched to the submitted report (id), carrying the receipt time. |
+| `acknowledge` | `gateway` → `acknowledged` | Report kind is `sos`; the actor is an authorised verifier. |
+| `confirm` | `gateway` → `confirmed` | Report kind is `hazard`; the actor is an authorised verifier. |
+| `clear` | `confirmed` → `cleared` | Report kind is `hazard`; the actor is an authorised verifier; a reason is recorded. |
+
+**Duplicates and stale events.** Applying the event that produced the current state returns that same state (`gateway` + `gateway_receipt` → `gateway`). Every other state/event pair throws, including stale or out-of-order events (`confirmed` + `gateway_receipt`), backward moves and cross-branch moves. Of the 20 pairs: 4 move, 4 repeat, 12 throw. The synchronisation layer must catch these errors and handle duplicate or out-of-order responses without rolling state back and without crashing.
+
+**What `transition()` does not do.** It checks lifecycle legality only. It does not authenticate anyone, prove that a receipt is genuine, know the report kind, store anything, or keep a history. The signature `transition(current: State, event: Event): State` is locked and takes no report kind, so `transition("gateway", "confirm")` is accepted for an SOS; that is a boundary limitation, not validity.
+
+**Mandatory acceptance criterion for the caller / API layer (T03, T07, T11).** Before invoking `transition()` it must validate report kind, authorisation, and event evidence:
+
+- A PIN value supplied by a client is not proof of authorisation.
+- A response containing `node === "gateway"` alone is not sufficient proof of receipt. The caller validates the response and matches its receipt to the submitted report.
+- `transition()` provides none of these security guarantees.
+
+**Failed communication.** There is no network-failure event. A failed request leaves the stored state unchanged and never calls a success transition.
+
+**Records.** Changing lifecycle state does not authorize deletion of receipt evidence. Persistent receipt and event history are outside T02.
+
+**Chip text** (exact; one strings file; the Bangla text is the initial approved product copy, independent Bangla usability review is still pending):
+
+| State | English | Bangla |
+|---|---|---|
+| `saved` | Saved on this phone. Waiting for connection. | এই ফোনে সংরক্ষিত আছে। সংযোগের অপেক্ষায়। |
+| `gateway` | Received by ward gateway at HH:MM. | HH:MM-এ ওয়ার্ড গেটওয়ে রিপোর্টটি পেয়েছে। |
+| `acknowledged` | A responder has seen this. | একজন উদ্ধারকর্মী এই রিপোর্টটি দেখেছেন। |
+| `confirmed` | Confirmed by a verifier. | একজন যাচাইকারী বিপদের রিপোর্টটি নিশ্চিত করেছেন। |
+| `cleared` | Marked cleared by a verifier. Area safety is not guaranteed. | একজন যাচাইকারী বিপদ কেটে গেছে বলে চিহ্নিত করেছেন। এলাকাটি নিরাপদ—এমন নিশ্চয়তা নেই। |
+
+- **`gateway` time.** HH:MM comes from the recorded gateway receipt (`received_at`, an ISO-8601 timestamp with a `Z` or numeric offset), shown in Asia/Dhaka time. It is never the current time or render time. If no valid receipt time exists, no gateway chip text is produced; a time is never invented.
+- **`cleared` meaning.** An authorised verifier marked this specific hazard as cleared and recorded a reason. It does not certify the surrounding area, erase the report, or establish a safe route.
+- **`cleared` display.** The phone shows this chip only after receiving the corresponding validated update. Until then it keeps its last-known state. Synchronisation is not part of T02.
+
 ### Invariants (paste into CLAUDE.md)
 
 1.  Only the Save action writes `saved`. Only the sync code writes `gateway`, and only when the response has `node = 'gateway'`.
