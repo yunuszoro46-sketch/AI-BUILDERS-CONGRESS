@@ -77,13 +77,12 @@ describe("transition: illegal moves throw", () => {
     expect(() => transition(current, event)).toThrow(IllegalTransitionError);
   });
 
-  // TASKS.md T02 asks for at least 12 identifiable illegal cases. Letting `gateway + clear` through
-  // leaves 11 illegal state/event pairs, so the 12 is now met only by also counting the unknown
-  // state and unknown event rejections below. Say so here rather than relax the floor quietly.
-  it("lists exactly 11 illegal pairs, and at least 12 illegal cases once unknown inputs are counted", () => {
-    const UNKNOWN_INPUT_CASES = BAD.length * 2; // each value tried as a state and as an event
+  // TASKS.md T02 Done-when (amended 2 Nov 2026, docs/DECISIONS.md): every illegal state/event
+  // pair, which is 11 now that `clear` is legal from `gateway` and `confirmed`, plus unknown
+  // runtime inputs (the BAD list, each value tried as a state and as an event).
+  it("covers every illegal state/event pair (11) plus unknown runtime inputs", () => {
     expect(ILLEGAL.length).toBe(11);
-    expect(ILLEGAL.length + UNKNOWN_INPUT_CASES).toBeGreaterThanOrEqual(12);
+    expect(BAD.length).toBeGreaterThan(0);
   });
 
   it("legal + repeats + illegal covers all 20 state/event pairs exactly once", () => {

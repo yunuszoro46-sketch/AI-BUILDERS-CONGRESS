@@ -19,7 +19,7 @@ Session opener, every time:
   Done when: `npm run build` succeeds; `npm start` serves `/`; `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`.
 
 - [ ] **T02 State machine.** `src/lib/state.ts` exporting `transition(current: State, event: Event): State` that throws on any illegal move, plus `src/lib/strings.ts` with the five chip texts (saved, gateway, acknowledged, confirmed, cleared) in bn and en exactly as plan §4. Vitest file covering every legal transition and every illegal one (including backwards).
-  Done when: `npm test` green; the test file lists at least 12 illegal transitions.
+  Done when: `npm test` green; the test file lists every illegal state/event pair (11, since `clear` is legal from `gateway` and from `confirmed`) plus unknown runtime inputs. *Amended 2 Nov 2026 on the team lead's decision (docs/DECISIONS.md); it said "at least 12 illegal transitions".*
 
 - [ ] **T03 Gateway API.** `src/lib/db.ts` (better-sqlite3, WAL, schema from plan §4 with `state`, `received_at`, `cleared_reason`). Routes: `POST /api/report` (validate, insert once, repeat id returns original receipt, 400 with reason on bad body, never 500), `GET /api/status/[id]`, `GET /api/hazards` (one row per edge, strongest state, cleared omitted), `GET /api/reports` (PIN header), `POST /api/verify/[id]` (PIN, body `{state, reason?}`, uses `transition()` server-side, rejects illegal). All `force-dynamic`.
   Done when: the four curls in plan §4 behave; 10 POSTs with one id → 1 row and 10 byte-identical receipts; malformed body → 400; wrong PIN → 401.
