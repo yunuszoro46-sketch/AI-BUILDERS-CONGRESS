@@ -1,0 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+// CLAUDE.md says npm test must be green before every commit; the review asked for one command
+// that runs every automated check in the order a commit should pass them.
+const pkg = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../package.json"), "utf8"));
+
+describe("package.json scripts", () => {
+  it("check runs type check, lint, tests and the build, in that order", () => {
+    expect(pkg.scripts.check).toBe("tsc --noEmit && npm run lint && npm test && npm run build");
+  });
+
+  it("build runs the service-worker check after next build", () => {
+    expect(pkg.scripts.build).toBe("next build && node scripts/check-sw.mjs");
+  });
+});
