@@ -80,6 +80,8 @@ Run on the dev machine (Node 22.23). These are not the acceptance tests above.
 | 2 Nov 2026 | Audit fixes, batch 3 | built `public/sw.js` | Contains `"/api"===t\|\|t.startsWith("/api/")` wired to `NetworkOnly`. 23 precache entries: none is `/api` or under `/api/`; 5 are static chunks with "api" in the path; both icons are precached |
 | 2 Nov 2026 | Audit fixes, batch 3 | probes P1-P6 and live OPTIONS | P1 401 (was 200). P2 every 405 has `allow` and `cache-control: no-store`; the unknown-path 404 is still HTML. P3 120 MB chunked POST: 400, peak RSS 223,288 to 223,568 kB. P4 400. P5 Clear empties the edge and B answers 200. P6 5 event rows, no `device_id`. OPTIONS 204 with the true `Allow` on all 5 routes |
 
+| 2 Nov 2026 | Review fix 1 | defect record | Batch 1 (`6f02f89`) emptied `.env.example`: the edit opened the file for writing before reading it. The batch report claimed a PIN note had been added; the `cat` in that same step printed nothing and was not noticed. Found by the T03 review (finding 1). Restored: six placeholder lines plus the PIN and `DB_PATH` notes. New test `src/lib/env-example.test.ts`: 7 of 8 failed on the empty file, 8 of 8 pass after the restore |
+
 Not tested: a phone talking to the gateway, load with many simultaneous clients, power loss, a wrong system clock.
 
 Notes on how T02 was produced:
