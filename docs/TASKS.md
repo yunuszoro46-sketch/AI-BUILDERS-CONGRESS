@@ -1,0 +1,74 @@
+# QuakeShield tasks
+
+One task per Claude Code session, in order. Tick the box only after the "Done when" is confirmed on a real phone (or by curl for API tasks). Commit after each tick.
+
+Session opener, every time:
+> Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
+
+## Before T01 (by hand, not Claude Code)
+- [ ] Spike S1: Chrome flag set on 2 test phones; service worker registers, geolocation prompts, `crypto.randomUUID()` works. Record phone model, Android and Chrome versions in `docs/test-log.md`.
+- [ ] Spike S2: gateway device chosen (spare Android hotspot / laptop + loopback / travel router). Record hotspot IP and walk-away range.
+- [ ] Spike S3: airplane mode + Wi-Fi on, joined to the gateway for 10 min, stays connected.
+- [ ] Ward chosen by walking it. `data/ward.json` has name, bbox (west, south, east, north), OSM extract date.
+- [ ] `data/facilities.json`: 3 hospitals + 2 open spaces, each with lat, lon, phone, verified_by, verified_on.
+- [ ] Names filled in for the four roles in `docs/MASTER-PLAN-v3.md` §7.
+
+## Gate 1: offline core, by Sun 2 Nov
+
+- [ ] **T01 Scaffold.** `create-next-app` with TypeScript, App Router, Tailwind, src dir. Install pinned deps (CLAUDE.md). `next.config.ts` with serwist and `serverExternalPackages`. Folder layout per CLAUDE.md. `public/manifest.json`. `.env.example` with `VERIFIER_PIN=` and `GROQ_API_KEY=` placeholders.
+  Done when: `npm run build` succeeds; `npm start` serves `/`; `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`.
+
+- [ ] **T02 State machine.** `src/lib/state.ts` exporting `transition(current: State, event: Event): State` that throws on any illegal move, plus `src/lib/strings.ts` with the four chip texts in bn and en exactly as plan §4. Vitest file covering every legal transition and every illegal one (including backwards).
+  Done when: `npm test` green; the test file lists at least 12 illegal transitions.
+
+- [ ] **T03 Gateway API.** `src/lib/db.ts` (better-sqlite3, WAL, schema from plan §4 with `state`, `received_at`, `cleared_reason`). Routes: `POST /api/report` (validate, insert once, repeat id returns original receipt, 400 with reason on bad body, never 500), `GET /api/status/[id]`, `GET /api/hazards` (one row per edge, strongest state, cleared omitted), `GET /api/reports` (PIN header), `POST /api/verify/[id]` (PIN, body `{state, reason?}`, uses `transition()` server-side, rejects illegal). All `force-dynamic`.
+  Done when: the four curls in plan §4 behave; 10 POSTs with one id → 1 row and 10 byte-identical receipts; malformed body → 400; wrong PIN → 401.
+
+- [ ] **T04 Map page.** `src/app/page.tsx` client component: MapLibre with pmtiles protocol, style `/public/map/style.json` (local glyphs), center on ward bbox. GPS via `watchPosition` with `enableHighAccuracy`; blue dot + accuracy circle always; banner when accuracy > 100 m; long-press drops a manual pin. Bottom bar: SOS / Report / Route buttons (Report and Route can be stubs).
+  Done when: map, roads and English labels render on a phone over the hotspot; GPS dot and circle appear outdoors.
+
+- [ ] **T05 Offline pack.** `src/app/sw.ts` with serwist: precache app shell, `/map/style.json`, `/map/ward.pmtiles`, glyph files, `/graph.json`, `/facilities.json`; range-request handling for the pmtiles file; `/api/*` NetworkOnly. A "Download offline pack" button with a progress bar and an "Offline ready" indicator stored in IndexedDB meta. Map build date shown on screen.
+  Done when: tap Download on the hotspot → airplane mode → force-close → reopen from home screen → map in < 3 s; PCAPdroid shows 0 outbound packets. If this takes more than one session, fall back to GeoJSON layers (plan B4) and note it in test-log.
+
+- [ ] **T06 IndexedDB + one-tap SOS.** `src/lib/queue.ts` with stores `reports`, `hazards`, `meta` (idb). `device_id` = `crypto.randomUUID()` on first run. `/sos`: one large button that immediately saves `{id, kind:'sos', device_id, lat, lon, accuracy_m, location_source, people:'1', situation:'unknown', created_at, lang, app_version, state:'saved'}`. Optional second screen for people / situation / 140-char note. `/mine` lists this phone's reports with chips from `strings.ts`.
+  Done when: SOS saved in < 10 s from app open; present with amber chip after force-close and after phone reboot.
+
+- [ ] **T07 sync().** `src/lib/sync.ts`: (1) POST every `saved` report, set `gateway` only on `node === "gateway"` via `transition()`; (2) GET status for every `gateway` report; (3) GET hazards, replace store in one transaction, set `hazards_as_of` and `gateway_last_seen`. One sync at a time (lock), per-report try/catch, 5 s timeout, check `res.ok`. Run on load, on save, on focus, every 5 s while reachable, every 30 s otherwise, never while the tab is hidden. Freshness strip on the map page.
+  Done when: 3 queued reports turn blue within 30 s of joining the hotspot; gateway off → chips unchanged, strip shows last-seen. **GATE 1 PASSED.**
+
+## Tier 1 remainder, freeze Sat 8 Nov
+
+- [ ] **T08 Hazard report.** `/report`: tap a road → nearest edge within 50 m highlighted (point-to-segment, `src/lib/geo.ts`) → choose Blocked or Flood → save as `kind:'hazard'` with `hazard_type` and `edge_id`. Local router treats own reported edges as ×3 immediately.
+  Done when: report survives force-close and reaches the gateway; appears in `/api/hazards`.
+
+- [ ] **T09 Routing graph script.** `data/graph.py` (osmnx pinned, `bbox=(west, south, east, north)`, `network_type='walk'`), one undirected edge per segment with id `min(u,v)-max(u,v)-key`, output `public/graph.json`. `npm run graph` wraps it. Prints bbox, node and edge counts.
+  Done when: counts are sane for the ward; graph loads in the browser in < 1 s; a 20-node fixture `src/lib/__fixtures__/graph20.json` exists with hand-computed expected paths.
+
+- [ ] **T10 Dijkstra + route screen.** `src/lib/router.ts`: `buildRouter(graph, hazards)` with confirmed excluded, reported ×3, cost = len_m / 1.2 × p. Route button → three nearest from `facilities.json` with verified date → user picks → draw path. Fixed line: "Suggested route based on reports up to HH:MM. No route is guaranteed safe." If null: "No route avoids confirmed hazards. Showing shortest path with hazards marked." in grey. Rebuild router on `hazards-updated` event and redraw if the active route touches a changed edge.
+  Done when: fixture tests pass (shortest, changed after confirm, null when boxed in, one-way confirm blocks both directions); reroute on a second phone in < 500 ms after sync.
+
+- [ ] **T11 Dashboard.** `/dashboard` client page: list newest first (SOS red, hazard amber), reuse map component with markers, status strip, 5 s poll of `/api/reports` with PIN from a prompt stored in sessionStorage. Buttons: Acknowledge (SOS), Confirm (hazard), Clear (hazard, requires one-word reason). Dashboard shows `created_at` and `received_at`; flags "phone clock ahead" if created > received + 5 min.
+  Done when: phone report appears in < 5 s; Confirm changes `/api/hazards`; Clear removes the edge and the phone's route restores on next sync; wrong PIN → 401.
+
+- [ ] **T12 Strings, help, freshness polish.** All survivor-facing text through `strings.ts` (bn default, en toggle, works offline). `/help` static page: what each chip means and does not mean; an SOS waits on the phone until a gateway is in range; a dead phone loses it, tell a neighbour. Bangla names for facilities as HTML markers.
+  Done when: toggle works in airplane mode; a Bangla speaker has signed off every string in `docs/test-log.md`.
+
+- [ ] **T13 Classifier (separate branch, separate owner).** `POST /api/classify` called by the gateway after the receipt is returned, never before. Groq (model pinned in `.env.example` comment), strict JSON schema `{type, severity, landmark, confidence}`, validated; invalid or confidence < 0.6 → `"unclassified"`; keyword fallback when no key; 3 s timeout, one retry, 20 req/min pacing. Result stored on the report row and shown on the dashboard with confidence.
+  Done when: key removed → every Tier 1 test still passes and dashboard shows "unclassified"; key present → a Bangla note gets a label within 5 s.
+
+## Tier 3 — only if every box above is ticked by Thu 6 Nov, in this order
+- [ ] T3a Install-time profile snapshot attached to SOS.
+- [ ] T3b Dashboard situation brief, labelled AI-generated, linked to source rows.
+- [ ] T3c Fire as point hazard with 50 m avoid radius (×4).
+- [ ] T3d `/demo` page with a clearly labelled simulated gateway.
+
+## Tests, Sun 9 – Mon 10 Nov (by hand, Claude Code only fixes failures)
+- [ ] Run T1–T14 from plan §6 on real phones. Screenshots + numbers into `docs/test-log.md`.
+- [ ] Score 150 sentences. Confusion table + macro-F1 into `docs/eval.md`.
+- [ ] Raw screen recording of the full loop as backup.
+
+## Deliverables, Tue 11 – Wed 12 Nov
+- [ ] Video (two acts, ~2.5 min) exported.
+- [ ] One-page summary results table filled from test-log.
+- [ ] README: three-command run, demo script, test results, limitations, OSM attribution, license, video link.
+- [ ] Submit Thu 13 Nov.
