@@ -63,6 +63,15 @@ Optional findings the team lead chose not to fix yet. Each needs a failing test 
 - [ ] **R6** `/api/hazards`: no test asserts `hazard_type` comes from the newest report at the strongest state, or that `received_at` is the earliest at that state, with two reports on one edge. Test: blocked then flood, both received, row shows `flood` and the first report's `received_at`.
 - [ ] **R7** `src/lib/http.ts` turns every unexpected throw, including programming bugs, into 503 `unavailable` with the error class logged. Acceptable under never-500, but it hides bugs as outages; add a distinct code or a counter once the dashboard exists.
 
+Follow-ups from the T03 second review (2 Nov 2026, fresh session; verdict Approve, nothing accepted). Same rule: failing test first.
+- [ ] **R8** `src/lib/validate.ts:61` accepts impossible calendar days: `2026-02-31T10:00:00Z` passes the regex and V8 `Date.parse` rolls it to 3 March, so the literal string is stored. Fix: compare the parsed date's `YYYY-MM-DD` back to the input. Test: that value is refused and the reason names `created_at`.
+- [ ] **R9** `src/app/api/verify/[id]/route.ts`: the contract says PIN first, the code does it, but moving the PIN check after id validation leaves the suite green. Test: `POST /api/verify/not-a-uuid` with a wrong PIN and with no header both give 401, not 400.
+- [ ] **R10** `src/lib/db.ts:126`: `synchronous = FULL` changed to `OFF` survives the suite, although the receipt's on-disk promise depends on it. Test: `pragma synchronous` reads 2 on a file database (like the `foreign_keys is on` test).
+- [ ] **R11** `.env.example` ships `DB_PATH=gateway.db` under a comment that says to use an absolute path, and the README says to copy the file. Fix: an absolute placeholder. Test: `env-example.test.ts` asserts `DB_PATH` starts with `/`.
+- [ ] **R12** `src/lib/validate.ts:84`: `edge_id: " "` is accepted. Contract question for the team lead: require a trimmed non-empty string now, or the `min-max-key` shape once T09 exists.
+- [ ] **R13** `src/lib/strings.ts:32` and `src/lib/validate.ts:28` hold identical `ISO_WITH_ZONE` regexes. Export one, import it in the other.
+- R6 is confirmed real: mutations taking `hazard_type` from the oldest report, or `received_at` from the newest, both survive.
+
 ## Tier 3 — only if every box above is ticked by Thu 6 Nov, in this order
 - [ ] T3a Install-time profile snapshot attached to SOS.
 - [ ] T3b Dashboard situation brief, labelled AI-generated, linked to source rows.

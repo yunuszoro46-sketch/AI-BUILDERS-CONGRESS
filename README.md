@@ -14,9 +14,9 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 2 Nov 2026, after the T03 review and its five fixes.
+> Updated after every task. Last update: 2 Nov 2026, after the second T03 review (verdict Approve, not accepted) and a security review (no findings).
 
-**Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed and curl-verified; its three blocking review findings are fixed. Not accepted.
+**Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
 **Working on:** nothing in progress. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
 **Next up:** T04, the map page. It cannot be verified without the ward bounding box and a phone with the Chrome flag set.
 
@@ -28,7 +28,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 |---|---|---|
 | T01 | Scaffold, pinned deps, `/api/hazards` stub | **Accepted** by the team lead on 2 Nov 2026 |
 | T02 | State machine (`src/lib/state.ts`) and chip texts | Committed, not accepted. Automated tests green. **Acceptance pending final review of plan section 4** |
-| T03 | Gateway API and SQLite | Built, then hardened in three audit batches, then reviewed (verdict: request changes) and the three blocking findings fixed in `017c40b..4394acf`. `npm run check` passes (385 tests); the plan's four curls and three Done-when checks pass against the production build. **Not accepted**: awaiting the team lead and the Next.js expert's review of the critical files |
+| T03 | Gateway API and SQLite | Built, then hardened in three audit batches, then reviewed (verdict: request changes) and the three blocking findings fixed in `017c40b..4394acf`. Second review in a fresh session (2 Nov): the three fixes re-proved, 55-mutation pass, curls and `npm run check` green, verdict **Approve**; six small follow-ups R8 to R13 in TASKS.md. Security review: no findings. `npm run check` passes (385 tests); the plan's four curls and three Done-when checks pass against the production build. **Not accepted**: awaiting the team lead and the Next.js expert's review of the critical files |
 | T04 | Map page | Not started. Needs ward bbox and a phone |
 | T05 | Offline pack (service worker, PMTiles) | Not started |
 | T06 | IndexedDB queue and one-tap SOS | Not started |
@@ -42,6 +42,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 
 ### Done so far
 
+- T03 second review and security review, 2 Nov (review only, no code changed): a fresh reviewer re-proved the three blocking fixes (emptied `.env.example` fails 7 tests; matcher removed from `sw.ts` fails the build at `check-sw`; T02 wording matches `state.test.ts`), ran 55 single-condition mutations (42 caught, 2 equivalent, 11 survived, none a bug), the plan's four curls and checks A to C against the production build, and `npm run check` (385 tests). Verdict Approve, with follow-ups R8 to R13 in [docs/TASKS.md](docs/TASKS.md). A read-only security review of the same range found no HIGH or MEDIUM issues. Full record in [docs/test-log.md](docs/test-log.md).
 - T03 review fixes, 2 Nov (`017c40b..4394acf`, five small commits, nothing accepted): `.env.example` restored and guarded by a test after batch 1 had emptied it; `scripts/check-sw.mjs` runs after every `next build` and fails the build if the worker could cache `/api` (proved by deleting the matcher); TASKS.md T02 Done-when amended to "every illegal pair (11) plus unknown inputs" on the team lead's decision; `npm run check` added (`tsc`, lint, tests, build); the four optional findings are listed in TASKS.md as follow-ups R4 to R7. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Audit fixes, batch 3 of 3 (nothing here is accepted): stack packages are pinned to exact versions, with a test that rejects `^` and checks the lockfile agrees; the service-worker `/api` matcher now also covers bare `/api` and is tested, and the built `sw.js` was checked for it; `public/sw.js` is on the ESLint ignore list, so `npm run lint` now passes; placeholder 192 and 512 icons are in the manifest (a flat red square, replace before submission); unsupported methods answer 405 with `Allow` and `Cache-Control: no-store`, and each route answers `OPTIONS` itself.
 - Audit fixes, batch 2 of 3 (nothing here is accepted): an event log (`report_events`) is written in the same database transaction as every insert and state change, and a failed event write rolls the change back; Clear is now per edge (one Clear clears every open report on that edge, one event row each); `clear` is legal from `received` as well as `confirmed` (the one `state.ts` change, approved by the team lead, so T02 is now even less "accepted": its contract changed); `GET /api/status` and `GET /api/hazards` carry `server_time`, POST receipts are unchanged. A database from before this batch is refused (schema version 2). Known gaps: events record no actor (the PIN is shared), and nothing stops the database from editing event rows.
@@ -57,6 +58,7 @@ Everything a user would see: the map, SOS button, offline queue, sync, status ch
 ### Blocked on
 
 - Review of plan section 4: the "State machine contract" (T02 is not accepted until then) and the new "Gateway API contract" (T03).
+- Team lead to decide whether TASKS.md T03 should list the audit additions (event log, per-edge Clear, `server_time`, 405/OPTIONS, PIN strength, schema version, `check-sw`), which are in plan section 4 and in the code but not in the task entry. CLAUDE.md forbids features that are not in TASKS.md; the second review flagged the mismatch. Also R12 (what an `edge_id` may look like before T09).
 - Independent Bangla usability review of the five chip texts. The current Bangla is the initial approved product copy.
 - A decision on the `cleared` chip colour (none assigned yet).
 - Known limits after the audit fixes, for review: an unknown path under `/api/` still returns Next.js's HTML 404; five unused `/_next/static/chunks/app/api/*/route-*.js` files are precached (harmless, not API responses); `@types/better-sqlite3` was added to the dev dependencies without asking and is still there; the shared PIN and the lack of rate limits are as before; the shared PIN travels over plain HTTP; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; `created_at` is only range-checked (2020 to 2099), so a phone whose clock is reset to before 2020 is refused with 400 and the phone marks that report malformed; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
