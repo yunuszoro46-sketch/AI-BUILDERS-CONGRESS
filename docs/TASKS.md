@@ -56,6 +56,13 @@ Session opener, every time:
 - [ ] **T13 Classifier (separate branch, separate owner).** `POST /api/classify` called by the gateway after the receipt is returned, never before. Groq (model pinned in `.env.example` comment), strict JSON schema `{type, severity, landmark, confidence}`, validated; invalid or confidence < 0.6 → `"unclassified"`; keyword fallback when no key; 3 s timeout, one retry, 20 req/min pacing. Result stored on the report row and shown on the dashboard with confidence.
   Done when: key removed → every Tier 1 test still passes and dashboard shows "unclassified"; key present → a Bangla note gets a label within 5 s.
 
+## Follow-ups from the T03 review (2 Nov 2026), not scheduled
+Optional findings the team lead chose not to fix yet. Each needs a failing test first when picked up.
+- [ ] **R4** `src/lib/reports.ts` clear fan-out: if the target hazard row had a null `edge_id`, nothing is updated but the route still answers 200 `cleared`. Unreachable through the API today (validation requires `edge_id`). Fix: throw if the target id was not updated. Test: insert a hazard with null `edge_id` directly, verify clear, expect a non-200 or the row updated.
+- [ ] **R5** `src/lib/db.ts` runs `journal_mode = WAL` on an old-schema file before refusing it, so the file header is modified. Fix: read `user_version` before any pragma that writes. Test: after refusal, the old file's journal mode is unchanged.
+- [ ] **R6** `/api/hazards`: no test asserts `hazard_type` comes from the newest report at the strongest state, or that `received_at` is the earliest at that state, with two reports on one edge. Test: blocked then flood, both received, row shows `flood` and the first report's `received_at`.
+- [ ] **R7** `src/lib/http.ts` turns every unexpected throw, including programming bugs, into 503 `unavailable` with the error class logged. Acceptable under never-500, but it hides bugs as outages; add a distinct code or a counter once the dashboard exists.
+
 ## Tier 3 — only if every box above is ticked by Thu 6 Nov, in this order
 - [ ] T3a Install-time profile snapshot attached to SOS.
 - [ ] T3b Dashboard situation brief, labelled AI-generated, linked to source rows.
