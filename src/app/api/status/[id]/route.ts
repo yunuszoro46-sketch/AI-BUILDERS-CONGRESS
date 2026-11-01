@@ -11,7 +11,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     if (!isUuid(id)) return badRequest("id: must be a lowercase UUID");
     const status = getStatus(getDb(), id);
-    return status ? json(status) : notFound();
+    // server_time is the gateway clock now, not stored: a phone compares it with its own clock.
+    return status ? json({ ...status, server_time: new Date().toISOString() }) : notFound();
   } catch (err) {
     return unavailable("/api/status/:id", err);
   }

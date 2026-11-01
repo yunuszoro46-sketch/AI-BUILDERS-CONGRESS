@@ -3,6 +3,8 @@
 // A branched lifecycle, not a linear delivery ledger (plan section 4, "State machine contract"):
 //   SOS:    saved -> gateway -> acknowledged
 //   hazard: saved -> gateway -> confirmed -> cleared
+//   hazard dismissed without confirmation: saved -> gateway -> cleared
+//     (`clear` from `gateway` added 2 Nov 2026 with the team lead's approval; no other transition changed)
 // `acknowledged` and `cleared` are terminal only within this MVP contract.
 //
 // States:
@@ -16,7 +18,7 @@
 //   gateway_receipt  a validated gateway response, matched to the submitted report
 //   acknowledge      verifier, SOS
 //   confirm          verifier, hazard
-//   clear            verifier, hazard, needs a reason (checked by the caller)
+//   clear            verifier, hazard, needs a reason (checked by the caller); from gateway or confirmed
 //
 // Rules:
 //   - Forward only. Backwards, skipped and cross-branch moves throw.
@@ -49,12 +51,12 @@ export class IllegalTransitionError extends Error {
   }
 }
 
-// event -> { from: state it moves out of, to: state it produces }
-const MOVES: Record<Event, { from: State; to: State }> = {
-  gateway_receipt: { from: "saved", to: "gateway" },
-  acknowledge: { from: "gateway", to: "acknowledged" },
-  confirm: { from: "gateway", to: "confirmed" },
-  clear: { from: "confirmed", to: "cleared" },
+// event -> { from: the states it moves out of, to: the state it produces }
+const MOVES: Record<Event, { from: readonly State[]; to: State }> = {
+  gateway_receipt: { from: ["saved"], to: "gateway" },
+  acknowledge: { from: ["gateway"], to: "acknowledged" },
+  confirm: { from: ["gateway"], to: "confirmed" },
+  clear: { from: ["gateway", "confirmed"], to: "cleared" },
 };
 
 const STATES: readonly State[] = ["saved", "gateway", "acknowledged", "confirmed", "cleared"];
@@ -70,7 +72,7 @@ function isEvent(v: unknown): v is Event {
 export function transition(current: State, event: Event): State {
   if (!isState(current) || !isEvent(event)) throw new IllegalTransitionError(current, event);
   const move = MOVES[event];
-  if (current === move.from) return move.to;
+  if (move.from.includes(current)) return move.to;
   if (current === move.to) return current;
   throw new IllegalTransitionError(current, event);
 }

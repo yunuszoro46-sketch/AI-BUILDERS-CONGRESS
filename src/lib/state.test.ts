@@ -12,6 +12,7 @@ const LEGAL: [State, Event, State][] = [
   ["saved", "gateway_receipt", "gateway"],
   ["gateway", "acknowledge", "acknowledged"],
   ["gateway", "confirm", "confirmed"],
+  ["gateway", "clear", "cleared"], // a verifier may dismiss an unconfirmed hazard (approved 2 Nov 2026)
   ["confirmed", "clear", "cleared"],
 ];
 
@@ -24,21 +25,36 @@ const REPEATS: [State, Event][] = [
   ["cleared", "clear"],
 ];
 
-// Exactly the other 12 of the 20 combinations. Listed by hand so each one is a
+// Exactly the other 11 of the 20 combinations (5 legal + 4 repeats + 11 illegal). Listed by hand so each one is a
 // named case and a typo in the implementation table cannot hide here.
 const ILLEGAL: [State, Event, string][] = [
   ["saved", "acknowledge", "skips gateway"],
   ["saved", "confirm", "skips gateway"],
-  ["saved", "clear", "skips gateway and confirmed"],
-  ["gateway", "clear", "skips confirmed"],
+  ["saved", "clear", "skips gateway"],
   ["acknowledged", "gateway_receipt", "backwards"],
   ["acknowledged", "confirm", "cross-branch (SOS to hazard)"],
-  ["acknowledged", "clear", "cross-branch, never confirmed"],
+  ["acknowledged", "clear", "cross-branch (SOS to hazard)"],
   ["confirmed", "gateway_receipt", "backwards"],
   ["confirmed", "acknowledge", "cross-branch (hazard to SOS)"],
   ["cleared", "gateway_receipt", "backwards"],
   ["cleared", "acknowledge", "backwards and cross-branch"],
   ["cleared", "confirm", "backwards (a new report is a new row)"],
+];
+
+// Values TypeScript cannot check at runtime. Each one is tried as a state and as an event.
+const BAD: unknown[] = [
+  "bogus",
+  "",
+  "SAVED",
+  undefined,
+  null,
+  42,
+  {},
+  [],
+  "__proto__",
+  "constructor",
+  "toString",
+  "hasOwnProperty",
 ];
 
 const STATES: State[] = ["saved", "gateway", "acknowledged", "confirmed", "cleared"];
@@ -61,8 +77,13 @@ describe("transition: illegal moves throw", () => {
     expect(() => transition(current, event)).toThrow(IllegalTransitionError);
   });
 
-  it("lists at least 12 illegal cases", () => {
-    expect(ILLEGAL.length).toBeGreaterThanOrEqual(12);
+  // TASKS.md T02 asks for at least 12 identifiable illegal cases. Letting `gateway + clear` through
+  // leaves 11 illegal state/event pairs, so the 12 is now met only by also counting the unknown
+  // state and unknown event rejections below. Say so here rather than relax the floor quietly.
+  it("lists exactly 11 illegal pairs, and at least 12 illegal cases once unknown inputs are counted", () => {
+    const UNKNOWN_INPUT_CASES = BAD.length * 2; // each value tried as a state and as an event
+    expect(ILLEGAL.length).toBe(11);
+    expect(ILLEGAL.length + UNKNOWN_INPUT_CASES).toBeGreaterThanOrEqual(12);
   });
 
   it("legal + repeats + illegal covers all 20 state/event pairs exactly once", () => {
@@ -112,21 +133,6 @@ describe("transition: never moves backwards", () => {
 });
 
 describe("transition: runtime rejection of values TypeScript cannot check", () => {
-  const BAD: unknown[] = [
-    "bogus",
-    "",
-    "SAVED",
-    undefined,
-    null,
-    42,
-    {},
-    [],
-    "__proto__",
-    "constructor",
-    "toString",
-    "hasOwnProperty",
-  ];
-
   it.each(BAD.map((v) => [String(v), v]))("unknown state %s throws", (_name, bad) => {
     expect(() => transition(bad as State, "confirm")).toThrow(IllegalTransitionError);
   });
@@ -154,6 +160,10 @@ describe("BOUNDARY LIMITATION: transition() does not enforce report-kind restric
 
   it("accepts acknowledge from gateway with no kind, so it would accept it for a hazard", () => {
     expect(transition("gateway", "acknowledge")).toBe("acknowledged");
+  });
+
+  it("accepts clear from gateway with no kind and no reason, so it would accept it for an SOS", () => {
+    expect(transition("gateway", "clear")).toBe("cleared");
   });
 
   it("accepts clear from confirmed with no kind and no reason", () => {

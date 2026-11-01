@@ -6,7 +6,7 @@ describe("GET /api/hazards (T01 stub)", () => {
     const res = await GET();
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(Object.keys(body).sort()).toEqual(["as_of", "hazards"]);
+    expect(Object.keys(body).sort()).toEqual(["as_of", "hazards", "server_time"]);
     expect(body.hazards).toEqual([]);
     expect(Number.isNaN(Date.parse(body.as_of))).toBe(false);
   });

@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 // One row per edge with the strongest state; cleared is omitted. No PIN: every phone reads this.
 export async function GET() {
   try {
-    return json({ as_of: new Date().toISOString(), hazards: listHazards(getDb()) });
+    const now = new Date().toISOString();
+    return json({ as_of: now, server_time: now, hazards: listHazards(getDb()) });
   } catch (err) {
     return unavailable("/api/hazards", err);
   }

@@ -63,6 +63,13 @@ Run on the dev machine (Node 22.23). These are not the acceptance tests above.
 | 2 Nov 2026 | Audit fixes, batch 1 | `npm run lint` | **FAILED, exit 1**, unchanged: 70 problems in generated `public/sw.js` (batch 3); `eslint src` exit 0 |
 | 2 Nov 2026 | Audit fixes, batch 1 | probes P1-P6 (production build, scratch DB) | P1: `change-me` PIN now 401 on reports and verify (was 200). P3: 120 MB chunked POST, 400, peak RSS 223,044 kB to 223,928 kB (was 223,840 to 654,388 kB). P4: 400. P6: no `device_id`. Startup log prints the absolute DB path. Unchanged, belongs to later batches: P2 405 has no `Allow` or `Cache-Control`; P5 clearing A leaves B listed and B cannot be cleared (409); no `report_events` table |
 
+| 2 Nov 2026 | Audit fixes, batch 2 | tests written first | `state.test.ts` expected table updated by hand to the approved contract, then 22 tests failed for the expected reasons (`no such table: report_events`, `clear` answered 409, no `server_time`, edge kept after Clear) before any fix. Four older tests that encoded the old contract were changed, not deleted: key lists and the status body gained `server_time` (2 files), "clearing one report leaves the edge" became "Clear is per edge", "409 for clear before confirm" became "a received hazard can be cleared directly" |
+| 2 Nov 2026 | Audit fixes, batch 2 | `npm test` | 312 passed, 0 failed (12 files) |
+| 2 Nov 2026 | Audit fixes, batch 2 | mutation check | 4 breaks (Clear only touches the target; event rows never written; a failing event insert swallowed; `server_time` dropped from hazards) failed 6, 4, 3 and 3 tests; code restored, 312 pass |
+| 2 Nov 2026 | Audit fixes, batch 2 | `tsc --noEmit` / `npm run build` | exit 0 / exit 0; no `gateway.db` created by the build |
+| 2 Nov 2026 | Audit fixes, batch 2 | `npm run lint` | **FAILED, exit 1**, unchanged: 70 problems in generated `public/sw.js` (batch 3); `eslint src` exit 0 |
+| 2 Nov 2026 | Audit fixes, batch 2 | probes P1-P6 | P1 401 and P3 400 with peak RSS +0.6 MB, as in batch 1. P5: confirm A, clear A: `/api/hazards` is `[]`, clear B answers 200. P6: `report_events` has 5 rows (A: gateway_receipt, confirm, clear; B: gateway_receipt, clear), no `device_id` in `/api/reports`. P2 unchanged (batch 3) |
+
 Not tested: a phone talking to the gateway, load with many simultaneous clients, power loss, a wrong system clock.
 
 Notes on how T02 was produced:

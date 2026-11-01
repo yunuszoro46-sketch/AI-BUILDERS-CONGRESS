@@ -33,9 +33,31 @@ export function saveReport(db: Database.Database, r: Report): string {
       received_at,
       receipt,
     });
+    insertEvent(db, r.id, "gateway_receipt", null, "received", received_at, null);
     return receipt;
   });
   return run.immediate();
+}
+
+// Appends one row to the event log. Always called inside the transaction that makes the change,
+// so a failure here rolls the change back.
+function insertEvent(
+  db: Database.Database,
+  reportId: string,
+  event: "gateway_receipt" | "acknowledge" | "confirm" | "clear",
+  from: WireState | null,
+  to: WireState,
+  at: string,
+  reason: string | null,
+): void {
+  db.prepare("insert into report_events (report_id, event, from_state, to_state, at, reason) values (?, ?, ?, ?, ?, ?)").run(
+    reportId,
+    event,
+    from,
+    to,
+    at,
+    reason,
+  );
 }
 
 // ---- GET /api/status/:id ------------------------------------------------------------------
@@ -114,12 +136,12 @@ export type VerifyResult =
   | { status: 404 | 409 | 422; body: { error: string; reason: string } };
 
 // transition() only checks lifecycle legality. Report kind is checked here. The PIN is checked by
-// the route before this runs. Check and update share one transaction.
+// the route before this runs. Check, update and event rows share one transaction.
 export function applyVerify(db: Database.Database, id: string, target: VerifyState, reason: string | undefined): VerifyResult {
   const run = db.transaction((): VerifyResult => {
     const row = db
-      .prepare("select kind, state, state_changed_at from reports where id = ?")
-      .get(id) as { kind: Kind; state: WireState; state_changed_at: string | null } | undefined;
+      .prepare("select kind, state, state_changed_at, edge_id from reports where id = ?")
+      .get(id) as { kind: Kind; state: WireState; state_changed_at: string | null; edge_id: string | null } | undefined;
     if (!row) return { status: 404, body: { error: "not_found", reason: "no report with that id" } };
 
     if (row.kind !== KIND_FOR[target]) {
@@ -146,12 +168,25 @@ export function applyVerify(db: Database.Database, id: string, target: VerifySta
     }
 
     const now = new Date().toISOString();
-    db.prepare("update reports set state = ?, state_changed_at = ?, cleared_reason = ? where id = ?").run(
-      next,
-      now,
-      next === "cleared" ? (reason ?? null) : null,
-      id,
-    );
+    const event = EVENT_FOR[target];
+    const update = db.prepare("update reports set state = ?, state_changed_at = ?, cleared_reason = ? where id = ?");
+
+    if (target === "cleared") {
+      // Clear is per edge: every open report on the same edge goes through transition() and gets its
+      // own event row, all in this one transaction. The target is among them (it was not a repeat).
+      const open = db
+        .prepare("select id, state from reports where kind = 'hazard' and edge_id = ? and state in ('received', 'confirmed') order by rowid")
+        .all(row.edge_id) as { id: string; state: WireState }[];
+      for (const o of open) {
+        const from: State = o.state === "received" ? "gateway" : o.state;
+        const to = transition(from, event); // legal from gateway and confirmed
+        update.run(to, now, reason ?? null, o.id);
+        insertEvent(db, o.id, event, o.state, to as WireState, now, reason ?? null);
+      }
+    } else {
+      update.run(next, now, null, id);
+      insertEvent(db, id, event, row.state, next as WireState, now, null);
+    }
     return { status: 200, body: { id, state: next as WireState, state_changed_at: now } };
   });
   return run.immediate();

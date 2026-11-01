@@ -81,6 +81,7 @@ This is a **branched lifecycle**, not a linear delivery ledger. Delivery progres
 
 - SOS: `saved` → `gateway` → `acknowledged`
 - Hazard: `saved` → `gateway` → `confirmed` → `cleared`
+- Hazard dismissed without confirmation (changed 2 Nov 2026, approved by the team lead): `saved` → `gateway` → `cleared`
 
 `acknowledged` and `cleared` are terminal only within this MVP contract. Later tasks may add states.
 
@@ -97,9 +98,9 @@ This is a **branched lifecycle**, not a linear delivery ledger. Delivery progres
 | `gateway_receipt` | `saved` → `gateway` | A validated gateway response matched to the submitted report (id), carrying the receipt time. |
 | `acknowledge` | `gateway` → `acknowledged` | Report kind is `sos`; the actor is an authorised verifier. |
 | `confirm` | `gateway` → `confirmed` | Report kind is `hazard`; the actor is an authorised verifier. |
-| `clear` | `confirmed` → `cleared` | Report kind is `hazard`; the actor is an authorised verifier; a reason is recorded. |
+| `clear` | `gateway` or `confirmed` → `cleared` | Report kind is `hazard`; the actor is an authorised verifier; a reason is recorded. |
 
-**Duplicates and stale events.** Applying the event that produced the current state returns that same state (`gateway` + `gateway_receipt` → `gateway`). Every other state/event pair throws, including stale or out-of-order events (`confirmed` + `gateway_receipt`), backward moves and cross-branch moves. Of the 20 pairs: 4 move, 4 repeat, 12 throw. The synchronisation layer must catch these errors and handle duplicate or out-of-order responses without rolling state back and without crashing.
+**Duplicates and stale events.** Applying the event that produced the current state returns that same state (`gateway` + `gateway_receipt` → `gateway`). Every other state/event pair throws, including stale or out-of-order events (`confirmed` + `gateway_receipt`), backward moves and cross-branch moves. Of the 20 pairs: 5 move (`gateway` + `clear` was added on 2 Nov 2026), 4 repeat, 11 throw. The synchronisation layer must catch these errors and handle duplicate or out-of-order responses without rolling state back and without crashing.
 
 **What `transition()` does not do.** It checks lifecycle legality only. It does not authenticate anyone, prove that a receipt is genuine, know the report kind, store anything, or keep a history. The signature `transition(current: State, event: Event): State` is locked and takes no report kind, so `transition("gateway", "confirm")` is accepted for an SOS; that is a boundary limitation, not validity.
 
@@ -147,21 +148,25 @@ A repeat id with a different body returns the original receipt and changes nothi
 | Endpoint | Success | Failure |
 |---|---|---|
 | `POST /api/report` | 200, the receipt | 400 `{error, reason}` bad JSON or invalid report; 503 `{error:"unavailable"}` if storage fails |
-| `GET /api/status/:id` | 200 `{node:"gateway", id, kind, state, received_at}` | 400 not a UUID; 404 unknown id |
-| `GET /api/hazards` | 200 `{as_of, hazards:[{edge_id, hazard_type, state, received_at, report_count}]}` | none expected |
+| `GET /api/status/:id` | 200 `{node:"gateway", id, kind, state, received_at, server_time}` | 400 not a UUID; 404 unknown id |
+| `GET /api/hazards` | 200 `{as_of, server_time, hazards:[{edge_id, hazard_type, state, received_at, report_count}]}` | none expected |
 | `GET /api/reports` (PIN) | 200 `{as_of, reports:[...]}` newest `received_at` first; rows do not include `device_id` | 401 |
 | `POST /api/verify/:id` (PIN), body `{state, reason?}` | 200 `{id, state, state_changed_at}` | 401; 400 bad body / `state` not one of acknowledged, confirmed, cleared / bad reason; 404 unknown id; 422 wrong report kind; 409 illegal transition |
 
 - **Never 500.** Bad input is 400 with a reason. A storage fault is 503 so a phone retries and does not mark the report malformed (T13 marks 400s as malformed).
 - **Validation (`POST /api/report`).** Object body of at most 16 KB, enforced while the request stream is read: reading stops and the stream is cancelled once 16 KB is exceeded, whether or not a `Content-Length` header was sent. `id` and `device_id` are lowercase UUIDs (as `crypto.randomUUID()` makes them; uppercase would let one report become two rows); `kind` is `sos` or `hazard`; `created_at` is ISO-8601 with `Z` or an offset; `created_at` is between 2020-01-01 and 2099-12-31 (a wide range; the phone clock is not otherwise judged here, see Clocks); `lat` in [-90, 90], `lon` in [-180, 180], `accuracy_m` between 0 and 100000, all finite numbers; `location_source` is `gnss` or `manual`; `people`, `situation`, `hazard_type` are the enum values in the report object when present; `note` is at most 140 Unicode code points; `edge_id` is 1 to 64 characters; `lang` is `bn` or `en`; `app_version` is 1 to 32 characters. A `hazard` needs `hazard_type` and `edge_id`; an `sos` must not carry either. Unknown extra fields are ignored. The ward bounding box is not checked (it does not exist yet).
 - **`/api/hazards`.** Hazard reports in state `received` or `confirmed` only (`cleared` omitted), one row per `edge_id`. `state` is the strongest on that edge (`confirmed` beats `received`), `hazard_type` is from the newest report at that state, `received_at` is the earliest `received_at` among reports at that state (for the age display), and `report_count` is the number of non-cleared reports on the edge.
-- **Verify.** Body `state` `acknowledged`, `confirmed`, `cleared` map to events `acknowledge`, `confirm`, `clear`. `acknowledged` needs an `sos`; `confirmed` and `cleared` need a `hazard`. `clear` needs a one-word `reason` (no whitespace, at most 40 code points). The check and update run in one transaction. Repeating the event that produced the current state returns 200 and changes nothing (the stored `state_changed_at` and `cleared_reason` stay as first set). Clearing applies to one report row; another non-cleared report on the same edge keeps that edge in `/api/hazards`.
+- **Verify.** Body `state` `acknowledged`, `confirmed`, `cleared` map to events `acknowledge`, `confirm`, `clear`. `acknowledged` needs an `sos`; `confirmed` and `cleared` need a `hazard`. `clear` needs a one-word `reason` (no whitespace, at most 40 code points). The check and update run in one transaction. Repeating the event that produced the current state returns 200 and changes nothing (the stored `state_changed_at` and `cleared_reason` stay as first set). **Clear is per edge.** `{state:"cleared", reason}` on a hazard report clears every open (`received` or `confirmed`) hazard report on the same `edge_id` in one transaction, each through `transition()` and each with its own event row, all with the same reason. A report that is already `cleared` is a repeat: nothing changes. A new report on that edge later is a new report and is not affected. `clear` is legal from `received` as well as `confirmed`, so a verifier can dismiss an unconfirmed report; it does not require confirming it first.
+
+**Event log (added after the T01-T03 audit).** Table `report_events(id, report_id, event, from_state, to_state, at, reason)`. A row is written in the same database transaction as every report insert (`gateway_receipt`, from_state empty, to `received`) and every state change (`acknowledge`, `confirm`, `clear`). If the event row cannot be written, the report insert or state change is rolled back. Repeats, rejected requests and repeat POSTs write nothing. Rows are never updated or deleted by the gateway. There is no actor yet: the shared PIN does not identify anyone (per-person login is FINAL).
+
+**`server_time`.** `GET /api/status/:id` and `GET /api/hazards` carry `server_time`, the gateway clock at the moment of the response (ISO-8601 UTC), so a phone can compare it to its own clock. POST receipts are unchanged and stay byte-identical across repeats.
 
 **Operations (added after the T01-T03 audit).**
 
 - Every `/api/*` route exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`.
 - The schema enforces which states a kind may hold: an `sos` is `received` or `acknowledged`; a `hazard` is `received`, `confirmed` or `cleared`. SQLite foreign keys are on. For a file database the gateway checks that WAL mode really took effect and refuses to run if it did not.
-- The schema carries a version (`PRAGMA user_version`). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
+- The schema carries a version (`PRAGMA user_version`, now 2: reports plus report_events). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
 - `DB_PATH` is resolved to an absolute path (relative paths resolve against the directory the server was started from). The path is printed when the database opens at server start.
 - On a 503 the only thing logged is the route and an error code, for example `[quakeshield] /api/report 503 QS_DB_OPEN`. Bodies, PINs, coordinates and notes are never logged.
 

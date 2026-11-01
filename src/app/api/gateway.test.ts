@@ -183,6 +183,7 @@ describe("GET /api/status/[id]", () => {
       kind: "sos",
       state: "received",
       received_at: receipt.received_at,
+      server_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
@@ -210,7 +211,7 @@ describe("GET /api/hazards", () => {
     const res = await hazards();
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(Object.keys(body).sort()).toEqual(["as_of", "hazards"]);
+    expect(Object.keys(body).sort()).toEqual(["as_of", "hazards", "server_time"]);
     expect(body.hazards).toEqual([]);
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
@@ -260,15 +261,13 @@ describe("GET /api/hazards", () => {
     expect((await (await hazards()).json()).hazards).toEqual([]);
   });
 
-  it("clearing one report leaves the edge while another non-cleared report remains", async () => {
+  it("Clear is per edge: clearing one report clears every open report on that edge", async () => {
     await report(HAZARD);
     await report({ ...HAZARD, id: ID3 });
     await verify(ID2, { state: "confirmed" });
     await verify(ID2, { state: "cleared", reason: "removed" });
-    const rows = (await (await hazards()).json()).hazards;
-    expect(rows).toHaveLength(1);
-    expect(rows[0].state).toBe("received");
-    expect(rows[0].report_count).toBe(1);
+    expect((await (await hazards()).json()).hazards).toEqual([]);
+    expect((await (await status(ID3)).json()).state).toBe("cleared");
   });
 
   it("needs no PIN", async () => {
@@ -418,11 +417,12 @@ describe("POST /api/verify/[id]: lifecycle via transition()", () => {
     expect((await (await status(ID2)).json()).state).toBe("received");
   });
 
-  it("409 for a skipped stage: clear before confirm", async () => {
+  it("a received hazard can be cleared directly (dismissed) without confirming it first", async () => {
     await report(HAZARD);
     const res = await verify(ID2, { state: "cleared", reason: "removed" });
-    expect(res.status).toBe(409);
-    expect((await (await status(ID2)).json()).state).toBe("received");
+    expect(res.status).toBe(200);
+    expect((await (await status(ID2)).json()).state).toBe("cleared");
+    expect((await (await hazards()).json()).hazards).toEqual([]);
   });
 
   it("409 for a backward move: confirm after clear", async () => {
