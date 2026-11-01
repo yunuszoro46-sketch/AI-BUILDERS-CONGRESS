@@ -15,9 +15,22 @@ export const unauthorized = () => json({ error: "unauthorized" }, 401);
 export const notFound = () => json({ error: "not_found" }, 404);
 export const badRequest = (reason: string, error = "invalid_request") => json({ error, reason }, 400);
 
+// The only thing ever logged about a fault: the error's code (or its class name). Never the message,
+// the request body, a PIN, coordinates, a note or a file path.
+export function errorCode(err: unknown): string {
+  if (typeof err === "object" && err !== null) {
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code)) return code;
+    const name = (err as { name?: unknown }).name;
+    if (typeof name === "string" && /^[A-Za-z0-9_]{1,64}$/.test(name)) return name;
+  }
+  return "UNKNOWN";
+}
+
 // Storage failed (disk, lock, unwritable path). 503 and not 400, so a phone retries the same POST
 // and does not mark the report malformed. Not 500: the contract is that the API never answers 500.
-export function unavailable(): Response {
+export function unavailable(route: string, err: unknown): Response {
+  console.error(`[quakeshield] ${route} 503 ${errorCode(err)}`);
   return new Response(JSON.stringify({ error: "unavailable" }), {
     status: 503,
     headers: { ...HEADERS, "Retry-After": "1" },
@@ -25,12 +38,30 @@ export function unavailable(): Response {
 }
 
 export const MAX_BODY_BYTES = 16 * 1024;
+const TOO_LARGE = { ok: false, reason: "body: larger than 16 KB" } as const;
 
+// Reads the request body as JSON, counting bytes as they arrive. Once more than MAX_BODY_BYTES
+// has been seen the stream is cancelled and reading stops, with or without a Content-Length header.
 export async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; reason: string }> {
   const declared = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return { ok: false, reason: "body: larger than 16 KB" };
-  const text = await req.text();
-  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return { ok: false, reason: "body: larger than 16 KB" };
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return TOO_LARGE;
+  if (!req.body) return { ok: false, reason: "body: empty" };
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return TOO_LARGE;
+    }
+    chunks.push(value);
+  }
+
+  const text = new TextDecoder().decode(Buffer.concat(chunks));
   if (text.trim() === "") return { ok: false, reason: "body: empty" };
   try {
     return { ok: true, value: JSON.parse(text) };

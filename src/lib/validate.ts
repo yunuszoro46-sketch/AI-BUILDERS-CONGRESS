@@ -28,6 +28,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const NOTE_MAX = 140;
+const EDGE_ID_MAX = 64;
+const APP_VERSION_MAX = 32;
+const ACCURACY_MAX_M = 100000;
+// Deliberately wide. A phone whose clock was reset must not lose an SOS here; judging the phone's
+// clock is the dashboard's job (it flags created_at ahead of received_at).
+const CREATED_AT_MIN = Date.UTC(2020, 0, 1);
+const CREATED_AT_MAX = Date.UTC(2100, 0, 1);
 
 export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID.test(v);
@@ -54,9 +61,13 @@ export function validateReport(input: unknown): ValidationResult {
   if (typeof b.created_at !== "string" || !ISO_WITH_ZONE.test(b.created_at) || Number.isNaN(Date.parse(b.created_at))) {
     return fail("created_at: must be an ISO-8601 time ending in Z or an offset");
   }
+  const createdMs = Date.parse(b.created_at);
+  if (createdMs < CREATED_AT_MIN || createdMs >= CREATED_AT_MAX) {
+    return fail("created_at: must be between 2020-01-01 and 2099-12-31");
+  }
   if (!inRange(b.lat, -90, 90)) return fail("lat: must be a number between -90 and 90");
   if (!inRange(b.lon, -180, 180)) return fail("lon: must be a number between -180 and 180");
-  if (!inRange(b.accuracy_m, 0, Number.MAX_VALUE)) return fail("accuracy_m: must be a number, 0 or more");
+  if (!inRange(b.accuracy_m, 0, ACCURACY_MAX_M)) return fail(`accuracy_m: must be a number from 0 to ${ACCURACY_MAX_M}`);
   if (!oneOf(b.location_source, ["gnss", "manual"] as const)) return fail("location_source: must be gnss or manual");
 
   if (b.people !== undefined && !oneOf(b.people, ["1", "2-5", "6+"] as const)) {
@@ -70,7 +81,9 @@ export function validateReport(input: unknown): ValidationResult {
     if (!oneOf(b.hazard_type, ["blocked", "flood", "fire"] as const)) {
       return fail("hazard_type: a hazard report needs blocked, flood or fire");
     }
-    if (typeof b.edge_id !== "string" || b.edge_id === "") return fail("edge_id: a hazard report needs a non-empty edge_id");
+    if (typeof b.edge_id !== "string" || b.edge_id === "" || [...b.edge_id].length > EDGE_ID_MAX) {
+      return fail(`edge_id: a hazard report needs an edge_id of 1 to ${EDGE_ID_MAX} characters`);
+    }
   } else {
     if (b.hazard_type !== undefined) return fail("hazard_type: not allowed on an sos report");
     if (b.edge_id !== undefined) return fail("edge_id: not allowed on an sos report");
@@ -81,7 +94,9 @@ export function validateReport(input: unknown): ValidationResult {
     if ([...b.note].length > NOTE_MAX) return fail(`note: at most ${NOTE_MAX} characters`);
   }
   if (!oneOf(b.lang, ["bn", "en"] as const)) return fail("lang: must be bn or en");
-  if (typeof b.app_version !== "string" || b.app_version === "") return fail("app_version: must be a non-empty string");
+  if (typeof b.app_version !== "string" || b.app_version === "" || [...b.app_version].length > APP_VERSION_MAX) {
+    return fail(`app_version: must be 1 to ${APP_VERSION_MAX} characters`);
+  }
 
   const report: Report = {
     id: b.id,

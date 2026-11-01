@@ -57,6 +57,12 @@ Run on the dev machine (Node 22.23). These are not the acceptance tests above.
 | 2 Nov 2026 | T03 | curl vs `npm run build && npm start -- -H 0.0.0.0 -p 3000` (scratch DB, inline PIN) | Plan's 4 curls: POST report 200 + receipt; status 200 `received`; hazards 1 row `received`; verify confirm 200, hazards then `confirmed`. Check A: 10 POSTs of one id, all HTTP 200, 1 distinct response body, 1 row in `/api/reports`. Check B: malformed JSON 400, invalid id 400, both with a reason. Check C: wrong PIN 401, missing PIN 401, report unchanged afterwards. Also seen: SOS acknowledge 200; confirm an SOS 422; clear with two words 400; clear with one word 200; confirm after clear 409; unknown id 404; cleared hazard absent from `/api/hazards` |
 | 2 Nov 2026 | T03 | restart | Server stopped and started again on the same DB file (new PID): acknowledged and cleared states, the cleared reason and the original receipt were all intact. An earlier "restart" attempt was invalid because the old server was never stopped; it was redone |
 
+| 2 Nov 2026 | Audit fixes, batch 1 | tests written first | 5 new test files, 58 failing for the expected reasons (e.g. an 8 MB endless body was pulled in full; `chipText` threw a TypeError on an unknown language; `resolveDbPath` and `checkJournalMode` did not exist) before any fix |
+| 2 Nov 2026 | Audit fixes, batch 1 | `npm test` | 292 passed, 0 failed (11 files) |
+| 2 Nov 2026 | Audit fixes, batch 1 | `tsc --noEmit` / `npm run build` | exit 0 / exit 0; the build did not create a `gateway.db` |
+| 2 Nov 2026 | Audit fixes, batch 1 | `npm run lint` | **FAILED, exit 1**, unchanged: 70 problems in generated `public/sw.js` (batch 3); `eslint src` exit 0 |
+| 2 Nov 2026 | Audit fixes, batch 1 | probes P1-P6 (production build, scratch DB) | P1: `change-me` PIN now 401 on reports and verify (was 200). P3: 120 MB chunked POST, 400, peak RSS 223,044 kB to 223,928 kB (was 223,840 to 654,388 kB). P4: 400. P6: no `device_id`. Startup log prints the absolute DB path. Unchanged, belongs to later batches: P2 405 has no `Allow` or `Cache-Control`; P5 clearing A leaves B listed and B cannot be cleared (409); no `report_events` table |
+
 Not tested: a phone talking to the gateway, load with many simultaneous clients, power loss, a wrong system clock.
 
 Notes on how T02 was produced:

@@ -94,7 +94,7 @@ export function listHazards(db: Database.Database): HazardRow[] {
 export function listReports(db: Database.Database) {
   return db
     .prepare(
-      `select id, kind, device_id, created_at, lat, lon, accuracy_m, location_source, people, situation,
+      `select id, kind, created_at, lat, lon, accuracy_m, location_source, people, situation,
          hazard_type, edge_id, note, lang, app_version, state, received_at, state_changed_at, cleared_reason
        from reports order by received_at desc, rowid desc`,
     )

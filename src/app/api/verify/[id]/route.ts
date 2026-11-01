@@ -4,6 +4,7 @@ import { badRequest, json, readJsonBody, unauthorized, unavailable } from "@/lib
 import { VERIFY_STATES, applyVerify, type VerifyState } from "@/lib/reports";
 import { isUuid } from "@/lib/validate";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const REASON_MAX = 40;
@@ -36,7 +37,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const result = applyVerify(getDb(), id, state as VerifyState, reason as string | undefined);
     return json(result.body, result.status);
-  } catch {
-    return unavailable();
+  } catch (err) {
+    return unavailable("/api/verify/:id", err);
   }
 }

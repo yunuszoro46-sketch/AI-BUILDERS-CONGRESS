@@ -1,3 +1,4 @@
+import path from "node:path";
 import Database from "better-sqlite3";
 
 // One SQLite connection per process, opened lazily on the first request (never at import or
@@ -6,8 +7,12 @@ import Database from "better-sqlite3";
 // State words stored here are the gateway words from plan section 4: received, acknowledged,
 // confirmed, cleared. Routes map `received` to `gateway` only when calling transition().
 
+// Bump when the schema changes. A database file from an older version is refused, never
+// silently replaced or emptied (plan section 4, "Operations").
+const SCHEMA_VERSION = 1;
+
 const SCHEMA = `
-create table if not exists reports (
+create table reports (
   id               text primary key,
   kind             text not null check (kind in ('sos', 'hazard')),
   device_id        text not null,
@@ -27,33 +32,94 @@ create table if not exists reports (
   received_at      text not null,
   state_changed_at text,
   cleared_reason   text,
-  receipt          text not null
+  receipt          text not null,
+  -- an sos can only be received or acknowledged; a hazard can only be received, confirmed or cleared
+  check (
+    (kind = 'sos' and state in ('received', 'acknowledged')) or
+    (kind = 'hazard' and state in ('received', 'confirmed', 'cleared'))
+  )
 );
-create index if not exists reports_received_at on reports (received_at);
-create index if not exists reports_hazard_edge on reports (edge_id, state) where kind = 'hazard';
+create index reports_received_at on reports (received_at);
+create index reports_hazard_edge on reports (edge_id, state) where kind = 'hazard';
 `;
+
+export class DbError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DbError";
+  }
+}
 
 type Holder = typeof globalThis & { __quakeshieldDb?: { path: string; db: Database.Database } };
 const holder = globalThis as Holder;
 
+// DB_PATH as an absolute path (relative paths resolve against the directory the server started in).
+export function resolveDbPath(): string {
+  const raw = process.env.DB_PATH || "gateway.db";
+  return raw === ":memory:" ? raw : path.resolve(raw);
+}
+
+// A file database must really be in WAL mode; some filesystems silently refuse it.
+export function checkJournalMode(mode: unknown, dbPath: string): void {
+  if (dbPath === ":memory:") return;
+  if (mode !== "wal") {
+    throw new DbError("QS_NO_WAL", `journal_mode is ${String(mode)}, not wal; this filesystem cannot run the gateway database`);
+  }
+}
+
+function applySchema(db: Database.Database): void {
+  const version = db.pragma("user_version", { simple: true }) as number;
+  if (version === SCHEMA_VERSION) return;
+  const hasReports = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'reports'").get();
+  if (version === 0 && !hasReports) {
+    db.exec("begin");
+    try {
+      db.exec(SCHEMA);
+      db.pragma(`user_version = ${SCHEMA_VERSION}`);
+      db.exec("commit");
+    } catch (err) {
+      db.exec("rollback");
+      throw err;
+    }
+    return;
+  }
+  throw new DbError(
+    "QS_OLD_SCHEMA",
+    `database schema version ${version} does not match ${SCHEMA_VERSION}; move the file aside (there is no migration before the first accepted release)`,
+  );
+}
+
 export function getDb(): Database.Database {
-  const path = process.env.DB_PATH || "gateway.db";
+  const dbPath = resolveDbPath();
   const open = holder.__quakeshieldDb;
-  if (open && open.path === path) return open.db;
+  if (open && open.path === dbPath) return open.db;
   closeDb();
 
-  const db = new Database(path);
+  let db: Database.Database;
   try {
-    db.pragma("journal_mode = WAL");
+    db = new Database(dbPath);
+  } catch (err) {
+    // better-sqlite3 reports a missing directory as a plain TypeError with no code. Give it one,
+    // so the 503 log line says something an operator can act on.
+    if (typeof (err as { code?: unknown }).code === "string") throw err;
+    throw new DbError("QS_DB_OPEN", "cannot open the database file");
+  }
+  try {
+    checkJournalMode(db.pragma("journal_mode = WAL", { simple: true }), dbPath);
     // A receipt is a promise the report is on disk; power loss is the expected failure here.
     db.pragma("synchronous = FULL");
     db.pragma("busy_timeout = 5000");
-    db.exec(SCHEMA);
+    db.pragma("foreign_keys = ON");
+    applySchema(db);
   } catch (err) {
     db.close();
     throw err;
   }
-  holder.__quakeshieldDb = { path, db };
+  holder.__quakeshieldDb = { path: dbPath, db };
+  if (dbPath !== ":memory:") console.log(`[quakeshield] database: ${dbPath} (WAL)`);
   return db;
 }
 

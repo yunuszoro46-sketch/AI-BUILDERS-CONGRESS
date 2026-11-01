@@ -56,6 +56,10 @@ function receiptHhMm(receivedAt: string | undefined): string | null {
 // The phone shows the `cleared` chip only after a validated update; until then it keeps its
 // last-known state. Deciding that is the caller's job, not this function's.
 export function chipText(state: ChipState, lang: Lang, receivedAt?: string): string | null {
+  // Values come from storage and the network at runtime; an unknown one gives null, never a throw
+  // and never another language.
+  if (lang !== "bn" && lang !== "en") return null;
+  if (!(CHIP_STATES as readonly unknown[]).includes(state)) return null;
   const text = CHIP_TEXT[lang][state];
   if (state !== "gateway") return text;
   const time = receiptHhMm(receivedAt);

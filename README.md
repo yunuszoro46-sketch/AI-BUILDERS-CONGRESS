@@ -14,7 +14,7 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 2 Nov 2026, after T03.
+> Updated after every task. Last update: 2 Nov 2026, after audit-fix batch 1 of 3.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built and curl-verified, awaiting the team lead's confirmation.
 **Working on:** nothing in progress. T03 is waiting for confirmation; T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
@@ -42,6 +42,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 
 ### Done so far
 
+- Audit fixes for T01 to T03, batch 1 of 3 (nothing here is accepted): weak or placeholder `VERIFIER_PIN` is treated as unset (401); the 16 KB body cap now holds while the stream is read, with or without `Content-Length`; `foreign_keys` on and WAL verified; all five routes export `runtime = "nodejs"` and `dynamic = "force-dynamic"`; a 503 logs only the route and an error code; `DB_PATH` is made absolute and printed at server start; field caps (`edge_id`, `app_version`, `accuracy_m`, `created_at`); a database check that ties report kind to state; `chipText` returns `null` for an unknown language or state; `device_id` is no longer returned by `/api/reports`. A database file from before this batch is refused (move it aside; there is no migration yet). Batches 2 (audit trail, edge-wide Clear, `server_time`) and 3 (pinned versions, service-worker test, lint ignore, icons, 405 headers) are next.
 - T03 (built, awaiting confirmation): the gateway API. `POST /api/report` (validates, inserts once, a repeat id returns the original receipt byte-for-byte, bad body is 400 with a reason, a storage fault is 503), `GET /api/status/:id`, `GET /api/hazards` (one row per edge, strongest state, cleared omitted), `GET /api/reports` and `POST /api/verify/:id` (both need the `X-Verifier-Pin` header; verify checks report kind and calls `transition()` from `state.ts`). SQLite in WAL mode via `src/lib/db.ts`. The API contract, including the receipt shape and the four curls, is in plan section 4 ("Gateway API contract"); the team lead has not yet reviewed that text. Checked: ten POSTs of one id gave 1 row and 10 identical receipts, a malformed body gave 400, a wrong PIN gave 401, and data and receipts survived a real server restart.
 - T02 (committed, not yet accepted): `transition(current, event)` in `src/lib/state.ts`, a branched lifecycle (SOS: saved, gateway, acknowledged. Hazard: saved, gateway, confirmed, cleared) with 4 events (gateway_receipt, acknowledge, confirm, clear). Repeating an event returns the same state; every other pair throws. Five chips in Bangla and English in `src/lib/strings.ts`. The contract is in plan section 4. It checks lifecycle legality only: report kind, authorisation and receipt evidence must be validated by the caller. 86 tests pass; type check and build pass; `npm run lint` fails, but only on the generated `public/sw.js`, and it fails the same way at the T01 commit.
 - T01 (accepted 2 Nov): Next.js 15 app builds and serves. `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`. Service worker is set up and never caches `/api/*`.
@@ -56,7 +57,7 @@ Everything a user would see: the map, SOS button, offline queue, sync, status ch
 - Independent Bangla usability review of the five chip texts. The current Bangla is the initial approved product copy.
 - A decision on the `cleared` chip colour (none assigned yet).
 - `npm run lint` fails on generated `public/sw.js` (same at T01). Not fixed.
-- Known T03 limits, for review: the shared PIN travels over plain HTTP; `.env.example` ships `VERIFIER_PIN=change-me`, which is guessable if copied unchanged; clearing applies to one report, so another report on the same edge keeps it listed; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
+- Known T03 limits, for review: the shared PIN travels over plain HTTP; clearing applies to one report, so another report on the same edge keeps it listed; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; `created_at` is only range-checked (2020 to 2099), so a phone whose clock is reset to before 2020 is refused with 400 and the phone marks that report malformed; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
 - Team lead to decide on [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) (100-user test target, build log).
 - Hand tasks from the top of `docs/TASKS.md`, which need a real phone and a walk of the ward:
   - Chrome flag set on 2 test phones (spike S1)

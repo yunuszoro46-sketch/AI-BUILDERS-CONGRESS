@@ -123,6 +123,7 @@ This is a **branched lifecycle**, not a linear delivery ledger. Delivery progres
 | `confirmed` | Confirmed by a verifier. | একজন যাচাইকারী বিপদের রিপোর্টটি নিশ্চিত করেছেন। |
 | `cleared` | Marked cleared by a verifier. Area safety is not guaranteed. | একজন যাচাইকারী বিপদ কেটে গেছে বলে চিহ্নিত করেছেন। এলাকাটি নিরাপদ—এমন নিশ্চয়তা নেই। |
 
+- **Unknown language or state.** `chipText` returns `null` for a language or state it does not know; it never throws and never falls back to another language.
 - **`gateway` time.** HH:MM comes from the recorded gateway receipt (`received_at`, an ISO-8601 timestamp with a `Z` or numeric offset), shown in Asia/Dhaka time. It is never the current time or render time. If no valid receipt time exists, no gateway chip text is produced; a time is never invented.
 - **`cleared` meaning.** An authorised verifier marked this specific hazard as cleared and recorded a reason. It does not certify the surrounding area, erase the report, or establish a safe route.
 - **`cleared` display.** The phone shows this chip only after receiving the corresponding validated update. Until then it keeps its last-known state. Synchronisation is not part of T02.
@@ -141,20 +142,28 @@ This is a **branched lifecycle**, not a linear delivery ledger. Delivery progres
 
 A repeat id with a different body returns the original receipt and changes nothing.
 
-**Auth.** Header `X-Verifier-Pin`, compared in constant time against `VERIFIER_PIN`. An unset or empty `VERIFIER_PIN` makes every PIN route return 401. PIN is checked before anything else on a PIN route. This is a shared secret over plain HTTP in the preliminary (limitations slide), not proof of identity.
+**Auth.** Header `X-Verifier-Pin`, compared in constant time against `VERIFIER_PIN`. A `VERIFIER_PIN` that is unset, empty, the placeholder `change-me`, or shorter than 8 characters is treated as unset: every PIN route returns 401. PIN is checked before anything else on a PIN route. This is a shared secret over plain HTTP in the preliminary (limitations slide), not proof of identity.
 
 | Endpoint | Success | Failure |
 |---|---|---|
 | `POST /api/report` | 200, the receipt | 400 `{error, reason}` bad JSON or invalid report; 503 `{error:"unavailable"}` if storage fails |
 | `GET /api/status/:id` | 200 `{node:"gateway", id, kind, state, received_at}` | 400 not a UUID; 404 unknown id |
 | `GET /api/hazards` | 200 `{as_of, hazards:[{edge_id, hazard_type, state, received_at, report_count}]}` | none expected |
-| `GET /api/reports` (PIN) | 200 `{as_of, reports:[...]}` newest `received_at` first | 401 |
+| `GET /api/reports` (PIN) | 200 `{as_of, reports:[...]}` newest `received_at` first; rows do not include `device_id` | 401 |
 | `POST /api/verify/:id` (PIN), body `{state, reason?}` | 200 `{id, state, state_changed_at}` | 401; 400 bad body / `state` not one of acknowledged, confirmed, cleared / bad reason; 404 unknown id; 422 wrong report kind; 409 illegal transition |
 
 - **Never 500.** Bad input is 400 with a reason. A storage fault is 503 so a phone retries and does not mark the report malformed (T13 marks 400s as malformed).
-- **Validation (`POST /api/report`).** Object body of at most 16 KB. `id` and `device_id` are lowercase UUIDs (as `crypto.randomUUID()` makes them; uppercase would let one report become two rows); `kind` is `sos` or `hazard`; `created_at` is ISO-8601 with `Z` or an offset; `lat` in [-90, 90], `lon` in [-180, 180], `accuracy_m` ≥ 0, all finite numbers; `location_source` is `gnss` or `manual`; `people`, `situation`, `hazard_type` are the enum values in the report object when present; `note` is at most 140 Unicode code points; `lang` is `bn` or `en`; `app_version` is a non-empty string. A `hazard` needs `hazard_type` and `edge_id`; an `sos` must not carry either. Unknown extra fields are ignored. The ward bounding box is not checked (it does not exist yet).
+- **Validation (`POST /api/report`).** Object body of at most 16 KB, enforced while the request stream is read: reading stops and the stream is cancelled once 16 KB is exceeded, whether or not a `Content-Length` header was sent. `id` and `device_id` are lowercase UUIDs (as `crypto.randomUUID()` makes them; uppercase would let one report become two rows); `kind` is `sos` or `hazard`; `created_at` is ISO-8601 with `Z` or an offset; `created_at` is between 2020-01-01 and 2099-12-31 (a wide range; the phone clock is not otherwise judged here, see Clocks); `lat` in [-90, 90], `lon` in [-180, 180], `accuracy_m` between 0 and 100000, all finite numbers; `location_source` is `gnss` or `manual`; `people`, `situation`, `hazard_type` are the enum values in the report object when present; `note` is at most 140 Unicode code points; `edge_id` is 1 to 64 characters; `lang` is `bn` or `en`; `app_version` is 1 to 32 characters. A `hazard` needs `hazard_type` and `edge_id`; an `sos` must not carry either. Unknown extra fields are ignored. The ward bounding box is not checked (it does not exist yet).
 - **`/api/hazards`.** Hazard reports in state `received` or `confirmed` only (`cleared` omitted), one row per `edge_id`. `state` is the strongest on that edge (`confirmed` beats `received`), `hazard_type` is from the newest report at that state, `received_at` is the earliest `received_at` among reports at that state (for the age display), and `report_count` is the number of non-cleared reports on the edge.
 - **Verify.** Body `state` `acknowledged`, `confirmed`, `cleared` map to events `acknowledge`, `confirm`, `clear`. `acknowledged` needs an `sos`; `confirmed` and `cleared` need a `hazard`. `clear` needs a one-word `reason` (no whitespace, at most 40 code points). The check and update run in one transaction. Repeating the event that produced the current state returns 200 and changes nothing (the stored `state_changed_at` and `cleared_reason` stay as first set). Clearing applies to one report row; another non-cleared report on the same edge keeps that edge in `/api/hazards`.
+
+**Operations (added after the T01-T03 audit).**
+
+- Every `/api/*` route exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`.
+- The schema enforces which states a kind may hold: an `sos` is `received` or `acknowledged`; a `hazard` is `received`, `confirmed` or `cleared`. SQLite foreign keys are on. For a file database the gateway checks that WAL mode really took effect and refuses to run if it did not.
+- The schema carries a version (`PRAGMA user_version`). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
+- `DB_PATH` is resolved to an absolute path (relative paths resolve against the directory the server was started from). The path is printed when the database opens at server start.
+- On a 503 the only thing logged is the route and an error code, for example `[quakeshield] /api/report 503 QS_DB_OPEN`. Bodies, PINs, coordinates and notes are never logged.
 
 **The four curls and three checks (T03 Done-when).** `GW=http://localhost:3000`, PIN `$PIN`, run against `npm run build && npm start`:
 
