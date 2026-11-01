@@ -1,0 +1,106 @@
+// Validates the report object a phone POSTs (plan section 4, "Report object" and
+// "Gateway API contract"). Pure. Returns only the known fields, so a client cannot set
+// state, received_at or anything else the gateway owns.
+
+export type Report = {
+  id: string;
+  kind: "sos" | "hazard";
+  device_id: string;
+  created_at: string;
+  lat: number;
+  lon: number;
+  accuracy_m: number;
+  location_source: "gnss" | "manual";
+  people?: "1" | "2-5" | "6+";
+  situation?: "trapped" | "injured" | "fire" | "medical" | "other" | "unknown";
+  hazard_type?: "blocked" | "flood" | "fire";
+  edge_id?: string;
+  note?: string;
+  lang: "bn" | "en";
+  app_version: string;
+};
+
+export type ValidationResult = { ok: true; report: Report } | { ok: false; reason: string };
+
+// Lowercase, as crypto.randomUUID() makes it. Uppercase would let one report become two rows.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// ISO-8601 with Z or a numeric offset. Without one the server would read it in its own timezone.
+const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const NOTE_MAX = 140;
+
+export function isUuid(v: unknown): v is string {
+  return typeof v === "string" && UUID.test(v);
+}
+
+function oneOf<T extends string>(v: unknown, allowed: readonly T[]): v is T {
+  return typeof v === "string" && (allowed as readonly string[]).includes(v);
+}
+
+function inRange(v: unknown, min: number, max: number): v is number {
+  return typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+}
+
+export function validateReport(input: unknown): ValidationResult {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { ok: false, reason: "body: must be a JSON object" };
+  }
+  const b = input as Record<string, unknown>;
+  const fail = (reason: string): ValidationResult => ({ ok: false, reason });
+
+  if (!isUuid(b.id)) return fail("id: must be a lowercase UUID");
+  if (!oneOf(b.kind, ["sos", "hazard"] as const)) return fail("kind: must be sos or hazard");
+  if (!isUuid(b.device_id)) return fail("device_id: must be a lowercase UUID");
+  if (typeof b.created_at !== "string" || !ISO_WITH_ZONE.test(b.created_at) || Number.isNaN(Date.parse(b.created_at))) {
+    return fail("created_at: must be an ISO-8601 time ending in Z or an offset");
+  }
+  if (!inRange(b.lat, -90, 90)) return fail("lat: must be a number between -90 and 90");
+  if (!inRange(b.lon, -180, 180)) return fail("lon: must be a number between -180 and 180");
+  if (!inRange(b.accuracy_m, 0, Number.MAX_VALUE)) return fail("accuracy_m: must be a number, 0 or more");
+  if (!oneOf(b.location_source, ["gnss", "manual"] as const)) return fail("location_source: must be gnss or manual");
+
+  if (b.people !== undefined && !oneOf(b.people, ["1", "2-5", "6+"] as const)) {
+    return fail("people: must be 1, 2-5 or 6+");
+  }
+  if (b.situation !== undefined && !oneOf(b.situation, ["trapped", "injured", "fire", "medical", "other", "unknown"] as const)) {
+    return fail("situation: must be trapped, injured, fire, medical, other or unknown");
+  }
+
+  if (b.kind === "hazard") {
+    if (!oneOf(b.hazard_type, ["blocked", "flood", "fire"] as const)) {
+      return fail("hazard_type: a hazard report needs blocked, flood or fire");
+    }
+    if (typeof b.edge_id !== "string" || b.edge_id === "") return fail("edge_id: a hazard report needs a non-empty edge_id");
+  } else {
+    if (b.hazard_type !== undefined) return fail("hazard_type: not allowed on an sos report");
+    if (b.edge_id !== undefined) return fail("edge_id: not allowed on an sos report");
+  }
+
+  if (b.note !== undefined) {
+    if (typeof b.note !== "string") return fail("note: must be a string");
+    if ([...b.note].length > NOTE_MAX) return fail(`note: at most ${NOTE_MAX} characters`);
+  }
+  if (!oneOf(b.lang, ["bn", "en"] as const)) return fail("lang: must be bn or en");
+  if (typeof b.app_version !== "string" || b.app_version === "") return fail("app_version: must be a non-empty string");
+
+  const report: Report = {
+    id: b.id,
+    kind: b.kind,
+    device_id: b.device_id,
+    created_at: b.created_at,
+    lat: b.lat,
+    lon: b.lon,
+    accuracy_m: b.accuracy_m,
+    location_source: b.location_source,
+    lang: b.lang,
+    app_version: b.app_version,
+  };
+  if (b.people !== undefined) report.people = b.people as Report["people"];
+  if (b.situation !== undefined) report.situation = b.situation as Report["situation"];
+  if (b.kind === "hazard") {
+    report.hazard_type = b.hazard_type as Report["hazard_type"];
+    report.edge_id = b.edge_id as string;
+  }
+  if (b.note !== undefined) report.note = b.note as string;
+  return { ok: true, report };
+}

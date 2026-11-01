@@ -14,11 +14,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 2 Nov 2026, T01 accepted.
+> Updated after every task. Last update: 2 Nov 2026, after T03.
 
-**Stage:** Gate 1, offline core (due 2 Nov). 2 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted.
-**Working on:** starting T03. T02 stays "committed, not accepted" until the final review of plan section 4 is done (see "Blocked on").
-**Next up:** T03, the gateway API and SQLite.
+**Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built and curl-verified, awaiting the team lead's confirmation.
+**Working on:** nothing in progress. T03 is waiting for confirmation; T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
+**Next up:** T04, the map page. It cannot be verified without the ward bounding box and a phone with the Chrome flag set.
 
 ### Tasks
 
@@ -28,7 +28,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 |---|---|---|
 | T01 | Scaffold, pinned deps, `/api/hazards` stub | **Accepted** by the team lead on 2 Nov 2026 |
 | T02 | State machine (`src/lib/state.ts`) and chip texts | Committed, not accepted. Automated tests green. **Acceptance pending final review of plan section 4** |
-| T03 | Gateway API and SQLite | Not started |
+| T03 | Gateway API and SQLite | Built. 209 tests pass; the plan's four curls and the three Done-when checks pass against `npm run build && npm start`. **Awaiting confirmation** |
 | T04 | Map page | Not started. Needs ward bbox and a phone |
 | T05 | Offline pack (service worker, PMTiles) | Not started |
 | T06 | IndexedDB queue and one-tap SOS | Not started |
@@ -42,19 +42,21 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 
 ### Done so far
 
+- T03 (built, awaiting confirmation): the gateway API. `POST /api/report` (validates, inserts once, a repeat id returns the original receipt byte-for-byte, bad body is 400 with a reason, a storage fault is 503), `GET /api/status/:id`, `GET /api/hazards` (one row per edge, strongest state, cleared omitted), `GET /api/reports` and `POST /api/verify/:id` (both need the `X-Verifier-Pin` header; verify checks report kind and calls `transition()` from `state.ts`). SQLite in WAL mode via `src/lib/db.ts`. The API contract, including the receipt shape and the four curls, is in plan section 4 ("Gateway API contract"); the team lead has not yet reviewed that text. Checked: ten POSTs of one id gave 1 row and 10 identical receipts, a malformed body gave 400, a wrong PIN gave 401, and data and receipts survived a real server restart.
 - T02 (committed, not yet accepted): `transition(current, event)` in `src/lib/state.ts`, a branched lifecycle (SOS: saved, gateway, acknowledged. Hazard: saved, gateway, confirmed, cleared) with 4 events (gateway_receipt, acknowledge, confirm, clear). Repeating an event returns the same state; every other pair throws. Five chips in Bangla and English in `src/lib/strings.ts`. The contract is in plan section 4. It checks lifecycle legality only: report kind, authorisation and receipt evidence must be validated by the caller. 86 tests pass; type check and build pass; `npm run lint` fails, but only on the generated `public/sw.js`, and it fails the same way at the T01 commit.
 - T01 (accepted 2 Nov): Next.js 15 app builds and serves. `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`. Service worker is set up and never caches `/api/*`.
 
 ### Not built yet
 
-Everything a user would see: the map, SOS button, offline queue, sync, status chips, hazard reports, routing, dashboard, translations and classifier.
+Everything a user would see: the map, SOS button, offline queue, sync, status chips, hazard reports, routing, dashboard, translations and classifier. The API exists, but nothing calls it yet; there is no `sync()` and no dashboard page.
 
 ### Blocked on
 
-- Final review of plan section 4 ("State machine contract") by the team lead. T02 is not accepted until then.
+- Review of plan section 4: the "State machine contract" (T02 is not accepted until then) and the new "Gateway API contract" (T03).
 - Independent Bangla usability review of the five chip texts. The current Bangla is the initial approved product copy.
 - A decision on the `cleared` chip colour (none assigned yet).
 - `npm run lint` fails on generated `public/sw.js` (same at T01). Not fixed.
+- Known T03 limits, for review: the shared PIN travels over plain HTTP; `.env.example` ships `VERIFIER_PIN=change-me`, which is guessable if copied unchanged; clearing applies to one report, so another report on the same edge keeps it listed; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
 - Team lead to decide on [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) (100-user test target, build log).
 - Hand tasks from the top of `docs/TASKS.md`, which need a real phone and a walk of the ward:
   - Chrome flag set on 2 test phones (spike S1)
@@ -82,7 +84,7 @@ Needs Node 22 or newer.
 
 ```bash
 npm install
-cp .env.example .env.local     # then set VERIFIER_PIN
+cp .env.example .env.local     # then set VERIFIER_PIN to a real secret; an empty one locks the verifier routes
 npm test
 npm run build && npm start -- -H 0.0.0.0 -p 3000
 ```
@@ -107,7 +109,7 @@ Next.js 15 (App Router), TypeScript, Tailwind, better-sqlite3 (WAL), maplibre-gl
 
 ```text
 src/app/    pages, API routes, service worker (sw.ts)
-src/lib/    db, state machine, queue, sync, router, geo, strings
+src/lib/    db, reports (queries), validate, auth, http, state machine, queue, sync, router, geo, strings
 public/     manifest, map files, graph.json, facilities.json
 data/       ward.json and map/graph build scripts
 docs/       plan, tasks, test log, eval, amendment draft

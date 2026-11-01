@@ -127,6 +127,52 @@ This is a **branched lifecycle**, not a linear delivery ledger. Delivery progres
 - **`cleared` meaning.** An authorised verifier marked this specific hazard as cleared and recorded a reason. It does not certify the surrounding area, erase the report, or establish a safe route.
 - **`cleared` display.** The phone shows this chip only after receiving the corresponding validated update. Until then it keeps its last-known state. Synchronisation is not part of T02.
 
+### Gateway API contract (T03)
+
+*Added 2 Nov 2026 before any T03 code, from the team lead's answers in chat. It fills gaps the sections above left open (receipt body, state words, the "four curls", PIN header). Awaiting the team lead's review of this text.*
+
+**State words on the wire.** The DB, `/api/status` and `/api/hazards` use the gateway words `received`, `acknowledged`, `confirmed`, `cleared`. Routes map `received` to `gateway` only when calling `transition()`. T10 treats a `received` hazard as "reported" (×3).
+
+**Receipt** (`POST /api/report`). Built once at first insert, stored as text, returned byte-for-byte on every repeat, with HTTP 200 for both the first POST and repeats:
+
+```json
+{"node":"gateway","id":"<report uuid>","state":"received","received_at":"<ISO-8601 UTC, ends in Z>"}
+```
+
+A repeat id with a different body returns the original receipt and changes nothing.
+
+**Auth.** Header `X-Verifier-Pin`, compared in constant time against `VERIFIER_PIN`. An unset or empty `VERIFIER_PIN` makes every PIN route return 401. PIN is checked before anything else on a PIN route. This is a shared secret over plain HTTP in the preliminary (limitations slide), not proof of identity.
+
+| Endpoint | Success | Failure |
+|---|---|---|
+| `POST /api/report` | 200, the receipt | 400 `{error, reason}` bad JSON or invalid report; 503 `{error:"unavailable"}` if storage fails |
+| `GET /api/status/:id` | 200 `{node:"gateway", id, kind, state, received_at}` | 400 not a UUID; 404 unknown id |
+| `GET /api/hazards` | 200 `{as_of, hazards:[{edge_id, hazard_type, state, received_at, report_count}]}` | none expected |
+| `GET /api/reports` (PIN) | 200 `{as_of, reports:[...]}` newest `received_at` first | 401 |
+| `POST /api/verify/:id` (PIN), body `{state, reason?}` | 200 `{id, state, state_changed_at}` | 401; 400 bad body / `state` not one of acknowledged, confirmed, cleared / bad reason; 404 unknown id; 422 wrong report kind; 409 illegal transition |
+
+- **Never 500.** Bad input is 400 with a reason. A storage fault is 503 so a phone retries and does not mark the report malformed (T13 marks 400s as malformed).
+- **Validation (`POST /api/report`).** Object body of at most 16 KB. `id` and `device_id` are lowercase UUIDs (as `crypto.randomUUID()` makes them; uppercase would let one report become two rows); `kind` is `sos` or `hazard`; `created_at` is ISO-8601 with `Z` or an offset; `lat` in [-90, 90], `lon` in [-180, 180], `accuracy_m` ≥ 0, all finite numbers; `location_source` is `gnss` or `manual`; `people`, `situation`, `hazard_type` are the enum values in the report object when present; `note` is at most 140 Unicode code points; `lang` is `bn` or `en`; `app_version` is a non-empty string. A `hazard` needs `hazard_type` and `edge_id`; an `sos` must not carry either. Unknown extra fields are ignored. The ward bounding box is not checked (it does not exist yet).
+- **`/api/hazards`.** Hazard reports in state `received` or `confirmed` only (`cleared` omitted), one row per `edge_id`. `state` is the strongest on that edge (`confirmed` beats `received`), `hazard_type` is from the newest report at that state, `received_at` is the earliest `received_at` among reports at that state (for the age display), and `report_count` is the number of non-cleared reports on the edge.
+- **Verify.** Body `state` `acknowledged`, `confirmed`, `cleared` map to events `acknowledge`, `confirm`, `clear`. `acknowledged` needs an `sos`; `confirmed` and `cleared` need a `hazard`. `clear` needs a one-word `reason` (no whitespace, at most 40 code points). The check and update run in one transaction. Repeating the event that produced the current state returns 200 and changes nothing (the stored `state_changed_at` and `cleared_reason` stay as first set). Clearing applies to one report row; another non-cleared report on the same edge keeps that edge in `/api/hazards`.
+
+**The four curls and three checks (T03 Done-when).** `GW=http://localhost:3000`, PIN `$PIN`, run against `npm run build && npm start`:
+
+```bash
+# 1. save a hazard report -> 200, the receipt
+curl -si -X POST $GW/api/report -H 'Content-Type: application/json' -d '{"id":"3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01","kind":"hazard","device_id":"9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10","created_at":"2026-11-02T10:00:00Z","lat":23.7465,"lon":90.3760,"accuracy_m":12,"location_source":"gnss","hazard_type":"blocked","edge_id":"100-200-0","lang":"en","app_version":"0.1.0"}'
+# 2. read its status -> 200, state received
+curl -si $GW/api/status/3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01
+# 3. hazards -> one row, state received
+curl -si $GW/api/hazards
+# 4. verifier confirms -> 200, state confirmed; /api/hazards now shows confirmed
+curl -si -X POST $GW/api/verify/3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01 -H "X-Verifier-Pin: $PIN" -H 'Content-Type: application/json' -d '{"state":"confirmed"}'
+```
+
+- Check A: the same POST as curl 1, ten times, gives 1 row and 10 byte-identical receipts.
+- Check B: a malformed body gives 400 with a reason.
+- Check C: curl 4 with a wrong or missing PIN gives 401.
+
 ### Invariants (paste into CLAUDE.md)
 
 1.  Only the Save action writes `saved`. Only the sync code writes `gateway`, and only when the response has `node = 'gateway'`.

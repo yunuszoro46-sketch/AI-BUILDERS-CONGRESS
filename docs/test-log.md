@@ -50,6 +50,15 @@ Run on the dev machine (Node 22.23). These are not the acceptance tests above.
 | 2 Nov 2026 | T02 corrections | lint baseline | Checked out T01 commit `7ebfad1` in a separate worktree, built it, ran `npm run lint`: also exit 1, same 70 problems (1 error, 69 warnings), all in generated `public/sw.js`. `sw.ts`, `next.config.ts`, `package.json` unchanged since T01. `npx eslint src vitest.config.mts next.config.ts` exits 0. `public/sw.js` was not edited and no check was suppressed |
 | 2 Nov 2026 | T02 corrections | transition coverage | 4 legal, 4 repeats, 12 illegal = all 20 state/event pairs once; 24 unknown-runtime-value cases; 5 report-kind boundary-limitation tests (1 arity check + 4 accepted-without-kind/evidence cases) |
 
+| 2 Nov 2026 | T03 | `npm test` | 209 passed, 0 failed, 0 todo (6 files); includes 86 from T01/T02 unchanged |
+| 2 Nov 2026 | T03 | mutation check | 5 deliberate breaks (repeat id gets a fresh receipt; no report-kind check; confirmed does not beat received; no PIN check on verify; repeat verify overwrites the time) each failed 1 to 6 tests; code restored, 209 pass |
+| 2 Nov 2026 | T03 | `npx tsc --noEmit` / `npm run build` | exit 0 / exit 0; all five `/api/*` routes built as dynamic |
+| 2 Nov 2026 | T03 | `npm run lint` | **FAILED, exit 1**: same 70 problems (1 error, 69 warnings) in generated `public/sw.js` as at T01; `npx eslint src vitest.config.mts next.config.ts` exit 0 |
+| 2 Nov 2026 | T03 | curl vs `npm run build && npm start -- -H 0.0.0.0 -p 3000` (scratch DB, inline PIN) | Plan's 4 curls: POST report 200 + receipt; status 200 `received`; hazards 1 row `received`; verify confirm 200, hazards then `confirmed`. Check A: 10 POSTs of one id, all HTTP 200, 1 distinct response body, 1 row in `/api/reports`. Check B: malformed JSON 400, invalid id 400, both with a reason. Check C: wrong PIN 401, missing PIN 401, report unchanged afterwards. Also seen: SOS acknowledge 200; confirm an SOS 422; clear with two words 400; clear with one word 200; confirm after clear 409; unknown id 404; cleared hazard absent from `/api/hazards` |
+| 2 Nov 2026 | T03 | restart | Server stopped and started again on the same DB file (new PID): acknowledged and cleared states, the cleared reason and the original receipt were all intact. An earlier "restart" attempt was invalid because the old server was never stopped; it was redone |
+
+Not tested: a phone talking to the gateway, load with many simultaneous clients, power loss, a wrong system clock.
+
 Notes on how T02 was produced:
 - The state machine and English chips were first written on 1 Nov against decisions made in chat (5 states, 4 events, repeats return the same state). The contract table in plan section 4 was written on 2 Nov, after that first implementation, and the code and tests were then corrected to match it. It was not produced before the original implementation.
 - The 1 Nov entries for `npm test` (61 pass, 1 todo) are superseded by the 2 Nov results above.
