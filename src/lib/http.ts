@@ -37,6 +37,22 @@ export function unavailable(route: string, err: unknown): Response {
   });
 }
 
+// A handler for a method the route does not support: 405 with Allow and no-store. It never opens
+// the database or checks the PIN.
+export function methodNotAllowed(allow: string): () => Response {
+  return () =>
+    new Response(JSON.stringify({ error: "method_not_allowed" }), {
+      status: 405,
+      headers: { ...HEADERS, Allow: allow },
+    });
+}
+
+// OPTIONS for a route that handles every method (the unsupported ones with a 405): without this,
+// Next.js answers OPTIONS itself and lists every method as allowed.
+export function optionsHandler(allow: string): () => Response {
+  return () => new Response(null, { status: 204, headers: { Allow: allow, "Cache-Control": "no-store" } });
+}
+
 export const MAX_BODY_BYTES = 16 * 1024;
 const TOO_LARGE = { ok: false, reason: "body: larger than 16 KB" } as const;
 

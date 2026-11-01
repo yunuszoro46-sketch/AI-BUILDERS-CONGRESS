@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { isApiPath } from "@/lib/api-path";
 import { NetworkOnly, Serwist, type PrecacheEntry, type SerwistGlobalConfig } from "serwist";
 
 declare global {
@@ -16,7 +17,7 @@ const serwist = new Serwist({
   clientsClaim: true,
   runtimeCaching: [
     // Invariant 5: /api/* is never cached.
-    { matcher: ({ url }) => url.pathname.startsWith("/api/"), handler: new NetworkOnly() },
+    { matcher: ({ url }) => isApiPath(url), handler: new NetworkOnly() },
   ],
 });
 

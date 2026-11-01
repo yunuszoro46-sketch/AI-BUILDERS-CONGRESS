@@ -1,6 +1,6 @@
 import { pinOk } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { badRequest, json, readJsonBody, unauthorized, unavailable } from "@/lib/http";
+import { badRequest, json, methodNotAllowed, optionsHandler, readJsonBody, unauthorized, unavailable } from "@/lib/http";
 import { VERIFY_STATES, applyVerify, type VerifyState } from "@/lib/reports";
 import { isUuid } from "@/lib/validate";
 
@@ -41,3 +41,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return unavailable("/api/verify/:id", err);
   }
 }
+
+// Anything else answers 405 with Allow and no-store.
+const notAllowed = methodNotAllowed("POST, OPTIONS");
+export const GET = notAllowed;
+export const HEAD = notAllowed;
+export const PUT = notAllowed;
+export const PATCH = notAllowed;
+export const DELETE = notAllowed;
+export const OPTIONS = optionsHandler("POST, OPTIONS");

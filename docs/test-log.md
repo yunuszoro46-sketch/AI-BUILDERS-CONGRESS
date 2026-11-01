@@ -70,6 +70,16 @@ Run on the dev machine (Node 22.23). These are not the acceptance tests above.
 | 2 Nov 2026 | Audit fixes, batch 2 | `npm run lint` | **FAILED, exit 1**, unchanged: 70 problems in generated `public/sw.js` (batch 3); `eslint src` exit 0 |
 | 2 Nov 2026 | Audit fixes, batch 2 | probes P1-P6 | P1 401 and P3 400 with peak RSS +0.6 MB, as in batch 1. P5: confirm A, clear A: `/api/hazards` is `[]`, clear B answers 200. P6: `report_events` has 5 rows (A: gateway_receipt, confirm, clear; B: gateway_receipt, clear), no `device_id` in `/api/reports`. P2 unchanged (batch 3) |
 
+| 2 Nov 2026 | Audit fixes, batch 3 | tests written first | 4 new test files (pinned versions, `isApiPath`, manifest icons, 405 responses): 38 failing tests, the `api-path` module missing, and `npm run lint` at exit 1, before any fix |
+| 2 Nov 2026 | Audit fixes, batch 3 | defect found while probing | After adding 405 handlers, a live `OPTIONS` listed all seven methods as allowed (Next.js's automatic answer). 5 tests written to fail, then explicit `OPTIONS` handlers added; live `OPTIONS` now answers 204 with the true `Allow` and `no-store` |
+| 2 Nov 2026 | Audit fixes, batch 3 | `npm test` | 375 passed, 0 failed (16 files) |
+| 2 Nov 2026 | Audit fixes, batch 3 | mutation check | 3 breaks (matcher without bare `/api`; one DELETE 405 handler removed; one pin back to `^`) failed 2, 1 and 4 tests; code restored, 370 then 375 pass |
+| 2 Nov 2026 | Audit fixes, batch 3 | `tsc --noEmit` / `npm run build` | exit 0 / exit 0; no `gateway.db` created by the build |
+| 2 Nov 2026 | Audit fixes, batch 3 | `npm run lint` | **exit 0**. `public/sw.js` is now ignored (no check suppressed elsewhere; `eslint src` was already clean) |
+| 2 Nov 2026 | Audit fixes, batch 3 | lockfile | All 13 stack packages: lock resolved version equals the pinned version. `npm ci --dry-run` exit 0. `npm install --package-lock-only --offline` exit 1 (no network metadata), so a full re-sync was not run |
+| 2 Nov 2026 | Audit fixes, batch 3 | built `public/sw.js` | Contains `"/api"===t\|\|t.startsWith("/api/")` wired to `NetworkOnly`. 23 precache entries: none is `/api` or under `/api/`; 5 are static chunks with "api" in the path; both icons are precached |
+| 2 Nov 2026 | Audit fixes, batch 3 | probes P1-P6 and live OPTIONS | P1 401 (was 200). P2 every 405 has `allow` and `cache-control: no-store`; the unknown-path 404 is still HTML. P3 120 MB chunked POST: 400, peak RSS 223,288 to 223,568 kB. P4 400. P5 Clear empties the edge and B answers 200. P6 5 event rows, no `device_id`. OPTIONS 204 with the true `Allow` on all 5 routes |
+
 Not tested: a phone talking to the gateway, load with many simultaneous clients, power loss, a wrong system clock.
 
 Notes on how T02 was produced:

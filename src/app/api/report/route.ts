@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { badRequest, jsonText, readJsonBody, unavailable } from "@/lib/http";
+import { badRequest, jsonText, methodNotAllowed, optionsHandler, readJsonBody, unavailable } from "@/lib/http";
 import { saveReport } from "@/lib/reports";
 import { validateReport } from "@/lib/validate";
 
@@ -19,3 +19,12 @@ export async function POST(req: Request) {
     return unavailable("/api/report", err);
   }
 }
+
+// Anything else answers 405 with Allow and no-store.
+const notAllowed = methodNotAllowed("POST, OPTIONS");
+export const GET = notAllowed;
+export const HEAD = notAllowed;
+export const PUT = notAllowed;
+export const PATCH = notAllowed;
+export const DELETE = notAllowed;
+export const OPTIONS = optionsHandler("POST, OPTIONS");

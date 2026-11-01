@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { json, unavailable } from "@/lib/http";
+import { json, methodNotAllowed, optionsHandler, unavailable } from "@/lib/http";
 import { listHazards } from "@/lib/reports";
 
 export const runtime = "nodejs";
@@ -14,3 +14,11 @@ export async function GET() {
     return unavailable("/api/hazards", err);
   }
 }
+
+// Anything else answers 405 with Allow and no-store.
+const notAllowed = methodNotAllowed("GET, HEAD, OPTIONS");
+export const POST = notAllowed;
+export const PUT = notAllowed;
+export const PATCH = notAllowed;
+export const DELETE = notAllowed;
+export const OPTIONS = optionsHandler("GET, HEAD, OPTIONS");

@@ -167,6 +167,7 @@ A repeat id with a different body returns the original receipt and changes nothi
 - Every `/api/*` route exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`.
 - The schema enforces which states a kind may hold: an `sos` is `received` or `acknowledged`; a `hazard` is `received`, `confirmed` or `cleared`. SQLite foreign keys are on. For a file database the gateway checks that WAL mode really took effect and refuses to run if it did not.
 - The schema carries a version (`PRAGMA user_version`, now 2: reports plus report_events). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
+- A method a route does not support answers 405 with a JSON body, an `Allow` header and `Cache-Control: no-store`. It does not open the database or check the PIN. An unknown path under `/api/` still gets Next.js's own HTML 404 (which is `no-store`).
 - `DB_PATH` is resolved to an absolute path (relative paths resolve against the directory the server was started from). The path is printed when the database opens at server start.
 - On a 503 the only thing logged is the route and an error code, for example `[quakeshield] /api/report 503 QS_DB_OPEN`. Bodies, PINs, coordinates and notes are never logged.
 

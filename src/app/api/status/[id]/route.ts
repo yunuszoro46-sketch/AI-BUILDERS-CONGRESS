@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { badRequest, json, notFound, unavailable } from "@/lib/http";
+import { badRequest, json, methodNotAllowed, notFound, optionsHandler, unavailable } from "@/lib/http";
 import { getStatus } from "@/lib/reports";
 import { isUuid } from "@/lib/validate";
 
@@ -17,3 +17,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     return unavailable("/api/status/:id", err);
   }
 }
+
+// Anything else answers 405 with Allow and no-store.
+const notAllowed = methodNotAllowed("GET, HEAD, OPTIONS");
+export const POST = notAllowed;
+export const PUT = notAllowed;
+export const PATCH = notAllowed;
+export const DELETE = notAllowed;
+export const OPTIONS = optionsHandler("GET, HEAD, OPTIONS");
