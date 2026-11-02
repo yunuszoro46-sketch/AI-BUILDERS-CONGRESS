@@ -9,7 +9,7 @@ import Database from "better-sqlite3";
 
 // Bump when the schema changes. A database file from an older version is refused, never
 // silently replaced or emptied (plan section 4, "Operations").
-const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 create table reports (
