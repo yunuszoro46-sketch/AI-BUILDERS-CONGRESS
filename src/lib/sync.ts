@@ -1,14 +1,14 @@
 // The phone-to-gateway sync (T07, logic half). Browser only.
 //
-// Owns: sending `saved` reports, reading back their status, copying the hazard list, and the timing
-// of when to do that.
+// Owns: sending pending reports (saved and not awaiting review), recording a permanent 400/422 refusal as
+// requires_review (D1), reading back status, copying the hazard list, and the timing of when to do that.
 // Must not: touch the network any way except through the injected `gatewayFetch` (so /demo can
 // simulate a dead radio), set `gateway` unless the body says node === "gateway" (invariant 1), move a
 // state backwards (invariant 2), or change a report's id or body on retry (invariant 4). All state
 // changes go through queue.apply(), which calls transition().
 // To extend: add a step inside runOnce(); keep each step in its own try/catch.
 
-import type { Queue, StoredReport } from "./queue";
+import type { Queue, Rejection, StoredReport } from "./queue";
 import type { Event } from "./state";
 
 export type GatewayFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -53,6 +53,23 @@ function toWire(r: StoredReport): string {
     lang: r.lang,
     app_version: r.app_version,
   });
+}
+
+// D1. A 400 or 422 carrying the gateway's own error body ({error: string}) is a permanent refusal. Anything else,
+// including a 400 page from a captive portal, a 5xx, a timeout or no answer, stays retryable.
+const REJECTION_TEXT_MAX = 200; // code points kept of the gateway's error and reason
+const clip = (text: string) => [...text].slice(0, REJECTION_TEXT_MAX).join("");
+function permanentRejection(status: number, body: unknown, at: string): Rejection | null {
+  if (status !== 400 && status !== 422) return null;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const { error, reason } = body as Record<string, unknown>;
+  if (typeof error !== "string" || error === "") return null;
+  return {
+    rejected_at: at,
+    http_status: status,
+    error: clip(error),
+    reason: typeof reason === "string" ? clip(reason) : null,
+  };
 }
 
 const EVENT_FOR_STATUS: Record<string, Event | undefined> = {
@@ -100,8 +117,8 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
       await queue.setMeta("gateway_last_seen", now().toISOString());
     };
 
-    // 1. Send every saved report, oldest first.
-    for (const r of await queue.listSaved()) {
+    // 1. Send every pending report (saved and not awaiting review), oldest first.
+    for (const r of await queue.listPending()) {
       if (failures >= MAX_CONSECUTIVE_FAILURES) break;
       try {
         const res = await call("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: toWire(r) });
@@ -109,6 +126,12 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
         // A 5xx means the gateway is unwell: count it like a missing answer so a run does not hammer it.
         if (res.status >= 500) { failures++; out.errors.push(`send ${r.id}: gateway error (HTTP ${res.status})`); continue; }
         failures = 0;
+        const rejection = permanentRejection(res.status, res.json, now().toISOString());
+        if (rejection) {
+          await queue.markRequiresReview(r.id, rejection);
+          out.errors.push(`send ${r.id}: refused by the gateway (HTTP ${res.status}); needs review`);
+          continue;
+        }
         const b = res.json as Record<string, unknown> | null;
         // Invariant 1: only a receipt that says node "gateway", for this id, in state received.
         if (!res.ok || !b || b.node !== "gateway" || b.id !== r.id || b.state !== "received" || typeof b.received_at !== "string" || !ISO_Z.test(b.received_at)) {

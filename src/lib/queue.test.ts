@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { openQueue, QueueUnavailableError, type NewReport } from "./queue";
+import { deliveryStatus, openQueue, QueueUnavailableError, type NewReport, type Rejection } from "./queue";
 import { IllegalTransitionError } from "./state";
 import { isUuid } from "./validate";
 
@@ -214,6 +214,63 @@ describe("locate request (T17): the phone remembers a responder asked it to make
     const s = await q.save(sos);
     await q.noteLocate(s.id, at);
     expect((await q.get(s.id))?.state).toBe("saved");
+  });
+});
+
+describe("delivery status and permanent rejection (D1)", () => {
+  const rejection400: Rejection = { rejected_at: "2026-11-03T10:00:10.000Z", http_status: 400, error: "invalid_report", reason: "edge_id: x" };
+  it("deliveryStatus: pending while saved, at_gateway once the gateway has it, requires_review after a rejection", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    expect(deliveryStatus(r)).toBe("pending");
+    await q.markRequiresReview(r.id, rejection400);
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("requires_review");
+    await q.retryAfterReview(r.id, "2026-11-03T10:05:00.000Z");
+    await q.apply(r.id, "gateway_receipt", "2026-11-03T10:06:00.000Z");
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("at_gateway");
+  });
+  it("marking never changes the state, the id or the payload", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    const after = await q.markRequiresReview(r.id, rejection400);
+    const { rejection, ...rest } = after;
+    expect(rejection).toEqual(rejection400);
+    expect(rest).toEqual(r);
+  });
+  it("listPending leaves out reports that need review; list and listSaved still show them", async () => {
+    const q = await openQueue();
+    const a = await q.save(sos);
+    const b = await q.save(sos);
+    await q.markRequiresReview(a.id, rejection400);
+    expect((await q.listPending()).map((r) => r.id)).toEqual([b.id]);
+    expect((await q.listSaved()).map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
+    expect((await q.list()).map((r) => r.id)).toContain(a.id);
+  });
+  it("a report the gateway already has cannot be marked rejected (the server is authoritative)", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    await expect(q.markRequiresReview(r.id, rejection400)).rejects.toThrow(/saved/);
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("at_gateway");
+  });
+  it("retryAfterReview only works on a report that needs review, and keeps the old rejection in past_rejections", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await expect(q.retryAfterReview(r.id, "2026-11-03T10:05:00.000Z")).rejects.toThrow(/review/);
+    await q.markRequiresReview(r.id, rejection400);
+    const after = await q.retryAfterReview(r.id, "2026-11-03T10:05:00.000Z");
+    expect(after.rejection).toBeNull();
+    expect(after.past_rejections).toEqual([{ ...rejection400, retried_at: "2026-11-03T10:05:00.000Z" }]);
+    expect(after.id).toBe(r.id);
+    expect(after.state).toBe("saved");
+  });
+  it("a rejection survives closing and reopening", async () => {
+    const q1 = await openQueue();
+    const r = await q1.save(sos);
+    await q1.markRequiresReview(r.id, rejection400);
+    q1.close();
+    const q2 = await openQueue();
+    expect((await q2.get(r.id))!.rejection).toEqual(rejection400);
   });
 });
 

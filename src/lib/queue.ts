@@ -1,7 +1,7 @@
 // The phone-side store (T06, logic half). Browser only: it uses IndexedDB through `idb`.
 //
-// Owns: this phone's device id, the reports it has saved, their local state, the hazard list copied
-// from the gateway, and a few small meta values.
+// Owns: this phone's device id, the reports it has saved, their local state, their delivery bookkeeping (a
+// permanent rejection awaiting review, D1), the hazard list copied from the gateway, and a few small meta values.
 // Must not: call fetch (invariant 3), write `gateway` on its own (invariant 1: only sync() does, through
 // apply("gateway_receipt")), move a state backwards (invariant 2), or change a report's id (invariant 4).
 // Every state change goes through transition() in state.ts.
@@ -18,7 +18,22 @@ export type StoredReport = Report & {
   // T17: a responder asked this phone to make a sound. Set once from the gateway; Stop sets locate_stopped_at.
   locate_requested_at?: string | null;
   locate_stopped_at?: string | null;
+  // D1: the gateway refused this report for good (HTTP 400 or 422). Not a state: the report stays `saved`, keeps its
+  // id and payload, and is left out of automatic sync until someone retries it on purpose (retryAfterReview).
+  rejection?: Rejection | null;
+  past_rejections?: (Rejection & { retried_at: string })[];
 };
+
+export type Rejection = { rejected_at: string; http_status: 400 | 422; error: string; reason: string | null };
+
+// Delivery is separate from the five locked report states. It is derived, not stored, so it can never disagree
+// with `state`: anything past `saved` has been sent; a saved report is pending unless it is awaiting review.
+// The middle value is "at_gateway", not "sent": invariant 7 bans "sent" in anything a screen might print.
+export type DeliveryStatus = "pending" | "at_gateway" | "requires_review";
+export function deliveryStatus(r: StoredReport): DeliveryStatus {
+  if (r.state !== "saved") return "at_gateway";
+  return r.rejection ? "requires_review" : "pending";
+}
 export type HazardRow = {
   edge_id: string;
   hazard_type: "blocked" | "flood" | "fire";
@@ -146,9 +161,31 @@ export async function openQueue(opts: { phone?: string; now?: () => Date } = {})
       return all.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
     },
 
-    // What sync() must still send: reports whose state is still `saved`, oldest first.
+    // Every report still in state `saved`, oldest first, including those awaiting review.
     async listSaved(): Promise<StoredReport[]> {
       return (await this.list()).filter((r) => r.state === "saved").reverse();
+    },
+
+    // What automatic sync may send: saved and not awaiting review, oldest first.
+    async listPending(): Promise<StoredReport[]> {
+      return (await this.listSaved()).filter((r) => deliveryStatus(r) === "pending");
+    },
+
+    // D1. Only a report the gateway has not accepted can be refused; the server is authoritative once it has it.
+    async markRequiresReview(id: string, rejection: Rejection): Promise<StoredReport> {
+      return mutate(id, (r) => {
+        if (r.state !== "saved") throw new Error(`only a saved report can need review; ${id} is ${r.state}`);
+        return { ...r, rejection };
+      });
+    },
+
+    // An explicit retry (a person pressed Retry). Same id, same payload; the old rejection is kept for review.
+    async retryAfterReview(id: string, at: string): Promise<StoredReport> {
+      return mutate(id, (r) => {
+        const { rejection } = r;
+        if (r.state !== "saved" || !rejection) throw new Error(`report ${id} is not awaiting review`);
+        return { ...r, rejection: null, past_rejections: [...(r.past_rejections ?? []), { ...rejection, retried_at: at }] };
+      });
     },
 
     // The only way a stored state changes. Reads and writes in one transaction, so two callers cannot

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openQueue, type NewReport, type Queue } from "./queue";
+import { deliveryStatus, openQueue, type NewReport, type Queue } from "./queue";
 import { createSync, startSyncLoop, type GatewayFetch } from "./sync";
 
 // T07 logic half. A fake gateway answers like the real one (plan section 4). Nothing here touches a network.
@@ -175,11 +175,140 @@ describe("a gateway that answers 503 is not hammered", () => {
   });
 });
 
-describe("open decision: a permanent rejection", () => {
-  // A 400 from the gateway (for example a hazard on an edge the gateway's graph does not have) is retried on every
-  // run for the life of the app and the report stays amber. Fixing it needs a decision from the team lead: a flag
-  // that is not a state (state.ts is locked) and chip text for it. See docs/HANDOFF.md, "Unresolved decisions".
-  it.todo("a 400 from the gateway stops the re-sending of that report and is shown to the person");
+describe("permanent rejection (decision D1): 400 and 422 stop automatic delivery, nothing is lost", () => {
+  // A gateway rejection body: the gateway's own {error, reason} shape.
+  const reject = (status: number, reason = "edge_id: not an edge of the ward graph") =>
+    new Response(JSON.stringify({ error: "invalid_report", reason }), { status, headers: { "content-type": "application/json" } });
+  // Answers report POSTs with `onPost`; any other call gets a 404 (no status, no hazards).
+  const postOnly = (onPost: () => Response): GatewayFetch => async (_p, i) => (i?.method === "POST" ? onPost() : new Response("{}", { status: 404 }));
+  // Records every report POST body, then passes the call to `inner`.
+  const recording = (inner: GatewayFetch, posts: string[]): GatewayFetch => async (p, i) => {
+    if (i?.method === "POST") posts.push(String(i.body));
+    return inner(p, i);
+  };
+  // A gateway that rejects every report POST but answers everything else normally.
+  const rejecting = (gw: ReturnType<typeof fakeGateway>, status: number, posts: string[] = []): GatewayFetch => async (p, i) => {
+    if (i?.method === "POST") { posts.push(String(i.body)); return reject(status); }
+    return gw.fetchFn(p, i);
+  };
+
+  it("a 400 marks the report requires_review: state stays saved, payload and id unchanged, reason kept", async () => {
+    const r = await q.save(hazard);
+    await createSync({ queue: q, gatewayFetch: rejecting(fakeGateway(), 400), now: t0 })();
+    const after = (await q.get(r.id))!;
+    expect(after.state).toBe("saved");
+    expect(deliveryStatus(after)).toBe("requires_review");
+    expect(after.rejection).toEqual({ rejected_at: "2026-11-03T10:00:10.000Z", http_status: 400, error: "invalid_report", reason: "edge_id: not an edge of the ward graph" });
+    const { rejection: _r, ...payload } = after;
+    void _r;
+    expect(payload).toEqual(r);
+  });
+  it("a 422 is terminal too", async () => {
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: rejecting(fakeGateway(), 422), now: t0 })();
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("requires_review");
+  });
+  it("a rejected report is left out of the next automatic syncs: one POST in five runs, no hammering", async () => {
+    const posts: string[] = [];
+    const r = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: rejecting(fakeGateway(), 400, posts), now: t0 });
+    for (let i = 0; i < 5; i++) await sync();
+    expect(posts).toHaveLength(1);
+    expect((await q.listPending()).map((x) => x.id)).not.toContain(r.id);
+  });
+  it("one rejected report does not block the others", async () => {
+    const gw = fakeGateway();
+    const bad = await q.save(hazard);
+    const good = await q.save(sos);
+    const f: GatewayFetch = async (p, i) => (i?.method === "POST" && String(i.body).includes(bad.id) ? reject(400) : gw.fetchFn(p, i));
+    await createSync({ queue: q, gatewayFetch: f, now: t0 })();
+    expect(deliveryStatus((await q.get(bad.id))!)).toBe("requires_review");
+    expect((await q.get(good.id))!.state).toBe("gateway");
+  });
+  it.each([500, 502, 503])("an HTTP %i is not a rejection: the report stays pending and is sent again next run", async (status) => {
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    const sick: GatewayFetch = async () => new Response(JSON.stringify({ error: "unavailable" }), { status });
+    await createSync({ queue: q, gatewayFetch: sick, now: t0 })();
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("pending");
+    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    expect((await q.get(r.id))!.state).toBe("gateway");
+  });
+  it.each([401, 404, 405, 409, 413, 429])("an HTTP %i with the gateway's error body is not terminal: only 400 and 422 are", async (status) => {
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: postOnly(() => reject(status)), now: t0 })();
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("pending");
+  });
+  it("a network failure is not a rejection either", async () => {
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: async () => { throw new TypeError("down"); }, now: t0 })();
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("pending");
+  });
+  it("a timeout is not a rejection: pending, and sent once the gateway answers", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const r = await q.save(sos);
+    const hang: GatewayFetch = (_p, i) => new Promise((_resolve, abortWith) => i?.signal?.addEventListener("abort", () => abortWith(new Error("aborted"))));
+    const p = createSync({ queue: q, gatewayFetch: hang, now: t0 })();
+    let done = false;
+    void p.then(() => (done = true));
+    for (let i = 0; i < 10 && !done; i++) { await vi.advanceTimersByTimeAsync(5000); await new Promise((res) => setImmediate(res)); }
+    await p;
+    vi.useRealTimers();
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("pending");
+    await createSync({ queue: q, gatewayFetch: fakeGateway().fetchFn, now: t0 })();
+    expect((await q.get(r.id))!.state).toBe("gateway");
+  });
+  it("a 400 that is not the gateway's own error body (a captive portal page) is not treated as a rejection", async () => {
+    const r = await q.save(sos);
+    for (const body of ["<html>login</html>", "", JSON.stringify({ message: "nope" }), JSON.stringify(["invalid_report"])]) {
+      await createSync({ queue: q, gatewayFetch: postOnly(() => new Response(body, { status: 400 })), now: t0 })();
+      expect(deliveryStatus((await q.get(r.id))!), body).toBe("pending");
+    }
+  });
+  it("a rejected SOS is never deleted: it is still listed, visible after reopening, and keeps its reason", async () => {
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: rejecting(fakeGateway(), 400), now: t0 })();
+    q.close();
+    q = await openQueue();
+    const listed = (await q.list()).find((x) => x.id === r.id)!;
+    expect(listed).toBeDefined();
+    expect(deliveryStatus(listed)).toBe("requires_review");
+    expect(listed.rejection?.reason).toContain("edge_id");
+  });
+  it("an explicit retry after review sends the same id and a byte-identical body, then automatic delivery resumes", async () => {
+    const posts: string[] = [];
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: rejecting(gw, 400, posts), now: t0 })();
+    await q.retryAfterReview(r.id, "2026-11-03T10:05:00.000Z");
+    expect(deliveryStatus((await q.get(r.id))!)).toBe("pending");
+    const okPosts: string[] = [];
+    await createSync({ queue: q, gatewayFetch: recording(gw.fetchFn, okPosts), now: t0 })();
+    expect(okPosts).toEqual(posts); // same bytes, same id
+    expect(JSON.parse(okPosts[0]).id).toBe(r.id);
+    const after = (await q.get(r.id))!;
+    expect(after.state).toBe("gateway");
+    expect(deliveryStatus(after)).toBe("at_gateway");
+    // The earlier rejection is kept for review, not erased.
+    expect(after.past_rejections).toEqual([expect.objectContaining({ http_status: 400, error: "invalid_report" })]);
+  });
+  it("the rejection bookkeeping never goes out on the wire", async () => {
+    const posts: string[] = [];
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: rejecting(gw, 400), now: t0 })();
+    await q.retryAfterReview(r.id, "2026-11-03T10:05:00.000Z");
+    await createSync({ queue: q, gatewayFetch: recording(gw.fetchFn, posts), now: t0 })();
+    for (const k of ["rejection", "past_rejections", "state", "received_at"]) expect(JSON.parse(posts[0])[k]).toBeUndefined();
+  });
+  it("a very long or odd reason is stored safely (bounded string, non-strings dropped)", async () => {
+    const a = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: postOnly(() => reject(400, "x".repeat(5000))), now: t0 })();
+    expect([...(await q.get(a.id))!.rejection!.reason!].length).toBeLessThanOrEqual(200);
+    const b = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: postOnly(() => new Response(JSON.stringify({ error: "invalid_report", reason: { x: 1 } }), { status: 400 })), now: t0 })();
+    expect((await q.get(b.id))!.rejection).toMatchObject({ http_status: 400, error: "invalid_report", reason: null });
+  });
 });
 
 describe("step 2: status of reports already at the gateway", () => {
