@@ -45,3 +45,10 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Decision:** the top priority is a strong, readable backend (Next.js routes and `src/lib` modules) with tests, so no feature breaks. Screens are built later by another part of the team. The backend-first order is written in the "Pivot overrides" block of `docs/TASKS.md`.
 - **Why:** the UI team can only work safely on top of modules whose rules are already enforced and tested. Invariants 1 to 9 live in those modules.
 - **Decided by:** team lead (chose "Backend-first" from three options).
+
+## 2026-11-03 — fake-indexeddb added as a dev dependency; sync also polls confirmed hazards
+
+- **Decision:** `fake-indexeddb` 6.2.7 (dev only, exact pin) is used to test `src/lib/queue.ts` and `src/lib/sync.ts` in Node. Never shipped to phones. Separately, `sync()` step 2 asks the gateway about reports in state `gateway` **and** `confirmed`, not only `gateway` as the T07 text says.
+- **Why:** vitest runs in Node, which has no IndexedDB. A hazard moves `gateway`, `confirmed`, `cleared`, so polling only `gateway` would leave a confirmed hazard stuck on the phone after a verifier clears it.
+- **Decided by:** dependency approved by the team lead in chat (3 Nov); the polling reading follows the state machine contract and is for the team lead to confirm.
+

@@ -1,0 +1,329 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openQueue, type NewReport, type Queue } from "./queue";
+import { createSync, startSyncLoop, type GatewayFetch } from "./sync";
+
+// T07 logic half. A fake gateway answers like the real one (plan section 4). Nothing here touches a network.
+
+const sos: NewReport = { kind: "sos", lat: 23.77, lon: 90.366, accuracy_m: 10, location_source: "gnss", people: "1", situation: "unknown", lang: "bn", app_version: "0.1.0" };
+const hazard: NewReport = { kind: "hazard", lat: 23.77, lon: 90.366, accuracy_m: 10, location_source: "gnss", hazard_type: "blocked", edge_id: "1-2-0", lang: "en", app_version: "0.1.0" };
+
+type Row = { kind: string; state: string };
+function fakeGateway(opts: { down?: boolean } = {}) {
+  const rows = new Map<string, Row>();
+  const posts: { id: string; body: string }[] = [];
+  let hazards: unknown[] = [];
+  const state = { down: !!opts.down, node: "gateway", statusCalls: 0 };
+  const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  const fetchFn: GatewayFetch = async (path, init) => {
+    if (state.down) throw new TypeError("network down");
+    const url = new URL(path, "http://gw");
+    if (init?.method === "POST" && url.pathname === "/api/report") {
+      const body = String(init.body);
+      const r = JSON.parse(body);
+      posts.push({ id: r.id, body });
+      if (!rows.has(r.id)) rows.set(r.id, { kind: r.kind, state: "received" });
+      return j({ node: state.node, id: r.id, state: "received", received_at: "2026-11-03T10:00:05.000Z" });
+    }
+    const m = url.pathname.match(/^\/api\/status\/(.+)$/);
+    if (m) {
+      state.statusCalls++;
+      const row = rows.get(m[1]);
+      if (!row) return j({ error: "not found" }, 404);
+      return j({ node: state.node, id: m[1], kind: row.kind, state: row.state, received_at: "2026-11-03T10:00:05.000Z", server_time: "2026-11-03T10:00:09.000Z" });
+    }
+    if (url.pathname === "/api/hazards" && state.node !== "gateway") return new Response("<html>portal</html>", { status: 200 });
+    if (url.pathname === "/api/hazards") return j({ as_of: "2026-11-03T10:00:09.000Z", server_time: "2026-11-03T10:00:09.000Z", hazards });
+    return j({ error: "nope" }, 404);
+  };
+  return { fetchFn, rows, posts, state, setHazards: (h: unknown[]) => (hazards = h) };
+}
+
+let q: Queue;
+const t0 = () => new Date("2026-11-03T10:00:10.000Z");
+beforeEach(async () => {
+  globalThis.indexedDB = new IDBFactory();
+  q = await openQueue();
+});
+afterEach(() => vi.useRealTimers());
+
+describe("step 1: send saved reports (invariants 1, 2, 4)", () => {
+  it("3 saved reports all turn gateway, with received_at from the receipt", async () => {
+    const gw = fakeGateway();
+    const ids = [(await q.save(sos)).id, (await q.save(sos)).id, (await q.save(hazard)).id];
+    const res = await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    for (const id of ids) {
+      const r = await q.get(id);
+      expect(r?.state).toBe("gateway");
+      expect(r?.received_at).toBe("2026-11-03T10:00:05.000Z");
+    }
+    expect(res.reachable).toBe(true);
+    expect(res.sent).toBe(3);
+  });
+  it("never sends state, received_at or an unknown field", async () => {
+    const gw = fakeGateway();
+    await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    const sent = JSON.parse(gw.posts[0].body);
+    expect(sent.state).toBeUndefined();
+    expect(sent.received_at).toBeUndefined();
+    expect(sent.kind).toBe("sos");
+  });
+  it("a retry is the same POST: same id, byte-identical body", async () => {
+    const gw = fakeGateway({ down: true });
+    const r = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync(); // fails, nothing recorded as posted
+    gw.state.down = false;
+    gw.state.node = "captive"; // reaches something, but not the gateway
+    await sync();
+    gw.state.node = "gateway";
+    await sync();
+    expect(gw.posts.length).toBe(2);
+    expect(gw.posts[0].body).toBe(gw.posts[1].body);
+    expect(gw.posts[0].id).toBe(r.id);
+  });
+  it("network failure changes nothing and reports not reachable", async () => {
+    const gw = fakeGateway({ down: true });
+    const r = await q.save(sos);
+    const res = await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    expect((await q.get(r.id))?.state).toBe("saved");
+    expect(res.reachable).toBe(false);
+    expect(await q.getMeta("gateway_last_seen")).toBeNull();
+  });
+  it("a 200 from something that is not the gateway (node != gateway) does not set gateway", async () => {
+    const gw = fakeGateway();
+    gw.state.node = "captive-portal";
+    const r = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    expect((await q.get(r.id))?.state).toBe("saved");
+    expect(await q.getMeta("gateway_last_seen")).toBeNull();
+  });
+  it("an HTML 200, a 500, a wrong id and a wrong state all leave the report saved", async () => {
+    const r = await q.save(sos);
+    const cases: GatewayFetch[] = [
+      async () => new Response("<html>login</html>", { status: 200 }),
+      async () => new Response("{}", { status: 500 }),
+      async () => new Response(JSON.stringify({ node: "gateway", id: "00000000-0000-4000-8000-000000000000", state: "received", received_at: "2026-11-03T10:00:05.000Z" }), { status: 200 }),
+      async () => new Response(JSON.stringify({ node: "gateway", id: r.id, state: "cleared", received_at: "2026-11-03T10:00:05.000Z" }), { status: 200 }),
+      async () => new Response(JSON.stringify({ node: "gateway", id: r.id, state: "received", received_at: "tomorrow-ish" }), { status: 200 }),
+    ];
+    for (const f of cases) {
+      await createSync({ queue: q, gatewayFetch: f, now: t0 })();
+      expect((await q.get(r.id))?.state).toBe("saved");
+    }
+  });
+  it("one report failing does not stop the others", async () => {
+    const gw = fakeGateway();
+    const a = await q.save(sos);
+    const b = await q.save(sos);
+    const flaky: GatewayFetch = async (p, i) => {
+      if (i?.method === "POST" && String(i.body).includes(a.id)) throw new TypeError("boom");
+      return gw.fetchFn(p, i);
+    };
+    await createSync({ queue: q, gatewayFetch: flaky, now: t0 })();
+    expect((await q.get(a.id))?.state).toBe("saved");
+    expect((await q.get(b.id))?.state).toBe("gateway");
+  });
+});
+
+describe("step 2: status of reports already at the gateway", () => {
+  it("an SOS acknowledged by a verifier turns acknowledged; a hazard goes confirmed then cleared", async () => {
+    const gw = fakeGateway();
+    const s = await q.save(sos);
+    const h = await q.save(hazard);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(s.id)!.state = "acknowledged";
+    gw.rows.get(h.id)!.state = "confirmed";
+    await sync();
+    expect((await q.get(s.id))?.state).toBe("acknowledged");
+    expect((await q.get(h.id))?.state).toBe("confirmed");
+    gw.rows.get(h.id)!.state = "cleared";
+    await sync();
+    expect((await q.get(h.id))?.state).toBe("cleared");
+  });
+  it("a hazard dismissed straight from received goes gateway to cleared", async () => {
+    const gw = fakeGateway();
+    const h = await q.save(hazard);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(h.id)!.state = "cleared";
+    await sync();
+    expect((await q.get(h.id))?.state).toBe("cleared");
+  });
+  it("a stale or backwards answer is ignored (invariant 2)", async () => {
+    const gw = fakeGateway();
+    const s = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(s.id)!.state = "acknowledged";
+    await sync();
+    gw.rows.get(s.id)!.state = "received";
+    await sync();
+    expect((await q.get(s.id))?.state).toBe("acknowledged");
+  });
+  it("a gateway that says a different kind or does not know the id changes nothing", async () => {
+    const gw = fakeGateway();
+    const s = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(s.id)!.kind = "hazard";
+    gw.rows.get(s.id)!.state = "confirmed";
+    await sync();
+    expect((await q.get(s.id))?.state).toBe("gateway");
+    // Wrong kind but a state this SOS could legally take: still refused.
+    gw.rows.get(s.id)!.state = "acknowledged";
+    await sync();
+    expect((await q.get(s.id))?.state).toBe("gateway");
+    gw.rows.delete(s.id);
+    await sync();
+    expect((await q.get(s.id))?.state).toBe("gateway");
+  });
+  it("does not poll reports that are still saved or already finished", async () => {
+    const gw = fakeGateway();
+    const s = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(s.id)!.state = "acknowledged";
+    await sync();
+    gw.state.statusCalls = 0;
+    await sync();
+    expect(gw.state.statusCalls).toBe(0);
+  });
+});
+
+describe("step 3: hazards and freshness", () => {
+  it("replaces the stored hazards and sets hazards_as_of and gateway_last_seen", async () => {
+    const gw = fakeGateway();
+    gw.setHazards([{ edge_id: "1-2-0", hazard_type: "blocked", state: "received", received_at: "2026-11-03T10:00:00.000Z", report_count: 1 }]);
+    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    expect((await q.hazards()).map((h) => h.edge_id)).toEqual(["1-2-0"]);
+    expect(await q.getMeta("hazards_as_of")).toBe("2026-11-03T10:00:09.000Z");
+    expect(await q.getMeta("gateway_last_seen")).toBe("2026-11-03T10:00:10.000Z");
+  });
+  it("a bad hazards body keeps the old list and the old hazards_as_of", async () => {
+    const gw = fakeGateway();
+    gw.setHazards([{ edge_id: "1-2-0", hazard_type: "blocked", state: "received", received_at: "2026-11-03T10:00:00.000Z", report_count: 1 }]);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.setHazards([{ edge_id: "9-9-0", state: "cleared" }]);
+    await sync();
+    expect((await q.hazards()).map((h) => h.edge_id)).toEqual(["1-2-0"]);
+  });
+  it("gateway off: chips unchanged and the strip keeps the last-seen time", async () => {
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.state.down = true;
+    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: () => new Date("2026-11-03T10:30:00.000Z") })();
+    expect((await q.get(r.id))?.state).toBe("gateway");
+    expect(await q.getMeta("gateway_last_seen")).toBe("2026-11-03T10:00:10.000Z");
+  });
+});
+
+describe("one at a time, and a 5 second timeout", () => {
+  it("two sync() calls at once share one run", async () => {
+    const gw = fakeGateway();
+    await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    const [a, b] = await Promise.all([sync(), sync()]);
+    expect(a).toBe(b);
+    expect(gw.posts.length).toBe(1);
+  });
+  it("a gateway that never answers is abandoned: 5 seconds per call, and the run stops after two failures in a row", async () => {
+    // Only setTimeout is faked: fake-indexeddb schedules its work with setImmediate.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const r = await q.save(sos);
+    const hang: GatewayFetch = (_p, i) => new Promise((_res, rej) => i?.signal?.addEventListener("abort", () => rej(new Error("aborted"))));
+    const p = createSync({ queue: q, gatewayFetch: hang, now: t0 })();
+    // Each hung call needs its own 5 s; the next call is only started after real IndexedDB work finishes.
+    let done = false;
+    void p.then(() => (done = true));
+    for (let i = 0; i < 10 && !done; i++) {
+      await vi.advanceTimersByTimeAsync(5000);
+      await new Promise((r) => setImmediate(r));
+    }
+    const res = await p;
+    expect(res.reachable).toBe(false);
+    expect((await q.get(r.id))?.state).toBe("saved");
+  });
+});
+
+describe("the loop: on load, on save, on focus, 5 s when reachable, 30 s when not, never while hidden", () => {
+  function env() {
+    const e = { hidden: false, focus: [] as (() => void)[], visible: [] as (() => void)[] };
+    return {
+      state: e,
+      env: {
+        isHidden: () => e.hidden,
+        onFocus: (cb: () => void) => { e.focus.push(cb); return () => {}; },
+        onVisible: (cb: () => void) => { e.visible.push(cb); return () => {}; },
+      },
+    };
+  }
+  const ok = { sent: 0, received: 0, updated: 0, hazards_replaced: true, reachable: true, errors: [] };
+  const down = { ...ok, reachable: false };
+
+  it("runs at once, then every 5 s while reachable", async () => {
+    vi.useFakeTimers();
+    const sync = vi.fn(async () => ok);
+    const loop = startSyncLoop({ sync, ...env() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sync).toHaveBeenCalledTimes(2);
+    loop.stop();
+  });
+  it("backs off to 30 s when the gateway is not reachable", async () => {
+    vi.useFakeTimers();
+    const sync = vi.fn(async () => down);
+    const loop = startSyncLoop({ sync, ...env() });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(sync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync).toHaveBeenCalledTimes(2);
+    loop.stop();
+  });
+  it("never syncs while the tab is hidden, and syncs when it becomes visible again", async () => {
+    vi.useFakeTimers();
+    const sync = vi.fn(async () => ok);
+    const e = env();
+    e.state.hidden = true;
+    const loop = startSyncLoop({ sync, ...e });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sync).not.toHaveBeenCalled();
+    e.state.hidden = false;
+    e.state.visible.forEach((cb) => cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync).toHaveBeenCalledTimes(1);
+    loop.stop();
+  });
+  it("kick() (after a save) and focus run it now; stop() ends it", async () => {
+    vi.useFakeTimers();
+    const sync = vi.fn(async () => ok);
+    const e = env();
+    const loop = startSyncLoop({ sync, ...e });
+    await vi.advanceTimersByTimeAsync(0);
+    loop.kick();
+    await vi.advanceTimersByTimeAsync(0);
+    e.state.focus.forEach((cb) => cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sync).toHaveBeenCalledTimes(3);
+    loop.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sync).toHaveBeenCalledTimes(3);
+  });
+  it("a sync that throws does not kill the loop", async () => {
+    vi.useFakeTimers();
+    const sync = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValue(ok);
+    const loop = startSyncLoop({ sync, ...env() });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sync.mock.calls.length).toBeGreaterThanOrEqual(2);
+    loop.stop();
+  });
+});

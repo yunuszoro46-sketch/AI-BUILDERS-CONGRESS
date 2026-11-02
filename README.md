@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, T06 logic half (`src/lib/queue.ts`) built and tested.
+> Updated after every task. Last update: 3 Nov 2026, T07 logic half (`src/lib/sync.ts`) built and tested.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** backend-first sequence (team lead, 3 Nov). T06 logic half done: `queue.ts` (device id, save, apply, hazard list). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
-**Next up:** T07 logic half (`sync.ts` and the `gatewayFetch()` seam), then T09 and T10, then the gateway-side items. Screens are left for the UI team.
+**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`) and T07 logic (`sync.ts` with the `gatewayFetch()` seam and loop timing). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
+**Next up:** T09 (routing graph script), then T10 (router), then the gateway-side items T16, T17, T18, T20. Screens are left for the UI team.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -35,7 +35,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 | T04 | Map page | Built. Checked in Chromium on the laptop with simulated GPS (pivot): map, roads and English labels render from the local pack, GPS dot and accuracy circle, banner over 100 m, long-press pin, permission refused. **Awaiting confirmation** |
 | T05 | Offline map (shrunk by the pivot: local pack, build date on screen) | Built. Map date shows "Map built 2026-11-02". With every non-localhost request blocked in Chromium, the map draws in 1.0 s with 0 external requests and 0 errors. No service-worker pack, by design. **Awaiting confirmation** |
 | T06 | IndexedDB queue and one-tap SOS | Logic half built: `src/lib/queue.ts`, 22 tests (survives reopen, per-phone namespace, no fetch, states only through `transition()`). The `/sos` and `/mine` screens are left for the UI team. Not accepted |
-| T07 | `sync()` and freshness strip | Not started. Finishing it passes Gate 1 |
+| T07 | `sync()` and freshness strip | Logic half built: `src/lib/sync.ts`, 22 tests (node must be `gateway`, retry is the same POST, one run at a time, 5 s per call, 5 s / 30 s loop, nothing while hidden). The freshness strip is a screen, left for the UI team: it reads `gateway_last_seen` and `hazards_as_of` from the queue's meta. Gate 1's browser Done-when is **not** yet run. Not accepted |
 | T08 | Hazard report | Not started |
 | T09 | Routing graph script | Not started |
 | T10 | Dijkstra and route screen | Not started |
