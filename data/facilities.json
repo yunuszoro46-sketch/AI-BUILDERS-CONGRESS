@@ -1,0 +1,66 @@
+{
+  "ward": "shyamoli-demo",
+  "note": "Chosen and checked at the desk from OpenStreetMap on 3 Nov 2026 (pivot of 3 Nov: no ward walk). Coordinates and names are OSM's. Where OSM has no phone the field is null; the team lead must confirm phones and Bangla names by hand before the video. Exits are added in T14. name_bn is shown in HTML markers and list rows only, never in map tiles (plan B5).",
+  "facilities": [
+    {
+      "id": "suhrawardy-hospital",
+      "type": "hospital",
+      "name": "Shaheed Suhrawardy Medical College and Hospital",
+      "name_bn": null,
+      "lat": 23.76918,
+      "lon": 90.37134,
+      "phone": null,
+      "source": "OpenStreetMap node/6900269014 (Mirpur Road)",
+      "verified_by": "desk check of OpenStreetMap; team lead to confirm phone and Bangla name",
+      "verified_on": "2026-11-03"
+    },
+    {
+      "id": "dhaka-shishu-hospital",
+      "type": "hospital",
+      "name": "Dhaka Shishu (Children) Hospital",
+      "name_bn": "ঢাকা শিশু হাসপাতাল",
+      "lat": 23.77295,
+      "lon": 90.36861,
+      "phone": null,
+      "source": "OpenStreetMap way/297679911 (emergency=yes, Syed Mahbub Morshed Avenue)",
+      "verified_by": "desk check of OpenStreetMap; team lead to confirm phone",
+      "verified_on": "2026-11-03"
+    },
+    {
+      "id": "dhaka-central-international",
+      "type": "hospital",
+      "name": "Dhaka Central International Medical College & Hospital",
+      "name_bn": "ঢাকা সেন্ট্রাল আন্তর্জাতিক মেডিকেল কলেজ ও হাসপাতাল",
+      "lat": 23.77362,
+      "lon": 90.36154,
+      "phone": "+8809610910651",
+      "source": "OpenStreetMap node/6900268980 and node/13849726001 (Ring Road); phone from the second",
+      "verified_by": "desk check of OpenStreetMap; team lead to confirm phone",
+      "verified_on": "2026-11-03"
+    },
+    {
+      "id": "shyamoli-park",
+      "type": "open_space",
+      "name": "Shyamoli Park",
+      "name_bn": null,
+      "lat": 23.77323,
+      "lon": 90.36564,
+      "phone": null,
+      "source": "OpenStreetMap relation/17296394 (leisure=park)",
+      "verified_by": "desk check of OpenStreetMap; team lead to confirm it is open ground, not fenced",
+      "verified_on": "2026-11-03"
+    },
+    {
+      "id": "iqbal-road-ground",
+      "type": "open_space",
+      "name": "Iqbal Road City Corporation Ground",
+      "name_bn": null,
+      "lat": 23.76174,
+      "lon": 90.36819,
+      "phone": null,
+      "source": "OpenStreetMap way/456565341 (leisure=recreation_ground)",
+      "verified_by": "desk check of OpenStreetMap; team lead to confirm it is open ground, not fenced",
+      "verified_on": "2026-11-03"
+    }
+  ]
+}

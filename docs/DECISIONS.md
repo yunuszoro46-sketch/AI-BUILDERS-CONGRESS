@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-03 — Demo ward is Shyamoli
+
+- **Decision:** the demo ward is a 1.5 x 1.7 km box over Shyamoli, Dhaka (west 90.3594, south 23.7614, east 90.3742, north 23.7768), recorded in `data/ward.json`. It is a neighbourhood box, not a City Corporation ward boundary.
+- **Why:** chosen from a shortlist of three (Shyamoli, Jigatola/Dhanmondi, Shahbag/Ramna) scored from OpenStreetMap at the desk: Shyamoli had the most hospital-tagged places (40, including Shaheed Suhrawardy Medical College Hospital and Dhaka Shishu Hospital), 13 named open spaces, one fully connected walking network (618 nodes, 851 edges) and the highest share of named roads (66%), which matters for tapping a road to report a hazard.
+- **Decided by:** team lead, in chat, 3 Nov 2026.
+
 ## 2026-11-03 — Pivot: laptop simulation of the phone app, not real phones
 
 - **Decision:** the project is shown as an interactive simulation at `/demo` (phone frames beside the real dashboard), live and recorded. It runs on the real gateway API and state machine. Map is a real OSM ward served locally. AI is live with recorded fallback, each result labelled which. Real-phone spikes, the Chrome flag, hotspot and PCAPdroid tests, and the service-worker offline pack are roadmap. The local model (T19) is cut from the demo path. Plan §1b has the design and honesty rules.
