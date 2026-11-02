@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "check": "tsc --noEmit && npm run lint && npm test && npm run build",
-    "map": "bash data/build-map.sh"
+    "map": "bash data/build-map.sh",
+    "graph": "bash data/build-graph.sh"
   },
   "dependencies": {
     "@serwist/next": "9.5.13",

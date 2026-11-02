@@ -15,6 +15,10 @@ describe("package.json scripts", () => {
     expect(pkg.scripts.map).toBe("bash data/build-map.sh");
   });
 
+  it("graph rebuilds the routing graph with data/build-graph.sh", () => {
+    expect(pkg.scripts.graph).toBe("bash data/build-graph.sh");
+  });
+
   it("build runs the service-worker check after next build", () => {
     expect(pkg.scripts.build).toBe("next build && node scripts/check-sw.mjs");
   });
