@@ -17,7 +17,8 @@ export class GraphUnavailable extends Error {
   }
 }
 
-let cache: { file: string; edges: Set<string> } | null = null;
+// Keyed on the file's path, modification time and size, so `npm run graph` while the gateway is up needs no restart.
+let cache: { key: string; edges: Set<string> } | null = null;
 
 // GRAPH_PATH is for tests and unusual installs; the default is public/graph.json under the working directory.
 function graphPath(): string {
@@ -30,12 +31,15 @@ export function resetGraphCache(): void {
 
 function load(): Set<string> {
   const file = graphPath();
-  if (cache && cache.file === file) return cache.edges;
   try {
+    const st = fs.statSync(file);
+    const key = `${file}|${st.mtimeMs}|${st.size}`;
+    if (cache && cache.key === key) return cache.edges;
     const graph = parseGraph(JSON.parse(fs.readFileSync(file, "utf8")));
-    cache = { file, edges: new Set(graph.edges.map((e) => e.id)) };
+    cache = { key, edges: new Set(graph.edges.map((e) => e.id)) };
     return cache.edges;
   } catch {
+    cache = null; // never keep serving an older copy once the file can no longer be read
     throw new GraphUnavailable();
   }
 }

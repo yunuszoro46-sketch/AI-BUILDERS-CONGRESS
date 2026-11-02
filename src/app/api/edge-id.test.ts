@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
-import { resetGraphCache } from "@/lib/graph-edges";
+import { isKnownEdge, resetGraphCache } from "@/lib/graph-edges";
+import { errorCounts, resetErrorCounts } from "@/lib/http";
 import { validateReport } from "@/lib/validate";
 import { EDGE_A, EDGE_B, reversed } from "@/lib/__fixtures__/edges";
 import { POST as postReport } from "./report/route";
@@ -22,8 +23,24 @@ const hazard = (n: number, edge_id: unknown) => ({ ...base, id: ID(n), kind: "ha
 const post = (b: unknown) => postReport(new Request("http://gateway.test/api/report", { method: "POST", body: JSON.stringify(b), headers: { "content-type": "application/json" } }));
 const rows = () => (getDb().prepare("select count(*) c from reports").get() as { c: number }).c;
 
-beforeEach(() => { closeDb(); resetGraphCache(); });
-afterEach(() => { closeDb(); resetGraphCache(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+const tmpDirs: string[] = [];
+const tmpGraph = (graph: object) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qs-graph-"));
+  tmpDirs.push(dir);
+  const file = path.join(dir, "graph.json");
+  fs.writeFileSync(file, JSON.stringify(graph));
+  return file;
+};
+const tiny = (...ids: string[]) => ({
+  nodes: [[1, 23.76, 90.36], [2, 23.77, 90.37], [3, 23.78, 90.38]],
+  edges: ids.map((id) => { const [u, v] = id.split("-").map(Number); return { id, u, v, len_m: 100 }; }),
+});
+
+beforeEach(() => { closeDb(); resetGraphCache(); resetErrorCounts(); });
+afterEach(() => {
+  closeDb(); resetGraphCache(); vi.unstubAllEnvs(); vi.restoreAllMocks();
+  for (const d of tmpDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
 
 describe("edge_id shape (validateReport, no graph needed)", () => {
   const v = (edge_id: unknown) => validateReport(hazard(1, edge_id));
@@ -49,6 +66,9 @@ describe("edge_id shape (validateReport, no graph needed)", () => {
     ["reversed endpoints", "456-123-0"],
     ["leading plus", "+1-2-0"],
     ["unicode digits", "١-٢-٠"],
+    ["leading zeros on a node id", "001-2-0"],
+    ["leading zeros on the key", "1-2-000"],
+    ["zero node id", "0-5-0"],
     ["too long", "1".repeat(70) + "-2-0"],
     ["number", 123],
     ["object", { id: "1-2-0" }],
@@ -106,14 +126,10 @@ describe("POST /api/report: the edge must exist in the ward graph", () => {
   });
   it("a repeat of a stored report still gets its original receipt after the graph changes and no longer has that edge", async () => {
     const first = await (await post(hazard(1, EDGE_A))).text();
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qs-graph2-"));
-    const file = path.join(dir, "graph.json");
-    fs.writeFileSync(file, JSON.stringify({ nodes: [[1, 23.76, 90.36], [2, 23.77, 90.37]], edges: [{ id: "1-2-0", u: 1, v: 2, len_m: 100 }] }));
-    vi.stubEnv("GRAPH_PATH", file);
+    vi.stubEnv("GRAPH_PATH", tmpGraph(tiny("1-2-0")));
     resetGraphCache();
     expect(await (await post(hazard(1, EDGE_A))).text()).toBe(first); // repeat: receipt, not a new check
     expect((await post(hazard(2, EDGE_A))).status).toBe(400); // a new report on that edge is refused now
-    fs.rmSync(dir, { recursive: true, force: true });
   });
   it("an SOS never needs the graph, even when the graph file is missing", async () => {
     vi.stubEnv("GRAPH_PATH", "/nonexistent/graph.json");
@@ -125,20 +141,41 @@ describe("POST /api/report: the edge must exist in the ward graph", () => {
     vi.stubEnv("GRAPH_PATH", "/nonexistent/graph.json");
     resetGraphCache();
     vi.spyOn(console, "error").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await post(hazard(1, EDGE_A));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "unavailable" });
     expect(rows()).toBe(0);
+    // It is logged as an outage with the graph's own code, not as a bug in our code.
+    expect(err.mock.calls).toEqual([["[quakeshield] /api/report 503 QS_GRAPH"]]);
+    expect(errorCounts()).toEqual({ outage: 1, defect: 0 });
   });
   it("a graph file that is not a valid graph is also 503", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qs-graph-"));
-    const file = path.join(dir, "graph.json");
-    fs.writeFileSync(file, JSON.stringify({ nodes: [], edges: "no" }));
-    vi.stubEnv("GRAPH_PATH", file);
+    vi.stubEnv("GRAPH_PATH", tmpGraph({ nodes: [], edges: "no" }));
     resetGraphCache();
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await post(hazard(1, EDGE_A))).status).toBe(503);
-    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("the graph file is re-read when it changes (a rebuilt graph.json needs no restart)", () => {
+  it("a newly added edge becomes known and a removed edge stops being known", () => {
+    const file = tmpGraph(tiny("1-2-0"));
+    vi.stubEnv("GRAPH_PATH", file);
+    expect(isKnownEdge("1-2-0")).toBe(true);
+    expect(isKnownEdge("2-3-0")).toBe(false);
+    fs.writeFileSync(file, JSON.stringify(tiny("2-3-0")));
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(file, later, later);
+    expect(isKnownEdge("2-3-0")).toBe(true);
+    expect(isKnownEdge("1-2-0")).toBe(false);
+  });
+  it("a graph that becomes unreadable fails closed instead of using the old copy", () => {
+    const file = tmpGraph(tiny("1-2-0"));
+    vi.stubEnv("GRAPH_PATH", file);
+    expect(isKnownEdge("1-2-0")).toBe(true);
+    fs.rmSync(file);
+    expect(() => isKnownEdge("1-2-0")).toThrow(/ward graph/);
   });
 });
 

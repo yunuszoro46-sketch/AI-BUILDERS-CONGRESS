@@ -57,7 +57,7 @@ function isRealDateTime(s: string): boolean {
 // Surrounding whitespace is trimmed; anything else that does not match is refused (a reversed id is not
 // rewritten, because the graph's ids are canonical and a hazard must name exactly one edge). Whether the
 // edge exists in the ward graph is the gateway's check (graph-edges.ts); this only checks the shape.
-const EDGE_ID_SHAPE = /^(\d{1,15})-(\d{1,15})-(\d{1,3})$/;
+const EDGE_ID_SHAPE = /^([1-9]\d{0,14})-([1-9]\d{0,14})-(0|[1-9]\d{0,2})$/; // no leading zeros, node ids start at 1
 export function normalizeEdgeId(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const t = raw.trim();
