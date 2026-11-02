@@ -4,7 +4,7 @@ Updated after each backend slice. Read this first if you are picking up backend 
 
 ## State on 3 Nov 2026 (reliability sprint)
 
-`npm run check` exit 0: type check clean; lint 0 errors, 2 warnings (both in the teammate's unwired `src/lib/offline-queue.ts`); 41 test files, **709 passed, 1 todo**; production build; `check-sw` "32 precache entries, none under /api or /map". Nothing here is accepted by the team lead.
+`npm run check` exit 0: type check clean; lint 0 errors, 0 warnings (the two old warnings were in `src/lib/offline-queue.ts`, deleted in `4d9e2ed`); 41 test files, **709 passed, 1 todo**; production build; `check-sw` "32 precache entries, none under /api or /map". Nothing here is accepted by the team lead.
 
 ### Completed in the sprint
 
@@ -47,9 +47,9 @@ Verified against the code and tests, not assumed:
 - **Retries.** Bounded per run (at most two failed calls, about 10 s). Unbounded over time on purpose: an SOS must keep trying at 5 s / 30 s.
 - **Unverified:** IndexedDB survival across a real browser refresh or phone restart (tests use `fake-indexeddb` reopen only); behaviour on a real phone or hotspot.
 
-### Parallel abstraction found (not mine)
+### Parallel abstraction found, now removed
 
-`src/lib/offline-queue.ts` (teammate PR #1) is a second queue with its own state names (`GATEWAY_RECEIVED`, ...) that marks a report received on any HTTP 200. Nothing imports it, so it is dead code today, but it contradicts invariants 1-3 and invites reuse. T21 says to reconcile it. I did not delete a teammate's file without being asked. Recommended: delete it, or add a test that fails if anything imports it.
+`src/lib/offline-queue.ts` (teammate PR #1) was a second queue with its own state names that marked a report received on any HTTP 200. Nothing imported it. The team lead decided on 3 Nov to delete it; it is gone (commit `4d9e2ed`, `docs/DECISIONS.md`) and still in git history (`16a2fc9`). `queue.ts` is the only phone store. After the deletion `npm run check` was exit 0, 41 files, 709 passed, 1 todo, no lint warnings.
 
 ## Adversarial review: verified findings and what happened
 
@@ -67,7 +67,7 @@ Verified against the code and tests, not assumed:
 ## Unresolved decisions (team lead)
 
 1. **Permanent rejection (finding 7).** Options: record a non-state flag (`rejected_at`, `rejected_reason`) on the stored report, stop re-sending it, and show it. That needs chip text (the five chips are locked) and a decision on whether a 400 on an SOS can ever be final. `state.ts` stays untouched either way.
-2. **`offline-queue.ts`:** delete it or guard it.
+2. ~~`offline-queue.ts`~~ **Decided and done, 3 Nov: deleted.**
 3. **PIN-attempt limiter:** still not built (would add a 429 that could lock a verifier out during the demo).
 4. Schema version 4 and polling an acknowledged SOS (docs/DECISIONS.md, 3 Nov).
 

@@ -64,3 +64,9 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Decision:** the teammate's `src/lib/offline-queue.ts` (PR #1, merged 2 Nov) is deleted. `src/lib/queue.ts` is the one phone store and `src/lib/sync.ts` the one sync.
 - **Why:** it was a second queue with its own state names that marked a report received on any HTTP 200 and kept data in memory, which breaks invariants 1 to 3. Nothing imported it. The reliability-sprint review and the T06/T07 readiness review both flagged it as a parallel abstraction. It stays in git history (commit `16a2fc9`) if any idea in it is wanted later. Its one good idea, treating a permanent 400/422 as "needs review" instead of retrying forever, is open decision D1.
 - **Decided by:** team lead, 3 Nov 2026 ("delete src/lib/offline-queue.ts, then run the full check"). `npm run check` after the deletion: exit 0, 41 files, 709 passed, 1 todo, lint with no warnings.
+
+## 2026-11-03 — Backend hardening stays additive; the wire format is not rewritten
+
+- **Decision:** the backend keeps its locked wire format (snake_case fields, `{error, reason}` bodies, the report `id` as the idempotency key). Hardening is additive only: request ids, health and readiness endpoints, outage-vs-defect logging, strict edge ids, tests, CI. A camelCase / new-error-envelope / `Idempotency-Key` rewrite was offered and declined. A PIN-attempt limiter and a migration runner were also left out on purpose.
+- **Why:** the phone code, the tests and plan section 4 already depend on the current shapes, and the plan says to refuse an old database rather than migrate it.
+- **Decided by:** team lead, 3 Nov 2026 (chose "Additive hardening only").
