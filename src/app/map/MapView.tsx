@@ -16,6 +16,7 @@ import {
   manualFix,
   type Fix,
 } from "@/lib/location";
+import { mapBuildDate, parseMapBuild } from "@/lib/map-build";
 import { MAPLIBRE_WORKER_URL } from "@/lib/maplibre-worker";
 import { uiText, type Lang } from "@/lib/strings";
 import { WARD } from "@/lib/ward";
@@ -60,6 +61,7 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
   const pinMarkerRef = useRef<maplibregl.Marker | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [pin, setPin] = useState<Fix | null>(null);
+  const [buildDate, setBuildDate] = useState<string | null>(null);
   const geo = useGeolocation();
   const t = (
     key: Parameters<typeof uiText>[0],
@@ -160,6 +162,17 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
     };
   }, []);
 
+  // Show when the map pack was built (T05). Silent if the file cannot be read.
+  useEffect(() => {
+    fetch("/map/build.json")
+      .then((r) => r.json())
+      .then((j) => {
+        const b = parseMapBuild(j);
+        if (b) setBuildDate(mapBuildDate(b));
+      })
+      .catch(() => {});
+  }, []);
+
   // Draw the GNSS fix: dot and accuracy circle, always both when accuracy is known.
   useEffect(() => {
     const map = mapRef.current;
@@ -241,6 +254,14 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
                 {t("clear_pin")}
               </button>
             )}
+          </div>
+        )}
+        {buildDate && (
+          <div
+            data-testid="map-built"
+            className="absolute bottom-1 left-2 rounded bg-white/80 px-1.5 text-[11px] text-gray-700"
+          >
+            {t("map_built", { date: buildDate })}
           </div>
         )}
       </div>

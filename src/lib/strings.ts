@@ -82,6 +82,7 @@ const UI: Record<string, UiEntry> = {
   manual_pin_hint: { en: "Long-press the map to move the pin.", bn: null },
   clear_pin: { en: "Remove pin", bn: null },
   locating: { en: "Finding your location…", bn: null },
+  map_built: { en: "Map built {date}", bn: null },
   location_denied: { en: "Location permission was refused. Long-press the map to place a pin.", bn: null },
 };
 
