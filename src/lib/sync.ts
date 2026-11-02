@@ -106,6 +106,8 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
       try {
         const res = await call("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: toWire(r) });
         if (res === "network") { failures++; out.errors.push(`send ${r.id}: no answer`); continue; }
+        // A 5xx means the gateway is unwell: count it like a missing answer so a run does not hammer it.
+        if (res.status >= 500) { failures++; out.errors.push(`send ${r.id}: gateway error (HTTP ${res.status})`); continue; }
         failures = 0;
         const b = res.json as Record<string, unknown> | null;
         // Invariant 1: only a receipt that says node "gateway", for this id, in state received.
@@ -130,6 +132,7 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
       try {
         const res = await call(`/api/status/${r.id}`);
         if (res === "network") { failures++; out.errors.push(`status ${r.id}: no answer`); continue; }
+        if (res.status >= 500) { failures++; out.errors.push(`status ${r.id}: gateway error (HTTP ${res.status})`); continue; }
         failures = 0;
         const b = res.json as Record<string, unknown> | null;
         if (!res.ok || !b || b.node !== "gateway" || b.id !== r.id || b.kind !== r.kind || typeof b.state !== "string") continue;
@@ -159,9 +162,9 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
     if (failures < MAX_CONSECUTIVE_FAILURES) {
       try {
         const res = await call("/api/hazards");
-        if (res === "network") {
+        if (res === "network" || res.status >= 500) {
           failures++;
-          out.errors.push("hazards: no answer");
+          out.errors.push(res === "network" ? "hazards: no answer" : `hazards: gateway error (HTTP ${res.status})`);
         } else {
           const b = res.json as Record<string, unknown> | null;
           if (res.ok && b && typeof b.as_of === "string" && ISO_Z.test(b.as_of) && Array.isArray(b.hazards)) {

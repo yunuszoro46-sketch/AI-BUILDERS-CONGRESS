@@ -141,6 +141,47 @@ describe("step 1: send saved reports (invariants 1, 2, 4)", () => {
   });
 });
 
+describe("a gateway that answers 503 is not hammered", () => {
+  it("stops sending after two 503s in a run, and every report stays saved", async () => {
+    const calls: string[] = [];
+    const sick: GatewayFetch = async (p, i) => {
+      calls.push(`${i?.method ?? "GET"} ${p}`);
+      return new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "Retry-After": "1" } });
+    };
+    for (let i = 0; i < 6; i++) await q.save(sos);
+    const res = await createSync({ queue: q, gatewayFetch: sick, now: t0 })();
+    expect(calls.length).toBe(2); // not 6 posts, a status poll and a hazards call
+    expect(res.reachable).toBe(false);
+    expect((await q.listSaved()).length).toBe(6);
+  });
+  it("one 503 among good answers does not stop the run", async () => {
+    const gw = fakeGateway();
+    const a = await q.save(sos);
+    const b = await q.save(sos);
+    const flaky: GatewayFetch = async (p, i) =>
+      i?.method === "POST" && String(i.body).includes(a.id) ? new Response("{}", { status: 503 }) : gw.fetchFn(p, i);
+    await createSync({ queue: q, gatewayFetch: flaky, now: t0 })();
+    expect((await q.get(a.id))?.state).toBe("saved");
+    expect((await q.get(b.id))?.state).toBe("gateway");
+  });
+  it("a 400 still does not count as the gateway being down", async () => {
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    const rejects: GatewayFetch = async (p, i) =>
+      i?.method === "POST" ? new Response(JSON.stringify({ error: "invalid_report", reason: "edge_id: x" }), { status: 400 }) : gw.fetchFn(p, i);
+    const res = await createSync({ queue: q, gatewayFetch: rejects, now: t0 })();
+    expect(res.errors.some((e) => e.includes(r.id))).toBe(true);
+    expect(res.hazards_replaced).toBe(true); // the run went on to the hazard list
+  });
+});
+
+describe("open decision: a permanent rejection", () => {
+  // A 400 from the gateway (for example a hazard on an edge the gateway's graph does not have) is retried on every
+  // run for the life of the app and the report stays amber. Fixing it needs a decision from the team lead: a flag
+  // that is not a state (state.ts is locked) and chip text for it. See docs/HANDOFF.md, "Unresolved decisions".
+  it.todo("a 400 from the gateway stops the re-sending of that report and is shown to the person");
+});
+
 describe("step 2: status of reports already at the gateway", () => {
   it("an SOS acknowledged by a verifier turns acknowledged; a hazard goes confirmed then cleared", async () => {
     const gw = fakeGateway();
