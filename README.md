@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, T09 (routing graph) built and tested.
+> Updated after every task. Last update: 3 Nov 2026, T10 router library (`src/lib/router.ts`) built and tested.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
-**Next up:** T10 (router, `src/lib/router.ts`), then the gateway-side items T16, T17, T18, T20. Screens are left for the UI team.
+**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
+**Next up:** the gateway-side items in order: T16 (profile fields in SOS, schema v3), T17 (locate beacon), T18's gateway half (AI triage), T20 (seed script). Screens are left for the UI team.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -38,7 +38,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 | T07 | `sync()` and freshness strip | Logic half built: `src/lib/sync.ts`, 22 tests (node must be `gateway`, retry is the same POST, one run at a time, 5 s per call, 5 s / 30 s loop, nothing while hidden). The freshness strip is a screen, left for the UI team: it reads `gateway_last_seen` and `hazards_as_of` from the queue's meta. Gate 1's browser Done-when is **not** yet run. Not accepted |
 | T08 | Hazard report | Not started |
 | T09 | Routing graph script | Built. `npm run graph` builds `public/graph.json` offline from the same OSM extract as the map (622 nodes, 856 edges, one connected network, 105 KB). `src/lib/graph.ts` parses it strictly. The 20-node fixture `graph20.json` has 6 hand-computed expected paths for T10. Not accepted. The optional OSM-tag extra is not built (needs the team lead's OK) |
-| T10 | Dijkstra and route screen | Not started |
+| T10 | Dijkstra and route screen | Library half built: `src/lib/router.ts`, 33 tests (hand-computed fixture paths, Floyd-Warshall cross-check on all 400 pairs, confirmed blocks both directions, reported x3, unknown hazard edges listed, snapping refuses > 150 m, three nearest verified facilities, changed-edge detection). The Route screen and the 500 ms second-phone check are left for the UI team. Not accepted |
 | T11 | Verifier dashboard | Not started |
 | T12 | Bangla and English strings, help page | Not started |
 | T13 | Classifier (separate branch, separate owner) | Not started |
