@@ -1,0 +1,4 @@
+Noto Sans Regular glyph ranges (0-255, 256-511, 512-767, 768-1023) as MapLibre SDF PBFs.
+Font: Noto Sans, copyright Google, licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org). PBF ranges fetched from https://demotiles.maplibre.org/font/ on
+3 Nov 2026. Only the Latin ranges are shipped because tile labels are English/ASCII only (plan B5).
