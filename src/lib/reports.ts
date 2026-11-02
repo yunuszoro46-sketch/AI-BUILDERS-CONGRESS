@@ -179,9 +179,14 @@ export function applyVerify(db: Database.Database, id: string, target: VerifySta
     if (target === "cleared") {
       // Clear is per edge: every open report on the same edge goes through transition() and gets its
       // own event row, all in this one transaction. The target is among them (it was not a repeat).
-      const open = db
-        .prepare("select id, state from reports where kind = 'hazard' and edge_id = ? and state in ('received', 'confirmed') order by rowid")
-        .all(row.edge_id) as { id: string; state: WireState }[];
+      const open = (
+        row.edge_id === null
+          ? [{ id, state: row.state }] // a hazard row with no edge (not reachable through the API): clear just this one
+          : (db
+              .prepare("select id, state from reports where kind = 'hazard' and edge_id = ? and state in ('received', 'confirmed') order by rowid")
+              .all(row.edge_id) as { id: string; state: WireState }[])
+      );
+      if (!open.some((o) => o.id === id)) throw new Error("clear did not include the target report"); // R4: never answer 200 with the row untouched
       for (const o of open) {
         const from: State = o.state === "received" ? "gateway" : o.state;
         const to = transition(from, event); // legal from gateway and confirmed

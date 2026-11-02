@@ -23,6 +23,10 @@ describe(".env.example", () => {
     expect(assignments.has(key), `${key}= is missing`).toBe(true);
   });
 
+  it("DB_PATH is an absolute placeholder, so the file's own comment is true (R11)", () => {
+    expect(assignments.get("DB_PATH")?.startsWith("/")).toBe(true);
+  });
+
   it("GROQ_API_KEY is empty (a real key must never be committed)", () => {
     expect(assignments.get("GROQ_API_KEY")).toBe("");
   });

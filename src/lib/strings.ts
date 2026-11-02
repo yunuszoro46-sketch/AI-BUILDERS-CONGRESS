@@ -2,6 +2,8 @@
 // contract"); do not paraphrase. The Bangla text is the initial approved product copy;
 // independent Bangla usability review is still pending.
 
+import { ISO_WITH_ZONE } from "./validate";
+
 export type Lang = "bn" | "en";
 
 // One chip per lifecycle state (see state.ts).
@@ -29,7 +31,6 @@ const CHIP_TEXT: Record<Lang, Record<ChipState, string>> = {
 
 // ISO-8601 with a UTC marker or numeric offset. A timestamp with neither would be read in the
 // device's own timezone, which is wrong on a phone with a bad clock or timezone.
-const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const DHAKA_HH_MM = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Dhaka",

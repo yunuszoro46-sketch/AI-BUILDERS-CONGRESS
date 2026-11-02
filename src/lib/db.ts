@@ -89,26 +89,29 @@ export function checkJournalMode(mode: unknown, dbPath: string): void {
   }
 }
 
-function applySchema(db: Database.Database): void {
+// Read-only: decides what to do with the file before anything writes to it (R5). A file from another
+// schema version is refused here, so not even the journal mode in its header is changed.
+function schemaPlan(db: Database.Database): "ok" | "create" {
   const version = db.pragma("user_version", { simple: true }) as number;
-  if (version === SCHEMA_VERSION) return;
+  if (version === SCHEMA_VERSION) return "ok";
   const hasReports = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'reports'").get();
-  if (version === 0 && !hasReports) {
-    db.exec("begin");
-    try {
-      db.exec(SCHEMA);
-      db.pragma(`user_version = ${SCHEMA_VERSION}`);
-      db.exec("commit");
-    } catch (err) {
-      db.exec("rollback");
-      throw err;
-    }
-    return;
-  }
+  if (version === 0 && !hasReports) return "create";
   throw new DbError(
     "QS_OLD_SCHEMA",
     `database schema version ${version} does not match ${SCHEMA_VERSION}; move the file aside (there is no migration before the first accepted release)`,
   );
+}
+
+function createSchema(db: Database.Database): void {
+  db.exec("begin");
+  try {
+    db.exec(SCHEMA);
+    db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    db.exec("commit");
+  } catch (err) {
+    db.exec("rollback");
+    throw err;
+  }
 }
 
 export function getDb(): Database.Database {
@@ -127,12 +130,13 @@ export function getDb(): Database.Database {
     throw new DbError("QS_DB_OPEN", "cannot open the database file");
   }
   try {
+    const plan = schemaPlan(db); // before any pragma that writes
     checkJournalMode(db.pragma("journal_mode = WAL", { simple: true }), dbPath);
     // A receipt is a promise the report is on disk; power loss is the expected failure here.
     db.pragma("synchronous = FULL");
     db.pragma("busy_timeout = 5000");
     db.pragma("foreign_keys = ON");
-    applySchema(db);
+    if (plan === "create") createSchema(db);
   } catch (err) {
     db.close();
     throw err;

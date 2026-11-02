@@ -29,7 +29,7 @@ export type ValidationResult = { ok: true; report: Report } | { ok: false; reaso
 // Lowercase, as crypto.randomUUID() makes it. Uppercase would let one report become two rows.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // ISO-8601 with Z or a numeric offset. Without one the server would read it in its own timezone.
-const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+export const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const NOTE_MAX = 140;
 const NAME_MAX = 60;
@@ -41,6 +41,17 @@ const ACCURACY_MAX_M = 100000;
 // clock is the dashboard's job (it flags created_at ahead of received_at).
 const CREATED_AT_MIN = Date.UTC(2020, 0, 1);
 const CREATED_AT_MAX = Date.UTC(2100, 0, 1);
+
+// V8's Date.parse rolls 2026-02-31 over to 3 March and reads T24:00 as the next day, so the literal text
+// would be stored while meaning another moment. Check the calendar fields as written (R8).
+function isRealDateTime(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (!m) return false;
+  const [y, mo, d, h, mi] = [m[1], m[2], m[3], m[4], m[5]].map(Number);
+  const sec = m[6] === undefined ? 0 : Number(m[6]);
+  if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || sec > 59) return false;
+  return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate(); // day 0 of next month = last day of this one
+}
 
 export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID.test(v);
@@ -64,7 +75,7 @@ export function validateReport(input: unknown): ValidationResult {
   if (!isUuid(b.id)) return fail("id: must be a lowercase UUID");
   if (!oneOf(b.kind, ["sos", "hazard"] as const)) return fail("kind: must be sos or hazard");
   if (!isUuid(b.device_id)) return fail("device_id: must be a lowercase UUID");
-  if (typeof b.created_at !== "string" || !ISO_WITH_ZONE.test(b.created_at) || Number.isNaN(Date.parse(b.created_at))) {
+  if (typeof b.created_at !== "string" || !ISO_WITH_ZONE.test(b.created_at) || Number.isNaN(Date.parse(b.created_at)) || !isRealDateTime(b.created_at)) {
     return fail("created_at: must be an ISO-8601 time ending in Z or an offset");
   }
   const createdMs = Date.parse(b.created_at);
