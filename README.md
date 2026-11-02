@@ -16,7 +16,7 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, backend hardening: request ids, /api/health and /api/ready, concurrency tests, CI, schema and handoff docs.
+> Updated after every task. Last update: 3 Nov 2026, reliability sprint: strict hazard edge ids (R12), outage vs defect logging (R7), two-process SQLite test, adversarial review fixes.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
 **Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`), T16 (profile fields), T17 (locate beacon), T20 (`scripts/seed-demo.mjs`), and the T03 review follow-ups R4, R5, R6, R8, R9, R10, R11, R13 (R7 waits for the dashboard, R12 is a contract question). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted". Backend handoff note: [docs/HANDOFF.md](docs/HANDOFF.md); schema history: [docs/SCHEMA.md](docs/SCHEMA.md).
