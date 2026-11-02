@@ -6,7 +6,7 @@ Offline-first earthquake SOS and hazard app for one Dhaka ward (AI Builders Cong
 >
 > Scope since 3 Nov 2026: the final demo is an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not real phones. It runs on the real gateway API and the real state machine. Real-phone testing is roadmap.
 
-*Last updated: 3 Nov 2026, after the backend reliability sprint and the deletion of `offline-queue.ts` (commit `4d9e2ed`). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 3 Nov 2026, after the team lead's decisions D1 to D7 and the permanent-rejection work. Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -68,11 +68,11 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 | | |
 |---|---|
 | Stage | Backend and data layer built; UI not started; Gate 1 browser check ("3 queued reports turn blue within 30 s") **not yet run** because the screens do not exist |
-| Accepted by the team lead | **T01 only** (2 Nov, commit `87d3487`; the T01 box in `TASKS.md` and one old line in `test-log.md` still say "pending" and have not been updated). T02 to T05, T09, T16, T17 and T20 are built and await confirmation; T06, T07 and T10 are logic only; the rest are not started. Acceptance is the team lead's alone |
-| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **41 test files, 709 passed, 1 todo**, production build, service-worker check |
+| Accepted by the team lead | **T01** and the **backend-hardening work** (R4 to R13 and the hardening slices), recorded 3 Nov (D7). T02 to T05, T09, T16, T17 and T20 are built and await confirmation; T06, T07 and T10 are logic only; the rest are not started. Acceptance is the team lead's alone |
+| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **41 test files, 735 passed**, production build, service-worker check. GitHub Actions runs the same on every push; recent runs passed |
 | Verified how | Unit and API tests, curl against the production build, two real OS processes on one SQLite file, headless Chromium for the map. **Nothing has run on a real phone** |
-| Branch / CI | `main`. A GitHub Actions workflow runs `npm run check`; it has not been seen running on GitHub yet |
-| Open decisions | 6, listed in [section 5](#5-what-is-next) (the one that matters most: what to do with a report the gateway permanently rejects) |
+| Branch / CI | `main`. GitHub Actions runs `npm run check` on every push; the runs before this change passed |
+| Open decisions | 3 left (D3 deferred, D5 waiting, D6 facts), plus acceptance of T02 to T05, T09, T16, T17; see [section 5](#5-what-is-next) |
 
 ## 3. What is done
 
@@ -90,7 +90,7 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 ### Phone-side modules (logic only, no screens)
 
 - `src/lib/queue.ts`: the one phone store (IndexedDB): device id, reports, hazard list, small meta values. One database per `?phone=A|B|C` so `/demo` iframes do not share a queue. A report is only ever born `saved`.
-- `src/lib/sync.ts`: `createSync()` and `startSyncLoop()`. Sends saved reports, reads back their status, copies the hazard list. Only a reply that says `node === "gateway"` can move a report to `gateway`. One run at a time, 5 s per call, stops a run after two failures in a row (a missing answer or a 5xx), runs every 5 s while the gateway answers and every 30 s otherwise, never while the tab is hidden. All network goes through one injectable `gatewayFetch()` seam so `/demo` can simulate a dead radio.
+- `src/lib/sync.ts`: `createSync()` and `startSyncLoop()`. Sends pending reports (a 400/422 refusal from the gateway marks a report `requires_review` instead of resending it forever), reads back their status, copies the hazard list. Only a reply that says `node === "gateway"` can move a report to `gateway`. One run at a time, 5 s per call, stops a run after two failures in a row (a missing answer or a 5xx), runs every 5 s while the gateway answers and every 30 s otherwise, never while the tab is hidden. All network goes through one injectable `gatewayFetch()` seam so `/demo` can simulate a dead radio.
 - `src/lib/router.ts` + `src/lib/graph.ts`: Dijkstra over the walking graph. Confirmed hazard = street blocked both ways; reported hazard = cost x3; unknown hazard streets are listed, not ignored; snapping refuses a point more than 150 m from a street; nearest three verified facilities.
 - `src/lib/strings.ts`: the five locked state chips in Bangla and English, plus UI labels (Bangla for the UI labels is still pending).
 - `src/lib/location.ts`, `src/lib/ward.ts`: accuracy rules (banner over 100 m), accuracy circle, manual pin, ward box.
@@ -107,9 +107,9 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 
 ### Testing and process
 
-- 709 passing tests (1 marked todo). Tests were written first and then **checked by deliberately breaking the code**: well over 100 deliberate breakages across the project (counts per check are in `docs/test-log.md`); a breakage that did not turn a test red was treated as a missing test, and most were closed. A few minor survivors from the second T03 review are listed in the test log and still open.
+- 735 passing tests. Tests were written first and then **checked by deliberately breaking the code**: well over 100 deliberate breakages across the project (counts per check are in `docs/test-log.md`); a breakage that did not turn a test red was treated as a missing test, and most were closed. A few minor survivors from the second T03 review are listed in the test log and still open.
 - Two-process test: two Node processes against one SQLite file prove one row and one receipt for duplicates, correct handling of a held lock (waits, or 503 and the retry succeeds), and no half-written report after `kill -9`.
-- Hostile reviews of T03 (twice) and of the reliability sprint. Of the sprint's 8 findings, 6 are fixed; the other two were the 400-retried-forever problem (still open, decision D1) and the parallel `offline-queue.ts` (now deleted).
+- Hostile reviews of T03 (twice) and of the reliability sprint. Of the sprint's 8 findings, all are now dealt with: 6 fixed in the sprint, the 400-retried-forever problem fixed by D1, and the parallel `offline-queue.ts` deleted.
 
 ## 4. Strong and weak points
 
@@ -132,7 +132,7 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 |---|---|---|
 | **No SOS, report, route, dashboard or `/demo` screens** | Nothing can be shown end to end yet; the SOS button on the map links to `/sos`, which is a 404 today | Section 5, UI tasks |
 | **Nothing tested on a real phone** | GPS was simulated; PWA install, hotspot, background tabs, touch behaviour are unknown. One long-press on the map missed twice early on and was never explained (17 later tries all worked) | `docs/test-log.md` |
-| **A permanently rejected report is retried forever** | If the gateway answers 400 (for example a hazard on a street its graph lacks), the phone keeps resending it every run and shows amber. Needs a flag that is not a state plus chip text | Decision D1, `it.todo` in `sync.test.ts` |
+| A rejected report has no screen yet | A 400/422 refusal now stops automatic resending and is kept as `requires_review` (D1), but no screen shows it and no Retry button exists, so to a person it still looks like an amber saved report | `docs/HANDOFF.md`, D1 |
 | Shared PIN over plain HTTP, no attempt limiter | Anyone on the hotspot who learns the PIN can verify; guessing is not rate-limited. A limiter would add a 429 that could lock a verifier out mid-demo | Decision D3 |
 | Never load-tested | The proposed "100 users at once" target (`docs/AMENDMENT-DRAFT.md`, not yet adopted) has no test. Power loss and network storage are also untested | `docs/test-log.md` |
 | Some things only real use will show | IndexedDB surviving a real page refresh or phone restart is tested only with `fake-indexeddb`; a phone with a wrong clock is untested; error bodies carry no request id (correlate with the `X-Request-Id` header) | `docs/test-log.md`, `docs/HANDOFF.md` |
@@ -141,7 +141,6 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 | Facility facts unverified | Hospital phone numbers (two of three missing), Bangla names, and whether the open spaces are fenced need a person to check; no exits listed (T14) | T14 |
 | No classifier / AI yet | T13 (separate owner, needs a Groq key) and T18 not started. Invariant 6 ("never show a guess as fact") is design-only until then | T13, T18 |
 | Hazard data is "reports", not truth | A road with no reports is not safe. The router only avoids what has been reported or confirmed | Invariant 8 |
-| CI unseen | The GitHub Actions file exists but has not been observed running | HANDOFF |
 | Ward is a neighbourhood box | Shyamoli is a 1.5 x 1.7 km box chosen at the desk from OpenStreetMap, not an official ward boundary | `data/ward.json` |
 
 ### Design choices with trade-offs
@@ -166,13 +165,13 @@ D-numbers are this README's own labels: D1 to D4 come from `docs/HANDOFF.md` (it
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | What happens to a report the gateway rejects with 400 (permanent) | Add a non-state `rejected` flag on the stored report, stop resending, show it with new chip text. `state.ts` stays untouched |
+| ~~D1~~ | Report the gateway rejects with 400/422 | **Approved and built, 3 Nov:** derived `delivery_status = requires_review`; kept, visible, out of automatic retries, retried only by `retryAfterReview()`. Still needs label text and a screen |
 | ~~D2~~ | `src/lib/offline-queue.ts` | **Done, 3 Nov:** deleted on the team lead's decision (`4d9e2ed`, `docs/DECISIONS.md`). `queue.ts` is the only phone store |
-| D3 | PIN attempt limiter | Build later, only if the demo cannot lock a verifier out |
-| D4 | Schema version 4, and polling an acknowledged SOS | Confirm (both are in `docs/DECISIONS.md`) |
-| D5 | T18 now or later: build only the rule-based part (priority with reasons, duplicate grouping, density), labelled "automatic suggestion" not "AI", or wait for T13 | Wait for T13 unless time runs short |
-| D6 | Confirm by hand: hospital phone numbers, Bangla names, open-space status, the Bangla ward name; the `cleared` chip colour; proposed dates | Needed before the demo |
-| D7 | Confirm or reject the acceptance of the built tasks (T02 to T05, T09, T16, T17, T20) and the logic halves | Start with T04 in the browser |
+| D3 | PIN attempt limiter | **Deferred until after the demo** (team lead, 3 Nov) |
+| ~~D4~~ | Schema version 4, and polling an acknowledged SOS | **Confirmed, 3 Nov** (the polling uses the existing `/api/status/:id` contract) |
+| D5 | T18 | **Wait** for T13's classifier contract, unless T18 is needed for an end-to-end demo (team lead, 3 Nov) |
+| D6 | Confirm by hand: hospital phone numbers, Bangla names, open-space status, the Bangla ward name; the `cleared` chip colour; proposed dates | **Still blocked** on the team lead |
+| D7 | Acceptance | **Partly decided, 3 Nov:** T01 and the backend-hardening work (R4 to R13, request ids, health/ready, concurrency tests, CI, strict edge ids, R7) accepted; T06, T07, T10, T20 not accepted while logic-only. T02 to T05, T09, T16, T17 still await a decision |
 
 ### UI team (the bulk of the remaining work), in this order
 
@@ -255,6 +254,7 @@ await queue.save({ kind: "sos", lat, lon, accuracy_m, location_source: "gnss", l
 loop.kick();                                                   // send now
 
 // "My reports" list: await queue.list()  ->  state "saved" | "gateway" | "acknowledged" | "confirmed" | "cleared"
+// Delivery: deliveryStatus(report) -> "pending" | "at_gateway" | "requires_review"; Retry button: queue.retryAfterReview(id, iso)
 // Hazards for the router: await queue.hazards();  freshness: await queue.getMeta("gateway_last_seen")
 // Ring request: await queue.pendingLocate()  ->  play a tone, then queue.stopLocate(id, new Date().toISOString())
 ```

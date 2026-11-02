@@ -2,6 +2,54 @@
 
 Updated after each backend slice. Read this first if you are picking up backend work.
 
+## Latest: permanent rejection (D1), 3 Nov 2026
+
+**Files changed:** `src/lib/queue.ts`, `src/lib/sync.ts`, `src/lib/queue.test.ts`, `src/lib/sync.test.ts`, plus docs (`DECISIONS.md`, `TASKS.md`, this file, `README.md`). Not touched: `src/lib/state.ts`, every route under `src/app/api`, `validate.ts`, `reports.ts`, the database.
+
+**Canonical queue.** `src/lib/queue.ts` is the only phone store and `src/lib/sync.ts` the only sync. `src/lib/offline-queue.ts` was deleted in `4d9e2ed` (team lead, D2); a repository-wide search finds no import or reference to it, and `queue.ts` is the only module that opens IndexedDB.
+
+**Permanent-rejection contract (D1).**
+- `delivery_status` is `pending | at_gateway | requires_review`. It is **derived** by `deliveryStatus(report)` and never stored: any state past `saved` is `at_gateway`; a `saved` report with a `rejection` record is `requires_review`; otherwise `pending`. ("at_gateway" rather than "sent", because invariant 7 bans "sent" in anything a screen might print.)
+- The five report states and `state.ts` are unchanged. A rejected report stays `saved`, keeps its id and its payload byte for byte.
+- Stored on the report (phone only, never sent): `rejection: { rejected_at, http_status: 400 | 422, error, reason }` (`error` and `reason` cut to 200 code points; a non-string `reason` is stored as null) and `past_rejections: [...{ ..., retried_at }]` after an explicit retry.
+- Terminal only if the gateway answers **400 or 422 with its own error body** (`{error: string, ...}`). A 400 page from a captive portal, or a body without `error`, is not a rejection.
+- `queue.listPending()` (saved and not awaiting review) is what automatic sync sends; `list()` and `listSaved()` still show rejected reports, so nothing is hidden or deleted.
+- `queue.markRequiresReview(id, rejection)` refuses a report that is no longer `saved` (the server is authoritative once it has a report).
+- `queue.retryAfterReview(id, at)` is the only way back: it clears `rejection`, appends it to `past_rejections`, and the next automatic run sends the identical POST. Nothing in the app calls it yet (no Retry button).
+
+**Retry matrix** (what one automatic `sync()` run does with a report POST answer)
+
+| Answer | Report afterwards | Counts toward "stop this run after 2 failures" | Sent again automatically |
+|---|---|---|---|
+| 200 gateway receipt for this id | `gateway` (`at_gateway`) | no (resets) | no, done |
+| 400 or 422 with `{error}` | `saved`, `requires_review` | no | **no**, only after `retryAfterReview` |
+| 400 without the gateway's body (captive portal) | `saved`, `pending` | no | yes, next run |
+| 401, 404, 405, 409, 413, 429 | `saved`, `pending` | no | yes, next run |
+| 500, 502, 503 | `saved`, `pending` | **yes** | yes, next run |
+| timeout (5 s) or no answer | `saved`, `pending` | **yes** | yes, next run |
+
+A run stops after two failures in a row, so a sick gateway gets at most two POSTs per run; runs repeat every 5 s while the gateway answers and every 30 s otherwise.
+
+**Tests and exact results (final code)**
+
+| Command | Result |
+|---|---|
+| `npx vitest run src/lib/sync.test.ts src/lib/queue.test.ts` | 2 files, 82 passed, exit 0 |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run lint` | exit 0, no warnings |
+| `npm test` | 41 files, 735 passed, exit 0 (the D1 `it.todo` is now real tests) |
+| `npm run build` | compiled; `[check-sw] ok: ... 32 precache entries, none under /api or /map`; exit 0 |
+| `npx vitest run src/app/api/two-process.test.ts` | 8 passed, exit 0 |
+| `npm run check` | exit 0 |
+
+New tests: 26 in `sync.test.ts` and `queue.test.ts` (400 and 422 become requires_review; excluded from the next run, one POST in five runs; one rejection does not block others; 500/502/503, other 4xx, network failure and timeout stay pending; captive-portal 400 is not terminal; rejected SOS still listed after reopening; explicit retry sends the same id and identical bytes and keeps the old rejection; bookkeeping never on the wire; long or odd reason stored safely; server-authoritative refusal; derived status). Breakage checks: 9 tried (5xx made terminal, rejected re-sent, any 400 body accepted, 422 retryable, history dropped, rejection after the gateway has it, reason uncapped, status ignoring state, other 4xx terminal); each turned a test red, the first only after the other-4xx test was added.
+
+**Two-axis review** (Standards and Spec, separate reviewers): no locked contract or invariant broken, no second queue. Fixed from Standards: `sent` renamed `at_gateway`; module headers updated; duplicated clipping and redundant checks removed; test helpers and names cleaned. Open from Spec: (1) nothing on screen shows `requires_review` yet, so to a person a rejected SOS still looks like an amber saved one, which needs label text (locked strings, team lead) and a screen (UI team); (2) no Retry button calls `retryAfterReview`; (3) a gateway 400 whose body cannot be parsed is treated as non-terminal and retried each run (the locked contract says a 400 always carries `{error, reason}`, so this is low risk).
+
+**CI.** GitHub Actions runs `npm run check` on every push to `main`. The three runs before this change (`f3fdf28` and the two before it) passed.
+
+**Real-device limits.** Only tested with `fake-indexeddb` in Node: not on a real phone, not across a real browser refresh, not with a real hotspot.
+
 ## State on 3 Nov 2026 (reliability sprint)
 
 `npm run check` exit 0: type check clean; lint 0 errors, 0 warnings (the two old warnings were in `src/lib/offline-queue.ts`, deleted in `4d9e2ed`); 41 test files, **709 passed, 1 todo**; production build; `check-sw` "32 precache entries, none under /api or /map". Nothing here is accepted by the team lead.
@@ -61,15 +109,15 @@ Verified against the code and tests, not assumed:
 | 4 | Tests did not prove why a 503 happened. | **Fixed** (log line and counters asserted for the graph case; `SQLITE_BUSY` asserted for the lock case). Reviewer verdict was "not reproduced", fixed anyway because it was cheap. |
 | 5 | Edge-id tests leaked temp dirs when an assertion failed; hostile-error test asserted no log content. | **Fixed.** |
 | 6 | HTTP 5xx was not counted as a failure, so a sick gateway got every queued report POSTed on every run. | **Fixed** (a 5xx counts toward the two-failure stop). |
-| 7 | **HTTP 400 is retried forever.** A permanently rejected report (for example a hazard whose edge the gateway's graph lacks) stays `saved`/amber and is re-sent every run. Severity medium. | **Not fixed: needs a decision** (below). Marked `it.todo` in `sync.test.ts`. |
+| 7 | **HTTP 400 was retried forever.** A permanently rejected report (for example a hazard whose edge the gateway's graph lacks) stays `saved`/amber and is re-sent every run. Severity medium. | **Fixed (D1)**: 400/422 with the gateway's body becomes requires_review. |
 | 8 | `offline-queue.ts` is a parallel queue (reviewer could not reproduce a live effect because nothing imports it). | **Open**, see above. |
 
 ## Unresolved decisions (team lead)
 
-1. **Permanent rejection (finding 7).** Options: record a non-state flag (`rejected_at`, `rejected_reason`) on the stored report, stop re-sending it, and show it. That needs chip text (the five chips are locked) and a decision on whether a 400 on an SOS can ever be final. `state.ts` stays untouched either way.
+1. ~~Permanent rejection (finding 7)~~ **Decided (D1) and built, 3 Nov**, see "Latest" above. Still open: label text and a screen for it.
 2. ~~`offline-queue.ts`~~ **Decided and done, 3 Nov: deleted.**
-3. **PIN-attempt limiter:** still not built (would add a 429 that could lock a verifier out during the demo).
-4. Schema version 4 and polling an acknowledged SOS (docs/DECISIONS.md, 3 Nov).
+3. **PIN-attempt limiter:** deferred by the team lead until after the demo (D3).
+4. ~~Schema version 4 and polling an acknowledged SOS~~ **Confirmed (D4).**
 
 ## Remaining risks
 
@@ -79,7 +127,7 @@ Verified against the code and tests, not assumed:
 
 ## Recommended next task
 
-Resolve decision 1 (permanent rejection), because it is the one place a report can be silently stuck forever. Then T18's gateway half once the T13 classifier branch exists.
+The UI team's T06 screens (`/sos`, `/mine`) including how a `requires_review` report looks and a Retry button, after the team lead supplies the label text. T18 waits for T13's classifier contract (D5).
 
 ## What exists (reference)
 

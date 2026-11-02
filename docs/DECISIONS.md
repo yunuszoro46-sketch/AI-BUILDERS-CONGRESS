@@ -70,3 +70,14 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Decision:** the backend keeps its locked wire format (snake_case fields, `{error, reason}` bodies, the report `id` as the idempotency key). Hardening is additive only: request ids, health and readiness endpoints, outage-vs-defect logging, strict edge ids, tests, CI. A camelCase / new-error-envelope / `Idempotency-Key` rewrite was offered and declined. A PIN-attempt limiter and a migration runner were also left out on purpose.
 - **Why:** the phone code, the tests and plan section 4 already depend on the current shapes, and the plan says to refuse an old database rather than migrate it.
 - **Decided by:** team lead, 3 Nov 2026 (chose "Additive hardening only").
+
+## 2026-11-03 — Team lead decisions D1, D3 to D7
+
+Quoted from the team lead, 3 Nov 2026, with what was done about each.
+
+- **D1 — Approve:** "permanently rejected 400/422 reports get a separate delivery_status = requires_review; they remain visible, are excluded from automatic retries, and can only be retried explicitly." Implemented in `src/lib/queue.ts` and `src/lib/sync.ts`. `delivery_status` (`pending | sent | requires_review`) is **derived** by `deliveryStatus()` from the stored report (`state` plus a `rejection` record), not stored as its own field, so it cannot disagree with the report state. The five report states and `state.ts` are unchanged. Contract in `docs/HANDOFF.md`.
+- **D3 — Defer:** "do not add the PIN-attempt limiter before the demo." Not built.
+- **D4 — Approve:** "confirm schema version 4 and implement acknowledged-SOS polling only if it matches the existing API contract." Schema version 4 is confirmed. The polling uses the existing `GET /api/status/:id`, whose contract already returns `state` and `locate_requested_at` for any report id regardless of state, so it matches; no contract change was needed.
+- **D5 — Wait:** "defer T18's rule-based integration until T13's classifier contract is defined, unless T18 is needed for a demonstrable end-to-end flow." Not started.
+- **D6 — Keep blocked:** "hospital numbers, Bangla names, and open-space fencing status require your factual confirmation." Unchanged; still waiting on the team lead.
+- **D7 — Accept selectively:** "accept T01 and the backend-hardening work; do not accept T06, T07, T10, or T20 as product-complete while they are logic-only." Recorded in `docs/TASKS.md`: T01 ticked; the backend-hardening work (review follow-ups R4 to R13, request ids, `/api/health` and `/api/ready`, the concurrency and two-process tests, CI, strict edge ids, outage-vs-defect logging) marked accepted. T06, T07, T10 and T20 stay open. Nothing else is marked accepted.
