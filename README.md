@@ -2,152 +2,362 @@
 
 Offline-first earthquake SOS and hazard app for one Dhaka ward (AI Builders Congress, Climate Shield challenge).
 
-> **Scope since 3 Nov 2026:** the project is shown as an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not on real phones. It runs on the real gateway API and state machine. Real-phone testing is roadmap. See plan sections 1a and 1b, and [docs/DECISIONS.md](docs/DECISIONS.md).
+> **Read this first.** The backend and the data layer are built and heavily tested. **Almost none of the screens are built.** The project cannot be demonstrated end to end yet: the map works, but there is no SOS screen, no hazard screen, no dashboard and no `/demo` page. Section 3 says exactly what exists, section 5 what comes next and who should do it.
+>
+> Scope since 3 Nov 2026: the final demo is an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not real phones. It runs on the real gateway API and the real state machine. Real-phone testing is roadmap.
 
-After a big quake the phone network is usually down. QuakeShield lets a person save an SOS on their phone, send it to a local **gateway** (a laptop or hotspot phone with no internet) when in range, and lets volunteer **verifiers** confirm reports and road hazards on a dashboard.
+*Last updated: 3 Nov 2026, after the backend reliability sprint and the deletion of `offline-queue.ts` (commit `4d9e2ed`). Update this file in the same commit as any task that changes what is done or what is next.*
 
-One Next.js project holds all three parts:
+## Contents
 
-| Part | Where | Who uses it |
+1. [What it is](#1-what-it-is)
+2. [Status at a glance](#2-status-at-a-glance)
+3. [What is done](#3-what-is-done)
+4. [Strong and weak points](#4-strong-and-weak-points)
+5. [What is next](#5-what-is-next)
+6. [Task board](#6-task-board)
+7. [For the UI team: how to build on the backend](#7-for-the-ui-team-how-to-build-on-the-backend)
+8. [API reference](#8-api-reference)
+9. [Run it, check it, rebuild data](#9-run-it-check-it-rebuild-data)
+10. [Rules for working on this repo](#10-rules-for-working-on-this-repo)
+11. [Layout, stack, documents](#11-layout-stack-documents)
+12. [Key dates](#12-key-dates)
+13. [Data and attribution](#13-data-and-attribution)
+
+---
+
+## 1. What it is
+
+After a big earthquake the phone network is usually down. QuakeShield lets a person **save an SOS on their phone**, **send it to a local gateway** (a laptop or hotspot phone with no internet) when in range, and lets volunteer **verifiers** confirm reports and road hazards. Phones then show a **suggested walking route** that avoids confirmed hazards.
+
+It never claims more than it knows. A report is "saved on this phone" until a gateway has returned a receipt. Nothing says "sent", "delivered", "help is coming", "safe route" or "real-time". A road with no reports is not shown as clear.
+
+One Next.js project holds three parts:
+
+| Part | Where | Who uses it | Built? |
+|---|---|---|---|
+| Survivor app (PWA) | `/` | People in the ward | Map only. SOS, report, route and "my reports" screens are not built |
+| Gateway API | `/api/*` | Runs on the gateway device | **Yes**, tested |
+| Verifier dashboard | `/dashboard` | Volunteers (PIN) | No |
+
+How a report travels:
+
+```text
+phone: Save (state "saved", UUID made once, stored in IndexedDB)
+   |  sync(): POST /api/report  (same body every retry)
+   v
+gateway: stores once, answers the SAME receipt every time  ->  phone state "gateway"
+   |  verifier (PIN) acknowledges an SOS / confirms or clears a hazard
+   v
+phone polls GET /api/status/:id  ->  "acknowledged" | "confirmed" | "cleared"
+phone polls GET /api/hazards     ->  hazard list used by the router
+```
+
+States: SOS `saved -> gateway -> acknowledged`; hazard `saved -> gateway -> confirmed -> cleared` (a hazard may also go `gateway -> cleared`). They never move backwards. All changes go through one function, `transition()` in `src/lib/state.ts`.
+
+### Start here (your first hour)
+
+1. `npm install`, `cp .env.example .env.local` (set `VERIFIER_PIN` and an absolute `DB_PATH`), then `npm run build && npm start`. Open `http://localhost:3000`: you get the map. The red SOS button goes to `/sos`, which is a 404 today because that screen is the first thing to build.
+2. Read [CLAUDE.md](CLAUDE.md) (the rules) and [docs/HANDOFF.md](docs/HANDOFF.md) (the latest backend state).
+3. Pick the next task in [section 5](#5-what-is-next), tell the team, and build it on the modules in [section 7](#7-for-the-ui-team-how-to-build-on-the-backend). Run `npm run check` before every commit.
+
+Words used here: a **chip** is the coloured status label on a report ("saved on this phone", "gateway has it", ...). **Gate 1** is the first milestone, the offline core (T04 to T07). An **edge** is one street segment in `public/graph.json`. **Idempotent** means doing it twice changes nothing more than doing it once. The **gateway** is the laptop or hotspot phone that runs the API. A **verifier** is a volunteer with the PIN.
+
+## 2. Status at a glance
+
+| | |
+|---|---|
+| Stage | Backend and data layer built; UI not started; Gate 1 browser check ("3 queued reports turn blue within 30 s") **not yet run** because the screens do not exist |
+| Accepted by the team lead | **T01 only** (2 Nov, commit `87d3487`; the T01 box in `TASKS.md` and one old line in `test-log.md` still say "pending" and have not been updated). T02 to T05, T09, T16, T17 and T20 are built and await confirmation; T06, T07 and T10 are logic only; the rest are not started. Acceptance is the team lead's alone |
+| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **41 test files, 709 passed, 1 todo**, production build, service-worker check |
+| Verified how | Unit and API tests, curl against the production build, two real OS processes on one SQLite file, headless Chromium for the map. **Nothing has run on a real phone** |
+| Branch / CI | `main`. A GitHub Actions workflow runs `npm run check`; it has not been seen running on GitHub yet |
+| Open decisions | 6, listed in [section 5](#5-what-is-next) (the one that matters most: what to do with a report the gateway permanently rejects) |
+
+## 3. What is done
+
+### Gateway API and database (strongest part)
+
+- `POST /api/report` stores a report once; a repeat of the same id returns the **original receipt byte for byte**, whatever the new body says. Bad input is 400 with a reason; storage trouble is 503, never 500.
+- `GET /api/status/:id`, `GET /api/hazards` (one row per street, strongest state, with age), `GET /api/reports` (PIN), `POST /api/verify/:id` (PIN), `POST /api/alert/:id` (PIN, "make this phone ring"), `GET /api/health` (liveness, never touches the database), `GET /api/ready` (database, schema version and ward graph all fine).
+- SQLite in WAL mode, `synchronous = FULL`, foreign keys on, schema version 4. An older database file is **refused before any write** and must be moved aside. Every insert and state change writes an audit row (`report_events`) in the same transaction.
+- A hazard must name a real street: `edge_id` is a canonical `min-max-key` id **that exists in `public/graph.json`**. Unknown, reversed or malformed ids are refused. If the graph cannot be read the gateway answers 503 instead of accepting unchecked.
+- Optional SOS-only profile (`name`, `blood_group`, `age`); a hazard carrying them is refused. `device_id` is never returned to the dashboard.
+- Verifier PIN: constant-time compare; a missing, short or placeholder PIN locks every PIN route (401). The PIN is checked before the id is even read.
+- Every `/api` response carries `X-Request-Id`. Outages and our own bugs are logged differently (`503 DEFECT <Class> #n` for bugs) while the public 503 body stays the same.
+- The service worker never caches `/api/*`; the build fails if that rule is removed (`scripts/check-sw.mjs`).
+
+### Phone-side modules (logic only, no screens)
+
+- `src/lib/queue.ts`: the one phone store (IndexedDB): device id, reports, hazard list, small meta values. One database per `?phone=A|B|C` so `/demo` iframes do not share a queue. A report is only ever born `saved`.
+- `src/lib/sync.ts`: `createSync()` and `startSyncLoop()`. Sends saved reports, reads back their status, copies the hazard list. Only a reply that says `node === "gateway"` can move a report to `gateway`. One run at a time, 5 s per call, stops a run after two failures in a row (a missing answer or a 5xx), runs every 5 s while the gateway answers and every 30 s otherwise, never while the tab is hidden. All network goes through one injectable `gatewayFetch()` seam so `/demo` can simulate a dead radio.
+- `src/lib/router.ts` + `src/lib/graph.ts`: Dijkstra over the walking graph. Confirmed hazard = street blocked both ways; reported hazard = cost x3; unknown hazard streets are listed, not ignored; snapping refuses a point more than 150 m from a street; nearest three verified facilities.
+- `src/lib/strings.ts`: the five locked state chips in Bangla and English, plus UI labels (Bangla for the UI labels is still pending).
+- `src/lib/location.ts`, `src/lib/ward.ts`: accuracy rules (banner over 100 m), accuracy circle, manual pin, ward box.
+
+### Map and data
+
+- `/` shows the Shyamoli demo ward from a **local OpenStreetMap extract** (295 KB PMTiles, local fonts, English labels). Blue dot and accuracy circle, banner over 100 m, "locating" and "permission refused" banners, long-press drops a manual pin, map build date on screen. Checked in headless Chromium with every non-localhost request blocked: renders in about 1 s, 0 external requests.
+- `npm run map` rebuilds the map pack; `npm run graph` rebuilds `public/graph.json` (622 nodes, 856 edges, 54.6 km, one connected network, 105 KB) from the same extract.
+- `data/facilities.json`: 3 hospitals, 2 open spaces from OpenStreetMap (phone numbers and Bangla names still to be confirmed by a person).
+
+### Demo tooling
+
+- `node scripts/seed-demo.mjs` posts 14 simulated reports through the real API (8 SOS, 6 hazards on real streets), every note starts `SIMULATED: `; with `VERIFIER_PIN` set it also acknowledges, confirms, clears and asks one phone to ring. Running it twice adds nothing.
+
+### Testing and process
+
+- 709 passing tests (1 marked todo). Tests were written first and then **checked by deliberately breaking the code**: well over 100 deliberate breakages across the project (counts per check are in `docs/test-log.md`); a breakage that did not turn a test red was treated as a missing test, and most were closed. A few minor survivors from the second T03 review are listed in the test log and still open.
+- Two-process test: two Node processes against one SQLite file prove one row and one receipt for duplicates, correct handling of a held lock (waits, or 503 and the retry succeeds), and no half-written report after `kill -9`.
+- Hostile reviews of T03 (twice) and of the reliability sprint. Of the sprint's 8 findings, 6 are fixed; the other two were the 400-retried-forever problem (still open, decision D1) and the parallel `offline-queue.ts` (now deleted).
+
+## 4. Strong and weak points
+
+### Strong
+
+| Strength | Evidence |
+|---|---|
+| The rules that must never break are enforced by code and tests, not by good intentions | State machine in one file; `node === "gateway"` check; `/api` never cached (build fails otherwise); hazard states shown with age |
+| A retry can never create a second report or a different receipt | Byte-identical receipts; tested with 25 concurrent POSTs, restart-then-retry, and two real processes |
+| A crash cannot leave a half-written report | `kill -9` test: integrity check ok, every report has its receipt event |
+| Fails closed | Weak PIN locks verifier routes; unreadable graph gives 503 not "accept anything"; old database refused without being touched |
+| The map needs no internet | 0 external requests in headless Chromium with every non-localhost request blocked (a simulation, not an unplugged network card) |
+| Router checked against hand-worked answers | Six hand-computed paths plus an independent Floyd-Warshall on all 400 node pairs |
+| Tests are checked, not just written | Deliberate-breakage checks (see section 3); the in-process tests alone would have missed a real cross-process bug and the two-process test caught it. Bounded: local disk, two processes, simulated clocks |
+| Well documented | Plan, decisions, schema history, handoff, per-check test log, and this file |
+
+### Weak
+
+| Weakness | Why it matters | Where it is tracked |
 |---|---|---|
-| Survivor app (PWA) | `/` | People in the ward |
-| Gateway API | `/api/*` | Runs on the gateway device |
-| Verifier dashboard | `/dashboard` | Volunteers (PIN) |
+| **No SOS, report, route, dashboard or `/demo` screens** | Nothing can be shown end to end yet; the SOS button on the map links to `/sos`, which is a 404 today | Section 5, UI tasks |
+| **Nothing tested on a real phone** | GPS was simulated; PWA install, hotspot, background tabs, touch behaviour are unknown. One long-press on the map missed twice early on and was never explained (17 later tries all worked) | `docs/test-log.md` |
+| **A permanently rejected report is retried forever** | If the gateway answers 400 (for example a hazard on a street its graph lacks), the phone keeps resending it every run and shows amber. Needs a flag that is not a state plus chip text | Decision D1, `it.todo` in `sync.test.ts` |
+| Shared PIN over plain HTTP, no attempt limiter | Anyone on the hotspot who learns the PIN can verify; guessing is not rate-limited. A limiter would add a 429 that could lock a verifier out mid-demo | Decision D3 |
+| Never load-tested | The proposed "100 users at once" target (`docs/AMENDMENT-DRAFT.md`, not yet adopted) has no test. Power loss and network storage are also untested | `docs/test-log.md` |
+| Some things only real use will show | IndexedDB surviving a real page refresh or phone restart is tested only with `fake-indexeddb`; a phone with a wrong clock is untested; error bodies carry no request id (correlate with the `X-Request-Id` header) | `docs/test-log.md`, `docs/HANDOFF.md` |
+| Map relies on the laptop server | Under the pivot the tiles come from the gateway/laptop; a real phone that loses the server and its cache has no map. A real-phone offline pack is roadmap | Plan section 1b |
+| Bangla is thin | Only the five state chips are approved Bangla; the other UI labels show English until T12; no independent Bangla review yet | T12 |
+| Facility facts unverified | Hospital phone numbers (two of three missing), Bangla names, and whether the open spaces are fenced need a person to check; no exits listed (T14) | T14 |
+| No classifier / AI yet | T13 (separate owner, needs a Groq key) and T18 not started. Invariant 6 ("never show a guess as fact") is design-only until then | T13, T18 |
+| Hazard data is "reports", not truth | A road with no reports is not safe. The router only avoids what has been reported or confirmed | Invariant 8 |
+| CI unseen | The GitHub Actions file exists but has not been observed running | HANDOFF |
+| Ward is a neighbourhood box | Shyamoli is a 1.5 x 1.7 km box chosen at the desk from OpenStreetMap, not an official ward boundary | `data/ward.json` |
 
-## Current status
+### Design choices with trade-offs
 
-> Updated after every task. Last update: 3 Nov 2026, reliability sprint: strict hazard edge ids (R12), outage vs defect logging (R7), two-process SQLite test, adversarial review fixes.
+| Choice | Pro | Con |
+|---|---|---|
+| The report UUID is the idempotency key | No extra header or table; trivially safe retries | The phone must generate and keep the id |
+| One SQLite file on one gateway | Simple, atomic, no servers to run | One writer; no failover; the file is the only copy |
+| Phone polls, gateway never pushes | Works through a flaky hotspot; no "real-time" promise | Up to about 5 s delay |
+| Shared PIN for verifiers | Nothing to install or sign in to | No individual identity or audit of who acted |
+| Local OSM extract instead of a map service | Works with no internet, no API key | Map data is a snapshot (1 Nov 2026), not live |
+| Wire format is snake_case with `{error, reason}` | Already depended on by tests and phone code | Differs from common REST style; a camelCase rewrite was offered and declined (`docs/DECISIONS.md`, 3 Nov) |
+| Refuse old database files, no migrations | Cannot silently corrupt or empty data | A schema bump means moving the old file aside |
 
-**Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`), T16 (profile fields), T17 (locate beacon), T20 (`scripts/seed-demo.mjs`), and the T03 review follow-ups R4, R5, R6, R8, R9, R10, R11, R13 (R7 waits for the dashboard, R12 is a contract question). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted". Backend handoff note: [docs/HANDOFF.md](docs/HANDOFF.md); schema history: [docs/SCHEMA.md](docs/SCHEMA.md).
-**Next up:** nothing is left that is purely backend and unblocked. See "Blocked on" for what each remaining task waits for (T13 classifier owner and key for T18, desk-verified exits for T14, the UI team for screens). Waiting for the team lead's confirmations of T04 to T20.
-**Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
+## 5. What is next
 
-### Tasks
+Order matters. Each row says who can pick it up. Do one task at a time ([section 10](#10-rules-for-working-on-this-repo)).
 
-Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
+### Decisions only the team lead can make
+
+D-numbers are this README's own labels: D1 to D4 come from `docs/HANDOFF.md` (its decisions 1, 2, 3, 4), D5 to D7 from the older "Blocked on" list in `docs/PROGRESS-LOG.md` and from the task board. Other items still waiting on a person: the independent Bangla review of the five chips, `docs/AMENDMENT-DRAFT.md`, and the four role names in plan section 7.
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | What happens to a report the gateway rejects with 400 (permanent) | Add a non-state `rejected` flag on the stored report, stop resending, show it with new chip text. `state.ts` stays untouched |
+| ~~D2~~ | `src/lib/offline-queue.ts` | **Done, 3 Nov:** deleted on the team lead's decision (`4d9e2ed`, `docs/DECISIONS.md`). `queue.ts` is the only phone store |
+| D3 | PIN attempt limiter | Build later, only if the demo cannot lock a verifier out |
+| D4 | Schema version 4, and polling an acknowledged SOS | Confirm (both are in `docs/DECISIONS.md`) |
+| D5 | T18 now or later: build only the rule-based part (priority with reasons, duplicate grouping, density), labelled "automatic suggestion" not "AI", or wait for T13 | Wait for T13 unless time runs short |
+| D6 | Confirm by hand: hospital phone numbers, Bangla names, open-space status, the Bangla ward name; the `cleared` chip colour; proposed dates | Needed before the demo |
+| D7 | Confirm or reject the acceptance of the built tasks (T02 to T05, T09, T16, T17, T20) and the logic halves | Start with T04 in the browser |
+
+### UI team (the bulk of the remaining work), in this order
+
+1. **T06 screens**: `/sos` (one big button; calls `queue.save`), `/mine` (reports with the five chips from `strings.ts`).
+2. **T07 freshness strip**: reads `gateway_last_seen` and `hazards_as_of` from the queue meta; wires `startSyncLoop`.
+3. **T08** hazard report screen (tap a road, pick type); needs a small `geo.ts` nearest-street helper (point to segment, 50 m).
+4. **T10** Route screen on top of `router.ts` (three nearest facilities, fixed line "Suggested route based on reports up to HH:MM. No route is guaranteed safe.", grey fallback line).
+5. **T11** `/dashboard` (PIN): list, markers, SIMULATED label via `isSimulated()`, Acknowledge / Confirm / Clear / Locate buttons.
+6. **T12** all text through `strings.ts`, Bangla default with English toggle, `/help`.
+7. **T15, T16 (profile), T17 (the ring tone and Stop button)** screens.
+8. **T21** `/demo` shell with phone frames and a network switch; **T22** the scripted scenario.
+
+### Backend / data (small, mostly waiting on decisions)
+
+- Resolve D1; then T18's gateway half once T13 exists.
+- T14: add exits and assembly points to `data/facilities.json`; needs a person to verify them from OpenStreetMap.
+- Run the Gate 1 browser check once the screens exist; look at the first real GitHub Actions run.
+- Re-check the intermittent map long-press on a real touch screen.
+
+## 6. Task board
+
+Full text and "Done when" for each: [docs/TASKS.md](docs/TASKS.md). Status words: **Accepted** (team lead), **Built** (done and tested, awaiting confirmation), **Logic built** (backend/library done, screens still to do), **Not started**, **Cut**.
 
 | Task | What | Status |
 |---|---|---|
-| T01 | Scaffold, pinned deps, `/api/hazards` stub | **Accepted** by the team lead on 2 Nov 2026 |
-| T02 | State machine (`src/lib/state.ts`) and chip texts | Committed, not accepted. Automated tests green. **Acceptance pending final review of plan section 4** |
-| T03 | Gateway API and SQLite | Built, then hardened in three audit batches, then reviewed (verdict: request changes) and the three blocking findings fixed in `017c40b..4394acf`. Second review in a fresh session (2 Nov): the three fixes re-proved, 55-mutation pass, curls and `npm run check` green, verdict **Approve**; six small follow-ups R8 to R13 in TASKS.md. Security review: no findings. `npm run check` passes (385 tests); the plan's four curls and three Done-when checks pass against the production build. **Not accepted**: awaiting the team lead and the Next.js expert's review of the critical files |
-| T04 | Map page | Built. Checked in Chromium on the laptop with simulated GPS (pivot): map, roads and English labels render from the local pack, GPS dot and accuracy circle, banner over 100 m, long-press pin, permission refused. **Awaiting confirmation** |
-| T05 | Offline map (shrunk by the pivot: local pack, build date on screen) | Built. Map date shows "Map built 2026-11-02". With every non-localhost request blocked in Chromium, the map draws in 1.0 s with 0 external requests and 0 errors. No service-worker pack, by design. **Awaiting confirmation** |
-| T06 | IndexedDB queue and one-tap SOS | Logic half built: `src/lib/queue.ts`, 22 tests (survives reopen, per-phone namespace, no fetch, states only through `transition()`). The `/sos` and `/mine` screens are left for the UI team. Not accepted |
-| T07 | `sync()` and freshness strip | Logic half built: `src/lib/sync.ts`, 22 tests (node must be `gateway`, retry is the same POST, one run at a time, 5 s per call, 5 s / 30 s loop, nothing while hidden). The freshness strip is a screen, left for the UI team: it reads `gateway_last_seen` and `hazards_as_of` from the queue's meta. Gate 1's browser Done-when is **not** yet run. Not accepted |
+| T01 | Scaffold, pinned deps | **Accepted** (2 Nov) |
+| T02 | State machine and chip texts | Built; acceptance waits on review of plan section 4 |
+| T03 | Gateway API and SQLite | Built, audited, reviewed twice, hardened further in the reliability sprint |
+| T04 | Map page | Built (headless Chromium, simulated GPS) |
+| T05 | Offline map (shrunk by the pivot) | Built |
+| T06 | IndexedDB queue and one-tap SOS | Logic built (`queue.ts`); `/sos` and `/mine` screens not started |
+| T07 | `sync()` and freshness strip | Logic built (`sync.ts`); strip not started |
 | T08 | Hazard report | Not started |
-| T09 | Routing graph script | Built. `npm run graph` builds `public/graph.json` offline from the same OSM extract as the map (622 nodes, 856 edges, one connected network, 105 KB). `src/lib/graph.ts` parses it strictly. The 20-node fixture `graph20.json` has 6 hand-computed expected paths for T10. Not accepted. The optional OSM-tag extra is not built (needs the team lead's OK) |
-| T10 | Dijkstra and route screen | Library half built: `src/lib/router.ts`, 33 tests (hand-computed fixture paths, Floyd-Warshall cross-check on all 400 pairs, confirmed blocks both directions, reported x3, unknown hazard edges listed, snapping refuses > 150 m, three nearest verified facilities, changed-edge detection). The Route screen and the 500 ms second-phone check are left for the UI team. Not accepted |
+| T09 | Routing graph script | Built |
+| T10 | Dijkstra and route screen | Logic built (`router.ts`); screen not started |
 | T11 | Verifier dashboard | Not started |
-| T12 | Bangla and English strings, help page | Not started |
-| T13 | Classifier (separate branch, separate owner) | Not started |
-| T14 | Exits as destinations | Not started (data only; needs exits verified from OpenStreetMap at the desk) |
-| T15 | Medical ID | Not started (screen and phone store; left for the UI team) |
-| T16 | Profile in SOS | Built (gateway and phone side): optional SOS-only `name`, `blood_group`, `age` in the validator, schema version 3 (a version 2 file is still refused), `/api/reports` returns them and never `device_id`, a hazard carrying them gets 400, repeat receipts still byte-identical. Curl-checked on the production build. The dashboard column is left for the UI team. Not accepted |
-| T17 | Locate beacon | Gateway and phone side built: `POST /api/alert/:id` (PIN, SOS only; repeat changes nothing; one `locate` event row; not a state, `state.ts` untouched), `/api/status` and `/api/reports` return `locate_requested_at`, phones store the request during `sync()` (`pendingLocate()`, `stopLocate()`). Schema is now version 4. Curl-checked on the production build. The tone, the message and the dashboard Locate button are screens, left for the UI team. Not accepted |
-| T18 | AI triage and brief | Not started |
-| T19 | Local model fallback | Cut from the demo path (roadmap) |
-| T20 | Demo data | Built: `node scripts/seed-demo.mjs` posts 14 simulated reports (8 SOS, 6 hazards on real graph edges) through the real API with Node fetch; with `VERIFIER_PIN` it also acknowledges, confirms, clears and asks one phone to locate. Every note starts with `SIMULATED: ` (`src/lib/simulated.ts` is what the dashboard checks). Deterministic: a second run adds nothing and receipts are byte-identical. Run against the production build twice (14 posted, 6 verifier actions, 0 failed; the PIN appears in no log). The SIMULATED label on the dashboard is a screen, left for the UI team. Not accepted |
-| T21 | Demo shell (`/demo`) | Not started (screen; left for the UI team) |
+| T12 | Bangla/English strings, help | Chips and some labels done; Bangla for labels and `/help` not started |
+| T13 | Classifier | Not started (separate branch and owner, needs a key) |
+| T14 | Exits as destinations | Not started (needs desk verification) |
+| T15 | Medical ID | Not started |
+| T16 | Profile in SOS | Built (gateway and phone side); dashboard column not started |
+| T17 | Locate beacon | Built (gateway and phone side); tone, message, Locate button not started |
+| T18 | AI triage and brief | Not started (waits on T13, decision D5) |
+| T19 | Local model fallback | Cut from the demo path |
+| T20 | Demo data | Logic built (script and API); the SIMULATED label on the dashboard is not started |
+| T21 | `/demo` shell | Not started |
 | T22 | Scenario | Not started |
 
-### Done so far
+Review follow-ups R4 to R13 from the T03 reviews are all fixed or done (R7 = outage-vs-defect log and counter), awaiting the team lead's confirmation. See `docs/TASKS.md`.
 
-- T04 (built, awaiting confirmation): the survivor map at `/`. Renders the Shyamoli ward from `public/map` with zero requests leaving the laptop; blue dot and accuracy circle; banner when accuracy is worse than 100 m, while locating and when permission is refused; long-press (or right-click) drops a manual pin. The SOS button links to `/sos`, which does not exist until T06; Report and Route are disabled stubs. The UI labels are English in both languages until the Bangla is supplied in T12. Screenshots in `docs/screenshots/t04-*.png`.
-- T03 second review and security review, 2 Nov (review only, no code changed): a fresh reviewer re-proved the three blocking fixes (emptied `.env.example` fails 7 tests; matcher removed from `sw.ts` fails the build at `check-sw`; T02 wording matches `state.test.ts`), ran 55 single-condition mutations (42 caught, 2 equivalent, 11 survived, none a bug), the plan's four curls and checks A to C against the production build, and `npm run check` (385 tests). Verdict Approve, with follow-ups R8 to R13 in [docs/TASKS.md](docs/TASKS.md). A read-only security review of the same range found no HIGH or MEDIUM issues. Full record in [docs/test-log.md](docs/test-log.md).
-- T03 review fixes, 2 Nov (`017c40b..4394acf`, five small commits, nothing accepted): `.env.example` restored and guarded by a test after batch 1 had emptied it; `scripts/check-sw.mjs` runs after every `next build` and fails the build if the worker could cache `/api` (proved by deleting the matcher); TASKS.md T02 Done-when amended to "every illegal pair (11) plus unknown inputs" on the team lead's decision; `npm run check` added (`tsc`, lint, tests, build); the four optional findings are listed in TASKS.md as follow-ups R4 to R7. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
-- Audit fixes, batch 3 of 3 (nothing here is accepted): stack packages are pinned to exact versions, with a test that rejects `^` and checks the lockfile agrees; the service-worker `/api` matcher now also covers bare `/api` and is tested, and the built `sw.js` was checked for it; `public/sw.js` is on the ESLint ignore list, so `npm run lint` now passes; placeholder 192 and 512 icons are in the manifest (a flat red square, replace before submission); unsupported methods answer 405 with `Allow` and `Cache-Control: no-store`, and each route answers `OPTIONS` itself.
-- Audit fixes, batch 2 of 3 (nothing here is accepted): an event log (`report_events`) is written in the same database transaction as every insert and state change, and a failed event write rolls the change back; Clear is now per edge (one Clear clears every open report on that edge, one event row each); `clear` is legal from `received` as well as `confirmed` (the one `state.ts` change, approved by the team lead, so T02 is now even less "accepted": its contract changed); `GET /api/status` and `GET /api/hazards` carry `server_time`, POST receipts are unchanged. A database from before this batch is refused (schema version 2). Known gaps: events record no actor (the PIN is shared), and nothing stops the database from editing event rows.
-- Audit fixes for T01 to T03, batch 1 of 3 (nothing here is accepted). **Correction, 2 Nov:** this batch emptied `.env.example` by mistake (a bad edit truncated it); it was reported as having gained a PIN note. The review caught it; the file is restored with its six placeholder lines plus the PIN and `DB_PATH` notes, and a test now guards it. The rest of the batch: weak or placeholder `VERIFIER_PIN` is treated as unset (401); the 16 KB body cap now holds while the stream is read, with or without `Content-Length`; `foreign_keys` on and WAL verified; all five routes export `runtime = "nodejs"` and `dynamic = "force-dynamic"`; a 503 logs only the route and an error code; `DB_PATH` is made absolute and printed at server start; field caps (`edge_id`, `app_version`, `accuracy_m`, `created_at`); a database check that ties report kind to state; `chipText` returns `null` for an unknown language or state; `device_id` is no longer returned by `/api/reports`. A database file from before this batch is refused (move it aside; there is no migration yet). Batches 2 (audit trail, edge-wide Clear, `server_time`) and 3 (pinned versions, service-worker test, lint ignore, icons, 405 headers) are next.
-- T03 (built, awaiting confirmation): the gateway API. `POST /api/report` (validates, inserts once, a repeat id returns the original receipt byte-for-byte, bad body is 400 with a reason, a storage fault is 503), `GET /api/status/:id`, `GET /api/hazards` (one row per edge, strongest state, cleared omitted), `GET /api/reports` and `POST /api/verify/:id` (both need the `X-Verifier-Pin` header; verify checks report kind and calls `transition()` from `state.ts`). SQLite in WAL mode via `src/lib/db.ts`. The API contract, including the receipt shape and the four curls, is in plan section 4 ("Gateway API contract"); the team lead has not yet reviewed that text. Checked: ten POSTs of one id gave 1 row and 10 identical receipts, a malformed body gave 400, a wrong PIN gave 401, and data and receipts survived a real server restart.
-- T02 (committed, not yet accepted): `transition(current, event)` in `src/lib/state.ts`, a branched lifecycle (SOS: saved, gateway, acknowledged. Hazard: saved, gateway, confirmed, cleared) with 4 events (gateway_receipt, acknowledge, confirm, clear). Repeating an event returns the same state; every other pair throws. Five chips in Bangla and English in `src/lib/strings.ts`. The contract is in plan section 4. It checks lifecycle legality only: report kind, authorisation and receipt evidence must be validated by the caller. 86 tests pass; type check and build pass; `npm run lint` fails, but only on the generated `public/sw.js`, and it fails the same way at the T01 commit.
-- T01 (accepted 2 Nov): Next.js 15 app builds and serves. `GET /api/hazards` returns `{"as_of": "...", "hazards": []}`. Service worker is set up and never caches `/api/*`.
+## 7. For the UI team: how to build on the backend
 
-### Not built yet
+The rules that decide your work (full list in [CLAUDE.md](CLAUDE.md)):
 
-Everything a user would see: the map, SOS button, offline queue, sync, status chips, hazard reports, routing, dashboard, translations and classifier. The API exists, but nothing calls it yet; there is no `sync()` and no dashboard page.
+1. Only the Save action writes `saved`; only `sync()` writes `gateway`, and only when the reply says `node === "gateway"`.
+2. States never move backwards. A network failure changes nothing.
+3. The SOS path (map, GPS, save, queue, routing) never depends on the gateway, a model or the internet.
+4. The report id is made once (`crypto.randomUUID()`) and reused forever; a retry is the same POST.
+5. The service worker never caches `/api/*` (the build checks this).
+6. A classifier failure or low confidence shows "unclassified", never a guess as fact (matters once T13 exists).
+7. **No UI text may say**: sent, delivered, help is coming, safe route, real-time.
+8. Every hazard shows its state **and its age**. "No reports" never means "clear".
+9. Only a verifier (PIN) can set `confirmed` or `cleared`; automation can only raise a routing penalty.
 
-### Blocked on
+Chip text is exact and lives in `src/lib/strings.ts`; do not paraphrase it. Bangla names go in HTML markers and list rows; map tile labels stay English. Namespace storage with `?phone=A|B|C`.
 
-- Review of plan section 4: the "State machine contract" (T02 is not accepted until then) and the new "Gateway API contract" (T03).
-- Team lead to decide whether TASKS.md T03 should list the audit additions (event log, per-edge Clear, `server_time`, 405/OPTIONS, PIN strength, schema version, `check-sw`), which are in plan section 4 and in the code but not in the task entry. CLAUDE.md forbids features that are not in TASKS.md; the second review flagged the mismatch. Also R12 (what an `edge_id` may look like before T09).
-- Independent Bangla usability review of the five chip texts. The current Bangla is the initial approved product copy.
-- A decision on the `cleared` chip colour (none assigned yet).
-- Known limits after the audit fixes, for review: an unknown path under `/api/` still returns Next.js's HTML 404; five unused `/_next/static/chunks/app/api/*/route-*.js` files are precached (harmless, not API responses); `@types/better-sqlite3` was added to the dev dependencies without asking and is still there; the shared PIN and the lack of rate limits are as before; the shared PIN travels over plain HTTP; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; `created_at` is only range-checked (2020 to 2099), so a phone whose clock is reset to before 2020 is refused with 400 and the phone marks that report malformed; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
-- Team lead to decide on [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) (100-user test target, build log).
-- Team lead to confirm, by hand, what OpenStreetMap could not: the three hospitals' phone numbers (only one is in OSM), the Bangla names of Suhrawardy hospital and the two open spaces, that Shyamoli Park and the Iqbal Road ground are open ground and not fenced, and the Bangla spelling of the ward name. All are marked in `data/facilities.json` and `data/ward.json`.
-- Four role names in the plan, section 7.
-- **T18 (AI triage and brief)** builds on T13, the classifier, which is a separate branch and owner and needs a Groq key in `.env.local`. Not started. Decision for the team lead: build only the rule-based part now (priority score with reasons, duplicate-SOS grouping, density by area), labelled "automatic suggestion" and not "AI", or wait for T13.
-- **T14 (exits as destinations)** needs the ward's exit and assembly points verified at the desk from OpenStreetMap by a person; I did not invent any.
-- **T15, T08, T11, T12, T21 and the screens of T06, T07, T10, T16, T17, T20** are UI work, left for the UI team on top of the tested modules (`queue.ts`, `sync.ts`, `router.ts`, `graph.ts`, `simulated.ts`). T22 (scenario) waits for the demo shell.
-- T19 (local model) is cut from the demo path.
-- Team lead to confirm schema version 4 and the choice to keep polling an acknowledged SOS (docs/DECISIONS.md, 3 Nov).
+A minimal wiring of a survivor screen (browser only: run it inside an async effect, not at the top of a server component):
 
-### Key dates
+```ts
+import { openQueue } from "@/lib/queue";
+import { createSync, startSyncLoop, browserLoopEnv } from "@/lib/sync";
 
-Deadline extended to **20 Nov** (team lead, 3 Nov). The dates below are the proposal in plan section 1a and are **not final** until the team lead confirms them. The tier plan and the 6 Nov stretch gate no longer apply.
+const phone = new URLSearchParams(location.search).get("phone") ?? undefined;
+const queue = await openQueue({ phone });                     // one database per ?phone= name
+const sync = createSync({ queue /* , gatewayFetch for /demo */ });
+const loop = startSyncLoop({ sync, env: browserLoopEnv() });  // 5 s / 30 s, never while hidden
+
+// SOS button (lat, lon, accuracy_m come from the location code, see src/lib/location.ts):
+await queue.save({ kind: "sos", lat, lon, accuracy_m, location_source: "gnss", lang: "bn", app_version: "0.1.0" });
+loop.kick();                                                   // send now
+
+// "My reports" list: await queue.list()  ->  state "saved" | "gateway" | "acknowledged" | "confirmed" | "cleared"
+// Hazards for the router: await queue.hazards();  freshness: await queue.getMeta("gateway_last_seen")
+// Ring request: await queue.pendingLocate()  ->  play a tone, then queue.stopLocate(id, new Date().toISOString())
+```
+
+Routing: `parseGraph(json)`, `buildRouter(graph, hazards, { hazards_as_of })`, `snapToNode(graph, lat, lon)` (returns `{ ok: true, node, distance_m }` or `{ ok: false, reason }`; pass `snap.node` on), `nearestFacilities(list, lat, lon)`, then `router.route(fromNode, toNode)` (null means "no route avoids confirmed hazards"; use `shortestIgnoringHazards` for the grey fallback).
+
+## 8. API reference
+
+All JSON, never cached, every response has `X-Request-Id`. PIN routes need header `X-Verifier-Pin`. Any route can answer 503 `{"error":"unavailable"}` (storage or graph trouble: the phone should retry), and an unsupported method gets 405 with an `Allow` header. Full contract: plan section 4.
+
+| Method and path | Auth | Success | Errors |
+|---|---|---|---|
+| `POST /api/report` | none | 200 receipt `{node, id, state: "received", received_at}`; a repeat returns the same bytes | 400 `{error, reason}` (bad body, bad field, unknown edge); 503 |
+| `GET /api/status/:id` | none | `{node, id, kind, state, received_at, locate_requested_at, server_time}` | 400 bad id; 404 |
+| `GET /api/hazards` | none | `{as_of, server_time, hazards: [{edge_id, hazard_type, state, received_at, report_count}]}` | 503 |
+| `GET /api/reports` | PIN | `{as_of, reports: [...]}` newest first, no `device_id` | 401 |
+| `POST /api/verify/:id` | PIN | body `{state: "acknowledged"\|"confirmed"\|"cleared", reason?}` -> `{id, state, state_changed_at}`; repeats change nothing | 401; 400; 404; 409 illegal move; 422 wrong kind |
+| `POST /api/alert/:id` | PIN | `{id, locate_requested_at}` (SOS only; repeat returns the first time) | 401; 400; 404; 422 |
+| `GET /api/health` | none | `{status: "ok"}` (no database) | |
+| `GET /api/ready` | none | `{status: "ready", schema_version: 4}` | 503 `{status: "not_ready"}` |
+
+## 9. Run it, check it, rebuild data
+
+Needs Node 22 or newer.
+
+```bash
+npm install
+cp .env.example .env.local     # set VERIFIER_PIN (8+ chars, not "change-me") and DB_PATH to an absolute path
+npm run check                  # type check + lint + tests + production build + service-worker check
+npm run build && npm start -- -H 0.0.0.0 -p 3000
+node scripts/seed-demo.mjs     # optional: simulated reports (set VERIFIER_PIN too for verifier actions)
+```
+
+- Test offline behaviour only against `npm run build && npm start`. `npm run dev` has no service worker.
+- `npm test` runs vitest only. The two-process test takes about 10 s.
+- `.env.local` holds secrets and is never committed; `.env.example` has placeholders only. Optional `GRAPH_PATH` points the gateway at another graph file.
+- A gateway database from an older schema is refused on start: move the file aside (see [docs/SCHEMA.md](docs/SCHEMA.md)).
+
+Rebuild the map pack or the routing graph only when the ward or the OpenStreetMap data changes:
+
+```bash
+npm run map path/to/bangladesh-latest.osm.pbf   # first time, from https://download.geofabrik.de/asia/bangladesh.html
+npm run map                                     # rebuild from the committed data/ward.osm.pbf
+npm run graph                                   # rebuild public/graph.json from the same extract
+```
+
+Map tools (osmium, tippecanoe, pmtiles) install without root; osmnx lives in a `.venv` (`python3 -m venv .venv && .venv/bin/pip install -r data/requirements.txt`). Details in `data/build-map.sh` and `data/graph.py`.
+
+## 10. Rules for working on this repo
+
+- Read [CLAUDE.md](CLAUDE.md) first (rules and the nine invariants), then [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md) (section 4 holds the locked contracts) and [docs/TASKS.md](docs/TASKS.md). Read [docs/HANDOFF.md](docs/HANDOFF.md) before touching the backend.
+- One task at a time, top to bottom. Write the test first and watch it fail. Never weaken or delete a test to make it pass.
+- `npm run check` must be green before every commit. Commit format: `T07: sync loop, 3 queued reports turn blue`. Small commits.
+- `src/lib/state.ts` is locked. Chip text, report object, endpoints and the error shape are locked contracts: ask before changing them.
+- No new dependency without asking and saying why in one sentence.
+- Never commit secrets. Do not mark a task accepted; that is the team lead's decision.
+- A task stops at its "Done when" and the team lead confirms it in the `/demo` page. Until `/demo` (T21) exists, show your screen against `npm run build && npm start` and say so in your commit or pull request.
+- Pull before you start and tell the team which task you took.
+- Update this README (status and next) in the same commit as the work.
+
+## 11. Layout, stack, documents
+
+```text
+src/app/          page.tsx and map/ (survivor map), api/* (gateway routes), sw.ts (service worker)
+src/middleware.ts request ids for /api
+src/lib/          state, db, reports, validate, graph-edges, auth, http, queue, sync, router, graph,
+                  location, ward, strings, simulated, map-build; __fixtures__/ (test data, 20-node graph)
+public/           manifest, map/ (PMTiles, style, fonts), graph.json, facilities.json, icons
+data/             ward.json, ward.osm.pbf, facilities.json, build-map.sh, build-graph.sh, graph.py
+scripts/          check-sw.mjs (build gate), seed-demo.mjs
+docs/             plan, tasks, decisions, schema, handoff, test log, progress log, screenshots
+```
+
+Stack (pinned exactly): Next.js 15.5.28 (App Router), React 19.1.0, TypeScript 5.9.3, Tailwind 4.3.3, better-sqlite3 13.0.3 (WAL), maplibre-gl 6.16.0, pmtiles 4.5.0, idb 8.0.4, serwist and @serwist/next 9.5.13, vitest 5.0.5, fake-indexeddb 6.2.7 (tests only).
+
+| Document | What it is for |
+|---|---|
+| [CLAUDE.md](CLAUDE.md) | Working rules and the nine invariants |
+| [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md) | The plan; section 3 features, section 4 locked contracts, section 6 tests |
+| [docs/TASKS.md](docs/TASKS.md) | Ordered tasks with "Done when" |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and who made them |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | Latest backend state, review findings, unresolved decisions |
+| [docs/SCHEMA.md](docs/SCHEMA.md) | Database versions and recovery |
+| [docs/test-log.md](docs/test-log.md) | Evidence for every check, including what was **not** tested |
+| [docs/PROGRESS-LOG.md](docs/PROGRESS-LOG.md) | The old, long README history |
+| [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) | Pending proposal (100-user test target, build log) |
+
+## 12. Key dates
+
+Deadline extended to **20 Nov 2026** (team lead, 3 Nov). The dates below are the proposal in plan section 1a and are **not final** until the team lead confirms them.
 
 | Date | Milestone (proposed) |
 |---|---|
 | 3 to 5 Nov | Gate 1: T04 to T07 (offline core) |
 | 6 to 8 Nov | T08 to T11: hazard report, graph, routing with exits, dashboard |
 | 9 to 11 Nov | Medical ID, profile in SOS, locate beacon |
-| 12 to 14 Nov | AI, demo data, T12 strings and help |
+| 12 to 14 Nov | AI, demo data, strings and help |
 | 15 Nov | Feature freeze |
-| 16 to 17 Nov | Tests in `/demo`, E1 scored |
+| 16 to 17 Nov | Tests in `/demo` |
 | 18 to 19 Nov | Video, summary, README |
 | 20 Nov | Submit |
 | 26 Dec | Final onsite |
 
-## Run it
+## 13. Data and attribution
 
-Needs Node 22 or newer.
-
-```bash
-npm install
-cp .env.example .env.local     # then set VERIFIER_PIN to a real secret; an empty one locks the verifier routes
-npm test
-npm run build && npm start -- -H 0.0.0.0 -p 3000
-```
-
-- `npm run dev` is for layout work only. The service worker is off there, so never test offline behaviour on it.
-- The `/demo` page (T21) will run on `localhost`, which is a secure context, so no browser flag is needed. If you do try a real phone, service workers on plain HTTP need the Chrome flag `unsafely-treat-insecure-origin-as-secure` on that phone; that is roadmap, not a task.
-
-## Map build (done once; rerun only when the ward or the OSM data changes)
-
-The map is a real OpenStreetMap extract of the Shyamoli demo ward, served locally so it renders with no network.
-
-```bash
-npm run map path/to/bangladesh-latest.osm.pbf   # from https://download.geofabrik.de/asia/bangladesh.html
-npm run map                                     # rebuild from the committed data/ward.osm.pbf
-```
-
-Outputs: `public/map/ward.pmtiles` (295 KB, zoom 13 to 16), `public/map/build.json` (OSM data timestamp and build date, shown on screen), `public/facilities.json`. Tools, none needing root on Ubuntu 24.04: `osmium-tool` and `tippecanoe` via `apt-get download` + `dpkg -x` into `~/.local/quakeshield-tools/root` with wrapper scripts in `~/.local/quakeshield-tools/bin` (the build script adds that directory to `PATH` if present), the `pmtiles` CLI from the go-pmtiles GitHub release, and `osmnx` in `.venv` (`python3 -m venv .venv && .venv/bin/pip install osmnx`) for the routing graph in T09. Map data © OpenStreetMap contributors, ODbL. Glyphs: Noto Sans Regular, SIL OFL 1.1, Latin ranges only (`public/map/glyphs/LICENSE-fonts.txt`); tile labels are English/ASCII only, Bangla names go in HTML markers (plan B5). Known quirk: do not add a per-feature `tippecanoe.minzoom` in `data/osm-to-geojson.py`; tippecanoe 2.49 then keeps one feature per layer per tile.
-
-## Working on this repo
-
-- Read [CLAUDE.md](CLAUDE.md) first. It has the rules and the invariants that must never be broken.
-- Read [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md): section 3 is the feature list, section 4 the locked contracts, section 6 the tests.
-- One task at a time, top to bottom in [docs/TASKS.md](docs/TASKS.md). Write the test first. `npm test` must be green before every commit.
-- Commit format: `T07: sync loop, 3 queued reports turn blue`.
-- Pull before you start and tell the team which task you took, so two people don't build the same one.
-- Never commit secrets. Keys go in `.env.local` only.
-
-## Stack
-
-Next.js 15 (App Router), TypeScript, Tailwind, better-sqlite3 (WAL), maplibre-gl, pmtiles, idb, @serwist/next + serwist, vitest.
-
-## Layout
-
-```text
-src/app/    pages, API routes, service worker (sw.ts)
-src/lib/    db, reports (queries), validate, auth, http, state machine, queue, sync, router, geo, strings
-public/     manifest, map files, graph.json, facilities.json
-data/       ward.json and map/graph build scripts
-docs/       plan, tasks, test log, eval, amendment draft
-```
-
-## Map data
-
-Map data will come from OpenStreetMap (c) OpenStreetMap contributors. Attribution and license details will be added with the map build scripts.
+Map and street data: (c) OpenStreetMap contributors, ODbL. The extract is dated 1 Nov 2026 and shown on the map as "Map built <date>". Map fonts are Noto Sans (SIL OFL 1.1, `public/map/glyphs/LICENSE-fonts.txt`). The demo ward is a neighbourhood box in Shyamoli, Dhaka, not an official ward.
