@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, T05 (shrunk by the pivot) built and checked in the browser on the laptop.
+> Updated after every task. Last update: 3 Nov 2026, T06 logic half (`src/lib/queue.ts`) built and tested.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** nothing in progress. T04 (map page) and T05 (map build date, offline render) are built and wait for the team lead's confirmation. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
-**Next up:** backend first (team lead, 3 Nov): the logic halves of T06 and T07 as tested modules, then the graph and router, then the gateway-side items. Screens are left for the UI team. Order in `docs/TASKS.md` "Pivot overrides".
+**Working on:** backend-first sequence (team lead, 3 Nov). T06 logic half done: `queue.ts` (device id, save, apply, hazard list). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
+**Next up:** T07 logic half (`sync.ts` and the `gatewayFetch()` seam), then T09 and T10, then the gateway-side items. Screens are left for the UI team.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -34,7 +34,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 | T03 | Gateway API and SQLite | Built, then hardened in three audit batches, then reviewed (verdict: request changes) and the three blocking findings fixed in `017c40b..4394acf`. Second review in a fresh session (2 Nov): the three fixes re-proved, 55-mutation pass, curls and `npm run check` green, verdict **Approve**; six small follow-ups R8 to R13 in TASKS.md. Security review: no findings. `npm run check` passes (385 tests); the plan's four curls and three Done-when checks pass against the production build. **Not accepted**: awaiting the team lead and the Next.js expert's review of the critical files |
 | T04 | Map page | Built. Checked in Chromium on the laptop with simulated GPS (pivot): map, roads and English labels render from the local pack, GPS dot and accuracy circle, banner over 100 m, long-press pin, permission refused. **Awaiting confirmation** |
 | T05 | Offline map (shrunk by the pivot: local pack, build date on screen) | Built. Map date shows "Map built 2026-11-02". With every non-localhost request blocked in Chromium, the map draws in 1.0 s with 0 external requests and 0 errors. No service-worker pack, by design. **Awaiting confirmation** |
-| T06 | IndexedDB queue and one-tap SOS | Not started |
+| T06 | IndexedDB queue and one-tap SOS | Logic half built: `src/lib/queue.ts`, 22 tests (survives reopen, per-phone namespace, no fetch, states only through `transition()`). The `/sos` and `/mine` screens are left for the UI team. Not accepted |
 | T07 | `sync()` and freshness strip | Not started. Finishing it passes Gate 1 |
 | T08 | Hazard report | Not started |
 | T09 | Routing graph script | Not started |

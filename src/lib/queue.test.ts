@@ -1,0 +1,222 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { openQueue, QueueUnavailableError, type NewReport } from "./queue";
+import { IllegalTransitionError } from "./state";
+import { isUuid } from "./validate";
+
+// T06 (logic half): the phone-side store. Every rule here is a CLAUDE.md invariant or plan section 4.
+
+const sos: NewReport = {
+  kind: "sos",
+  lat: 23.7691,
+  lon: 90.3668,
+  accuracy_m: 12,
+  location_source: "gnss",
+  people: "1",
+  situation: "unknown",
+  lang: "bn",
+  app_version: "0.1.0",
+};
+const hazard: NewReport = {
+  kind: "hazard",
+  lat: 23.7691,
+  lon: 90.3668,
+  accuracy_m: 20,
+  location_source: "manual",
+  hazard_type: "blocked",
+  edge_id: "1-2-0",
+  lang: "en",
+  app_version: "0.1.0",
+};
+
+beforeEach(() => {
+  // A brand-new empty IndexedDB for every test.
+  globalThis.indexedDB = new IDBFactory();
+});
+
+describe("device id", () => {
+  it("is a lowercase uuid made on first run and kept after reopening", async () => {
+    const q1 = await openQueue();
+    const id = await q1.deviceId();
+    expect(isUuid(id)).toBe(true);
+    q1.close();
+    const q2 = await openQueue();
+    expect(await q2.deviceId()).toBe(id);
+  });
+  it("is different for each ?phone= namespace (same-origin iframes must not share a queue)", async () => {
+    const a = await openQueue({ phone: "A" });
+    const b = await openQueue({ phone: "B" });
+    expect(await a.deviceId()).not.toBe(await b.deviceId());
+    await a.save(sos);
+    expect(await b.list()).toHaveLength(0);
+    expect(await a.list()).toHaveLength(1);
+  });
+});
+
+describe("save (invariants 1, 3, 4)", () => {
+  it("writes state saved with a fresh uuid, this phone's device id and an ISO created_at", async () => {
+    const q = await openQueue({ now: () => new Date("2026-11-03T10:00:00.000Z") });
+    const r = await q.save(sos);
+    expect(r.state).toBe("saved");
+    expect(isUuid(r.id)).toBe(true);
+    expect(r.device_id).toBe(await q.deviceId());
+    expect(r.created_at).toBe("2026-11-03T10:00:00.000Z");
+    expect(r.received_at).toBeNull();
+  });
+  it("ignores an id, state or device_id passed by the caller", async () => {
+    const q = await openQueue();
+    const evil = { ...sos, id: "11111111-1111-1111-1111-111111111111", state: "gateway", device_id: "x" } as unknown as NewReport;
+    const r = await q.save(evil);
+    expect(r.id).not.toBe("11111111-1111-1111-1111-111111111111");
+    expect(r.state).toBe("saved");
+    expect(r.device_id).toBe(await q.deviceId());
+  });
+  it("two saves get two different ids; the id never changes afterwards", async () => {
+    const q = await openQueue();
+    const a = await q.save(sos);
+    const b = await q.save(sos);
+    expect(a.id).not.toBe(b.id);
+    await q.apply(a.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    expect((await q.get(a.id))?.id).toBe(a.id);
+  });
+  it("is still there after closing and reopening (survives a reload)", async () => {
+    const q1 = await openQueue();
+    const r = await q1.save(sos);
+    q1.close();
+    const q2 = await openQueue();
+    expect(await q2.get(r.id)).toEqual(r);
+  });
+  it("never calls fetch (the SOS path has no network dependency)", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    const q = await openQueue();
+    await q.save(sos);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+  it("rejects an invalid report and stores nothing", async () => {
+    const q = await openQueue();
+    await expect(q.save({ ...sos, lat: 999 })).rejects.toThrow(/lat/);
+    await expect(q.save({ ...sos, kind: "other" } as unknown as NewReport)).rejects.toThrow();
+    expect(await q.list()).toHaveLength(0);
+  });
+  it("refuses a note over 140 characters", async () => {
+    const q = await openQueue();
+    await expect(q.save({ ...sos, note: "x".repeat(141) })).rejects.toThrow(/note/);
+  });
+});
+
+describe("list", () => {
+  it("returns newest first, and listSaved only the reports still in state saved", async () => {
+    let t = 0;
+    const q = await openQueue({ now: () => new Date(Date.UTC(2026, 10, 3, 10, 0, t++)) });
+    const a = await q.save(sos);
+    const b = await q.save(hazard);
+    const c = await q.save(sos);
+    expect((await q.list()).map((r) => r.id)).toEqual([c.id, b.id, a.id]);
+    await q.apply(b.id, "gateway_receipt", "2026-11-03T10:01:00.000Z");
+    expect((await q.listSaved()).map((r) => r.id)).toEqual([a.id, c.id]);
+  });
+});
+
+describe("apply (invariants 1 and 2)", () => {
+  it("gateway_receipt moves saved to gateway and records received_at", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    const g = await q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    expect(g.state).toBe("gateway");
+    expect(g.received_at).toBe("2026-11-03T10:00:05.000Z");
+  });
+  it("a repeated receipt changes nothing, not even received_at", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    const again = await q.apply(r.id, "gateway_receipt", "2026-11-03T10:09:00.000Z");
+    expect(again.state).toBe("gateway");
+    expect(again.received_at).toBe("2026-11-03T10:00:05.000Z");
+  });
+  it("acknowledge on a saved report throws and leaves it saved", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await expect(q.apply(r.id, "acknowledge")).rejects.toBeInstanceOf(IllegalTransitionError);
+    expect((await q.get(r.id))?.state).toBe("saved");
+  });
+  it("states never move backwards: a receipt after acknowledge throws", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    await q.apply(r.id, "acknowledge");
+    await expect(q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:09.000Z")).rejects.toBeInstanceOf(IllegalTransitionError);
+    expect((await q.get(r.id))?.state).toBe("acknowledged");
+  });
+  it("confirm and clear are for hazards only, acknowledge for SOS only", async () => {
+    const q = await openQueue();
+    const s = await q.save(sos);
+    const h = await q.save(hazard);
+    await q.apply(s.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    await q.apply(h.id, "gateway_receipt", "2026-11-03T10:00:05.000Z");
+    await expect(q.apply(s.id, "confirm")).rejects.toThrow(/hazard/);
+    await expect(q.apply(h.id, "acknowledge")).rejects.toThrow(/sos/i);
+    expect((await q.apply(h.id, "confirm")).state).toBe("confirmed");
+    expect((await q.apply(h.id, "clear")).state).toBe("cleared");
+  });
+  it("a receipt needs a received_at, and an unknown id throws", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await expect(q.apply(r.id, "gateway_receipt")).rejects.toThrow(/received_at/);
+    await expect(q.apply("22222222-2222-2222-2222-222222222222", "acknowledge")).rejects.toThrow(/not found/i);
+  });
+  it("two applies at the same moment end in one legal state (no lost update)", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await Promise.all([
+      q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:05.000Z"),
+      q.apply(r.id, "gateway_receipt", "2026-11-03T10:00:05.000Z"),
+    ]);
+    expect((await q.get(r.id))?.state).toBe("gateway");
+  });
+});
+
+describe("hazards store (replaced whole, in one transaction)", () => {
+  const row = (edge_id: string, state: "received" | "confirmed" = "received") => ({
+    edge_id,
+    hazard_type: "blocked" as const,
+    state,
+    received_at: "2026-11-03T10:00:00.000Z",
+    report_count: 1,
+  });
+  it("replaces the previous list entirely; an edge missing from the new list disappears", async () => {
+    const q = await openQueue();
+    await q.replaceHazards([row("1-2-0"), row("2-3-0")]);
+    await q.replaceHazards([row("2-3-0", "confirmed")]);
+    const h = await q.hazards();
+    expect(h.map((x) => x.edge_id)).toEqual(["2-3-0"]);
+    expect(h[0].state).toBe("confirmed");
+  });
+  it("keeps the old list if any new row is invalid", async () => {
+    const q = await openQueue();
+    await q.replaceHazards([row("1-2-0")]);
+    await expect(q.replaceHazards([row("5-6-0"), { ...row("7-8-0"), state: "cleared" } as never])).rejects.toThrow();
+    expect((await q.hazards()).map((x) => x.edge_id)).toEqual(["1-2-0"]);
+  });
+  it("an empty list clears the store", async () => {
+    const q = await openQueue();
+    await q.replaceHazards([row("1-2-0")]);
+    await q.replaceHazards([]);
+    expect(await q.hazards()).toEqual([]);
+  });
+});
+
+describe("meta and storage failure", () => {
+  it("stores small values by key", async () => {
+    const q = await openQueue();
+    expect(await q.getMeta("last_sync")).toBeNull();
+    await q.setMeta("last_sync", "2026-11-03T10:00:00.000Z");
+    expect(await q.getMeta("last_sync")).toBe("2026-11-03T10:00:00.000Z");
+  });
+  it("throws QueueUnavailableError when IndexedDB does not exist, so the UI can say so", async () => {
+    // @ts-expect-error simulate a browser with storage blocked
+    globalThis.indexedDB = undefined;
+    await expect(openQueue()).rejects.toBeInstanceOf(QueueUnavailableError);
+  });
+});
