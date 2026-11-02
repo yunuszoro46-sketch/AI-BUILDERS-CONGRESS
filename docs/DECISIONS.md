@@ -58,3 +58,9 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Why:** a version 3 file made at the T16 commit would not be refused but would lack the column, so the refuse-an-old-file rule needs the bump; plan section 1a said "version becomes 3", which was true when written. A responder can ask a phone to make a sound after acknowledging it, so the phone must keep reading its status.
 - **Decided by:** me, as a consequence of the approved contract; for the team lead to confirm. Teammates with a local `gateway.db` from the T16 commit must move it aside (the gateway says so on start).
 
+
+## 2026-11-03 — Delete src/lib/offline-queue.ts
+
+- **Decision:** the teammate's `src/lib/offline-queue.ts` (PR #1, merged 2 Nov) is deleted. `src/lib/queue.ts` is the one phone store and `src/lib/sync.ts` the one sync.
+- **Why:** it was a second queue with its own state names that marked a report received on any HTTP 200 and kept data in memory, which breaks invariants 1 to 3. Nothing imported it. The reliability-sprint review and the T06/T07 readiness review both flagged it as a parallel abstraction. It stays in git history (commit `16a2fc9`) if any idea in it is wanted later. Its one good idea, treating a permanent 400/422 as "needs review" instead of retrying forever, is open decision D1.
+- **Decided by:** team lead, 3 Nov 2026 ("delete src/lib/offline-queue.ts, then run the full check"). `npm run check` after the deletion: exit 0, 41 files, 709 passed, 1 todo, lint with no warnings.
