@@ -65,3 +65,34 @@ export function chipText(state: ChipState, lang: Lang, receivedAt?: string): str
   const time = receiptHhMm(receivedAt);
   return time === null ? null : text.replace(TIME_PLACEHOLDER, time);
 }
+
+// ---- UI labels (T04 onward) -------------------------------------------------------------
+// Bangla for these is not yet approved copy. Keys in UI_PENDING_BANGLA show English in both
+// languages until T12 supplies and signs off the Bangla; the pending list is explicit on purpose.
+
+type UiEntry = { en: string; bn: string | null };
+
+const UI: Record<string, UiEntry> = {
+  sos: { en: "SOS", bn: null },
+  report: { en: "Report", bn: null },
+  route: { en: "Route", bn: null },
+  low_accuracy: { en: "Location is approximate: about ±{m} m. The circle shows the uncertainty.", bn: null },
+  no_fix: { en: "No location yet. Long-press the map to place a pin where you are.", bn: null },
+  manual_pin: { en: "Pin placed by hand", bn: null },
+  manual_pin_hint: { en: "Long-press the map to move the pin.", bn: null },
+  clear_pin: { en: "Remove pin", bn: null },
+  locating: { en: "Finding your location…", bn: null },
+  location_denied: { en: "Location permission was refused. Long-press the map to place a pin.", bn: null },
+};
+
+export const UI_KEYS = Object.keys(UI) as (keyof typeof UI)[];
+export type UiKey = (typeof UI_KEYS)[number];
+export const UI_PENDING_BANGLA: string[] = UI_KEYS.filter((k) => UI[k].bn === null);
+
+export function uiText(key: UiKey, lang: Lang, vars: Record<string, string | number> = {}): string | null {
+  if (lang !== "bn" && lang !== "en") return null;
+  const entry = Object.hasOwn(UI, key) ? UI[key] : undefined;
+  if (!entry) return null;
+  const text = lang === "bn" && entry.bn !== null ? entry.bn : entry.en;
+  return text.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`));
+}
