@@ -47,6 +47,9 @@ function toWire(r: StoredReport): string {
     hazard_type: r.hazard_type,
     edge_id: r.edge_id,
     note: r.note,
+    name: r.name,
+    blood_group: r.blood_group,
+    age: r.age,
     lang: r.lang,
     app_version: r.app_version,
   });

@@ -9,7 +9,7 @@ import Database from "better-sqlite3";
 
 // Bump when the schema changes. A database file from an older version is refused, never
 // silently replaced or emptied (plan section 4, "Operations").
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 create table reports (
@@ -26,6 +26,9 @@ create table reports (
   hazard_type      text check (hazard_type is null or hazard_type in ('blocked', 'flood', 'fire')),
   edge_id          text,
   note             text,
+  name             text check (name is null or (length(name) between 1 and 240)),
+  blood_group      text check (blood_group is null or blood_group in ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown')),
+  age              integer check (age is null or (age between 0 and 120)),
   lang             text not null check (lang in ('bn', 'en')),
   app_version      text not null,
   state            text not null default 'received' check (state in ('received', 'acknowledged', 'confirmed', 'cleared')),
@@ -33,6 +36,8 @@ create table reports (
   state_changed_at text,
   cleared_reason   text,
   receipt          text not null,
+  -- profile fields exist on an sos only (T16)
+  check (kind = 'sos' or (name is null and blood_group is null and age is null)),
   -- an sos can only be received or acknowledged; a hazard can only be received, confirmed or cleared
   check (
     (kind = 'sos' and state in ('received', 'acknowledged')) or

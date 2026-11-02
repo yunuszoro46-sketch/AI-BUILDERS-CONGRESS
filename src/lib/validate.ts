@@ -16,6 +16,10 @@ export type Report = {
   hazard_type?: "blocked" | "flood" | "fire";
   edge_id?: string;
   note?: string;
+  // SOS only (plan section 1a, T16): copied from the phone's Medical ID when present.
+  name?: string;
+  blood_group?: "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown";
+  age?: number;
   lang: "bn" | "en";
   app_version: string;
 };
@@ -28,6 +32,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const NOTE_MAX = 140;
+const NAME_MAX = 60;
+const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "unknown"] as const;
 const EDGE_ID_MAX = 64;
 const APP_VERSION_MAX = 32;
 const ACCURACY_MAX_M = 100000;
@@ -89,6 +95,22 @@ export function validateReport(input: unknown): ValidationResult {
     if (b.edge_id !== undefined) return fail("edge_id: not allowed on an sos report");
   }
 
+  // Profile fields: SOS only. A hazard carrying one is refused, not trimmed.
+  for (const f of ["name", "blood_group", "age"] as const) {
+    if (b.kind === "hazard" && b[f] !== undefined) return fail(`${f}: not allowed on a hazard report`);
+  }
+  if (b.name !== undefined) {
+    if (typeof b.name !== "string") return fail("name: must be a string");
+    const len = [...b.name].length;
+    if (len < 1 || len > NAME_MAX) return fail(`name: 1 to ${NAME_MAX} characters`);
+  }
+  if (b.blood_group !== undefined && !oneOf(b.blood_group, BLOOD_GROUPS)) {
+    return fail("blood_group: must be A+, A-, B+, B-, AB+, AB-, O+, O- or unknown");
+  }
+  if (b.age !== undefined && !(Number.isInteger(b.age) && (b.age as number) >= 0 && (b.age as number) <= 120)) {
+    return fail("age: must be a whole number from 0 to 120");
+  }
+
   if (b.note !== undefined) {
     if (typeof b.note !== "string") return fail("note: must be a string");
     if ([...b.note].length > NOTE_MAX) return fail(`note: at most ${NOTE_MAX} characters`);
@@ -117,5 +139,8 @@ export function validateReport(input: unknown): ValidationResult {
     report.edge_id = b.edge_id as string;
   }
   if (b.note !== undefined) report.note = b.note as string;
+  if (b.name !== undefined) report.name = b.name as string;
+  if (b.blood_group !== undefined) report.blood_group = b.blood_group as Report["blood_group"];
+  if (b.age !== undefined) report.age = b.age as number;
   return { ok: true, report };
 }

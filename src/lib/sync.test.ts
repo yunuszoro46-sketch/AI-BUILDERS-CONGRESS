@@ -70,6 +70,19 @@ describe("step 1: send saved reports (invariants 1, 2, 4)", () => {
     expect(sent.received_at).toBeUndefined();
     expect(sent.kind).toBe("sos");
   });
+  it("an SOS sends its name, blood_group and age; a hazard sends none", async () => {
+    const gw = fakeGateway();
+    await q.save({ ...sos, name: "Rahim Uddin", blood_group: "O+", age: 34 });
+    await q.save(hazard);
+    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
+    const bodies = gw.posts.map((p) => JSON.parse(p.body));
+    const s1 = bodies.find((b) => b.kind === "sos");
+    const h1 = bodies.find((b) => b.kind === "hazard");
+    expect(s1).toMatchObject({ name: "Rahim Uddin", blood_group: "O+", age: 34 });
+    expect(h1.name).toBeUndefined();
+    expect(h1.blood_group).toBeUndefined();
+    expect(h1.age).toBeUndefined();
+  });
   it("a retry is the same POST: same id, byte-identical body", async () => {
     const gw = fakeGateway({ down: true });
     const r = await q.save(sos);

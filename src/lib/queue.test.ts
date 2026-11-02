@@ -72,6 +72,12 @@ describe("save (invariants 1, 3, 4)", () => {
     expect(r.state).toBe("saved");
     expect(r.device_id).toBe(await q.deviceId());
   });
+  it("keeps name, blood_group and age on an SOS, and refuses them on a hazard", async () => {
+    const q = await openQueue();
+    const r = await q.save({ ...sos, name: "Rahim Uddin", blood_group: "O+", age: 34 });
+    expect(await q.get(r.id)).toMatchObject({ name: "Rahim Uddin", blood_group: "O+", age: 34 });
+    await expect(q.save({ ...hazard, blood_group: "O+" })).rejects.toThrow(/blood_group/);
+  });
   it("two saves get two different ids; the id never changes afterwards", async () => {
     const q = await openQueue();
     const a = await q.save(sos);

@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, T10 router library (`src/lib/router.ts`) built and tested.
+> Updated after every task. Last update: 3 Nov 2026, T16 (profile fields in SOS, schema v3) built and tested.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
-**Next up:** the gateway-side items in order: T16 (profile fields in SOS, schema v3), T17 (locate beacon), T18's gateway half (AI triage), T20 (seed script). Screens are left for the UI team.
+**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`), T16 (profile fields). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
+**Next up:** T17 (locate beacon, gateway side), then T18's gateway half (AI triage), then T20 (seed script). Screens are left for the UI team.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -42,6 +42,15 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 | T11 | Verifier dashboard | Not started |
 | T12 | Bangla and English strings, help page | Not started |
 | T13 | Classifier (separate branch, separate owner) | Not started |
+| T14 | Exits as destinations | Not started (data only; needs exits verified from OpenStreetMap at the desk) |
+| T15 | Medical ID | Not started (screen and phone store; left for the UI team) |
+| T16 | Profile in SOS | Built (gateway and phone side): optional SOS-only `name`, `blood_group`, `age` in the validator, schema version 3 (a version 2 file is still refused), `/api/reports` returns them and never `device_id`, a hazard carrying them gets 400, repeat receipts still byte-identical. Curl-checked on the production build. The dashboard column is left for the UI team. Not accepted |
+| T17 | Locate beacon | Not started |
+| T18 | AI triage and brief | Not started |
+| T19 | Local model fallback | Cut from the demo path (roadmap) |
+| T20 | Demo data | Not started |
+| T21 | Demo shell (`/demo`) | Not started (screen; left for the UI team) |
+| T22 | Scenario | Not started |
 
 ### Done so far
 

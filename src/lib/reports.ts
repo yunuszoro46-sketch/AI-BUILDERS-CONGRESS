@@ -20,9 +20,9 @@ export function saveReport(db: Database.Database, r: Report): string {
     const receipt = JSON.stringify({ node: "gateway", id: r.id, state: "received", received_at });
     db.prepare(
       `insert into reports (id, kind, device_id, created_at, lat, lon, accuracy_m, location_source,
-         people, situation, hazard_type, edge_id, note, lang, app_version, state, received_at, receipt)
+         people, situation, hazard_type, edge_id, note, name, blood_group, age, lang, app_version, state, received_at, receipt)
        values (@id, @kind, @device_id, @created_at, @lat, @lon, @accuracy_m, @location_source,
-         @people, @situation, @hazard_type, @edge_id, @note, @lang, @app_version, 'received', @received_at, @receipt)`,
+         @people, @situation, @hazard_type, @edge_id, @note, @name, @blood_group, @age, @lang, @app_version, 'received', @received_at, @receipt)`,
     ).run({
       ...r,
       people: r.people ?? null,
@@ -30,6 +30,9 @@ export function saveReport(db: Database.Database, r: Report): string {
       hazard_type: r.hazard_type ?? null,
       edge_id: r.edge_id ?? null,
       note: r.note ?? null,
+      name: r.name ?? null,
+      blood_group: r.blood_group ?? null,
+      age: r.age ?? null,
       received_at,
       receipt,
     });
@@ -117,7 +120,7 @@ export function listReports(db: Database.Database) {
   return db
     .prepare(
       `select id, kind, created_at, lat, lon, accuracy_m, location_source, people, situation,
-         hazard_type, edge_id, note, lang, app_version, state, received_at, state_changed_at, cleared_reason
+         hazard_type, edge_id, note, name, blood_group, age, lang, app_version, state, received_at, state_changed_at, cleared_reason
        from reports order by received_at desc, rowid desc`,
     )
     .all();

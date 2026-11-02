@@ -134,7 +134,7 @@ One plan, merged from the Master Plan v2 brief, the Pre-Build Plan (28 Oct) and 
 
 ## 4. Locked contracts
 
-**Report object (phone → gateway).** `{ id: uuid, kind: 'sos' | 'hazard', device_id: uuid, created_at: ISO, lat, lon, accuracy_m, location_source: 'gnss' | 'manual', people?: '1' | '2-5' | '6+', situation?: 'trapped' | 'injured' | 'fire' | 'medical' | 'other' | 'unknown', hazard_type?: 'blocked' | 'flood' | 'fire', edge_id?: string, note?: string (≤140), lang: 'bn' | 'en', app_version }`
+**Report object (phone → gateway).** `{ id: uuid, kind: 'sos' | 'hazard', device_id: uuid, created_at: ISO, lat, lon, accuracy_m, location_source: 'gnss' | 'manual', people?: '1' | '2-5' | '6+', situation?: 'trapped' | 'injured' | 'fire' | 'medical' | 'other' | 'unknown', hazard_type?: 'blocked' | 'flood' | 'fire', edge_id?: string, note?: string (≤140), name?: string (SOS only, 1 to 60 code points), blood_group?: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'unknown' (SOS only), age?: integer 0 to 120 (SOS only), lang: 'bn' | 'en', app_version }`. A hazard carrying `name`, `blood_group` or `age` is rejected with 400 (T16, 3 Nov 2026).
 
 **Phone states and fixed chip text.** Five states, one chip each; exact text in both languages is in "State machine contract" below. Colours as before: `saved` amber · `gateway` blue · `acknowledged` green · `confirmed` green. `cleared` has no colour assigned yet.
 
@@ -237,7 +237,7 @@ A repeat id with a different body returns the original receipt and changes nothi
 
 - Every `/api/*` route exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`.
 - The schema enforces which states a kind may hold: an `sos` is `received` or `acknowledged`; a `hazard` is `received`, `confirmed` or `cleared`. SQLite foreign keys are on. For a file database the gateway checks that WAL mode really took effect and refuses to run if it did not.
-- The schema carries a version (`PRAGMA user_version`, now 2: reports plus report_events). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
+- The schema carries a version (`PRAGMA user_version`, now 3: reports plus report_events; version 3 added the SOS-only `name`, `blood_group`, `age` columns, with a CHECK that a hazard row cannot hold them). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
 - A method a route does not support answers 405 with a JSON body, an `Allow` header and `Cache-Control: no-store`. It does not open the database or check the PIN. An unknown path under `/api/` still gets Next.js's own HTML 404 (which is `no-store`).
 - `DB_PATH` is resolved to an absolute path (relative paths resolve against the directory the server was started from). The path is printed when the database opens at server start.
 - On a 503 the only thing logged is the route and an error code, for example `[quakeshield] /api/report 503 QS_DB_OPEN`. Bodies, PINs, coordinates and notes are never logged.
