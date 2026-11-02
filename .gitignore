@@ -55,3 +55,6 @@ public/swe-worker-*.js
 
 # python virtualenv for the map build tools (osmnx); see docs/TASKS.md desk work
 .venv/
+
+# browser-automation logs written by the Playwright MCP tool
+.playwright-mcp/

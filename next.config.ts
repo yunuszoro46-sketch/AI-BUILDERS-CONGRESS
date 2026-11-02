@@ -6,6 +6,10 @@ const withSerwist = withSerwistInit({
   swDest: "public/sw.js",
   // The dev server has no service worker (CLAUDE.md).
   disable: process.env.NODE_ENV === "development",
+  // Precache top-level public files and the icons only, never public/map: a precached .pmtiles
+  // answers Range requests with the whole file and the map renders nothing (T04 browser check,
+  // 3 Nov 2026). Under the pivot there is no service-worker offline pack (TASKS T05).
+  globPublicPatterns: ["*", "icons/**/*"],
 });
 
 const nextConfig: NextConfig = {

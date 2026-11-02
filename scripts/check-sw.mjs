@@ -55,6 +55,12 @@ const apiUrls = urls.filter((u) => {
   return p === "/api" || p.startsWith("/api/");
 });
 if (apiUrls.length) problems.push(`precache manifest contains API URLs: ${apiUrls.join(", ")}`);
+
+// 4. Map files must not be precached: a precached .pmtiles answers a Range request with the whole
+// file (HTTP 200), which the pmtiles reader rejects, so the map shows nothing. Found in the T04
+// browser check, 3 Nov 2026. Under the pivot there is no service-worker offline pack (TASKS T05).
+const mapUrls = urls.filter((u) => u.split("?")[0].startsWith("/map/"));
+if (mapUrls.length) problems.push(`precache manifest contains map files: ${mapUrls.join(", ")}`);
 if (urls.length === 0) problems.push("no precache manifest entries found; the worker may not be the serwist build");
 
 if (problems.length) {
@@ -62,5 +68,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `[check-sw] ok: /api matcher -> network-only handler ${handlerName}; ${urls.length} precache entries, none under /api`,
+  `[check-sw] ok: /api matcher -> network-only handler ${handlerName}; ${urls.length} precache entries, none under /api or /map`,
 );
