@@ -15,22 +15,54 @@ export const unauthorized = () => json({ error: "unauthorized" }, 401);
 export const notFound = () => json({ error: "not_found" }, 404);
 export const badRequest = (reason: string, error = "invalid_request") => json({ error, reason }, 400);
 
-// The only thing ever logged about a fault: the error's code (or its class name). Never the message,
-// the request body, a PIN, coordinates, a note or a file path.
+// The only things ever logged about a fault: the route, the error's code or class name, and which kind of
+// fault it was. Never the message, the stack, the request body, a PIN, coordinates, a note, SQL or a file path.
 export function errorCode(err: unknown): string {
-  if (typeof err === "object" && err !== null) {
-    const code = (err as { code?: unknown }).code;
-    if (typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code)) return code;
-    const name = (err as { name?: unknown }).name;
-    if (typeof name === "string" && /^[A-Za-z0-9_]{1,64}$/.test(name)) return name;
+  try {
+    if (typeof err === "object" && err !== null) {
+      const code = (err as { code?: unknown }).code;
+      if (typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code)) return code;
+      const name = (err as { name?: unknown }).name;
+      if (typeof name === "string" && /^[A-Za-z0-9_]{1,64}$/.test(name)) return name;
+    }
+  } catch {
+    // an object whose properties throw: report it as unknown
   }
   return "UNKNOWN";
 }
 
-// Storage failed (disk, lock, unwritable path). 503 and not 400, so a phone retries the same POST
-// and does not mark the report malformed. Not 500: the contract is that the API never answers 500.
+// R7. An outage is the environment failing: the database file, SQLite, the file system, the ward graph. A defect
+// is our own mistake (TypeError, a thrown string, a plain Error). Both answer the same locked 503, so a phone
+// retries either way, but they are logged and counted separately so a bug is not mistaken for an outage.
+export type ErrorClass = "outage" | "defect";
+const OUTAGE_CODE = /^(QS_[A-Z0-9_]+|SQLITE_[A-Z0-9_]+|E[A-Z0-9]+)$/;
+
+export function classifyError(err: unknown): ErrorClass {
+  try {
+    if (typeof err === "object" && err !== null) {
+      const code = (err as { code?: unknown }).code;
+      if (typeof code === "string" && OUTAGE_CODE.test(code)) return "outage";
+    }
+  } catch {
+    // fall through: an error we cannot even read is a defect
+  }
+  return "defect";
+}
+
+const counts = { outage: 0, defect: 0 };
+export const errorCounts = () => ({ ...counts });
+export const resetErrorCounts = () => { counts.outage = 0; counts.defect = 0; };
+
+// Storage failed (disk, lock, unwritable path) or the handler has a bug. 503 and not 400, so a phone retries
+// the same POST and does not mark the report malformed. Not 500: the contract is that the API never answers 500.
 export function unavailable(route: string, err: unknown): Response {
-  console.error(`[quakeshield] ${route} 503 ${errorCode(err)}`);
+  const kind = classifyError(err);
+  counts[kind]++;
+  console.error(
+    kind === "outage"
+      ? `[quakeshield] ${route} 503 ${errorCode(err)}`
+      : `[quakeshield] ${route} 503 DEFECT ${errorCode(err)} #${counts.defect}`,
+  );
   return new Response(JSON.stringify({ error: "unavailable" }), {
     status: 503,
     headers: { ...HEADERS, "Retry-After": "1" },
