@@ -114,9 +114,11 @@ describe("gateway round trip (T16 Done-when)", () => {
   });
 });
 
-describe("schema version 3", () => {
-  it("a fresh database is version 3", () => {
-    expect(getDb().pragma("user_version", { simple: true })).toBe(3);
+describe("schema (version 3 added the profile)", () => {
+  it("a fresh database has the three profile columns (version 3 added them; T17 moved it to 4)", () => {
+    const cols = (getDb().prepare("pragma table_info(reports)").all() as { name: string }[]).map((c) => c.name);
+    expect(cols).toEqual(expect.arrayContaining(["name", "blood_group", "age"]));
+    expect(getDb().pragma("user_version", { simple: true })).toBeGreaterThanOrEqual(3);
   });
   it("the database itself refuses profile data on a hazard", () => {
     const db = getDb();

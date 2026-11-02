@@ -9,7 +9,7 @@ import Database from "better-sqlite3";
 
 // Bump when the schema changes. A database file from an older version is refused, never
 // silently replaced or emptied (plan section 4, "Operations").
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 create table reports (
@@ -35,6 +35,7 @@ create table reports (
   received_at      text not null,
   state_changed_at text,
   cleared_reason   text,
+  locate_requested_at text,
   receipt          text not null,
   -- profile fields exist on an sos only (T16)
   check (kind = 'sos' or (name is null and blood_group is null and age is null)),
@@ -52,7 +53,7 @@ create index reports_hazard_edge on reports (edge_id, state) where kind = 'hazar
 create table report_events (
   id         integer primary key autoincrement,
   report_id  text not null references reports (id),
-  event      text not null check (event in ('gateway_receipt', 'acknowledge', 'confirm', 'clear')),
+  event      text not null check (event in ('gateway_receipt', 'acknowledge', 'confirm', 'clear', 'locate')),
   from_state text check (from_state is null or from_state in ('received', 'acknowledged', 'confirmed', 'cleared')),
   to_state   text not null check (to_state in ('received', 'acknowledged', 'confirmed', 'cleared')),
   at         text not null,

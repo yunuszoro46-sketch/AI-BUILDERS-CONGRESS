@@ -9,7 +9,7 @@ import { createSync, startSyncLoop, type GatewayFetch } from "./sync";
 const sos: NewReport = { kind: "sos", lat: 23.77, lon: 90.366, accuracy_m: 10, location_source: "gnss", people: "1", situation: "unknown", lang: "bn", app_version: "0.1.0" };
 const hazard: NewReport = { kind: "hazard", lat: 23.77, lon: 90.366, accuracy_m: 10, location_source: "gnss", hazard_type: "blocked", edge_id: "1-2-0", lang: "en", app_version: "0.1.0" };
 
-type Row = { kind: string; state: string };
+type Row = { kind: string; state: string; locate?: string | null };
 function fakeGateway(opts: { down?: boolean } = {}) {
   const rows = new Map<string, Row>();
   const posts: { id: string; body: string }[] = [];
@@ -31,7 +31,7 @@ function fakeGateway(opts: { down?: boolean } = {}) {
       state.statusCalls++;
       const row = rows.get(m[1]);
       if (!row) return j({ error: "not found" }, 404);
-      return j({ node: state.node, id: m[1], kind: row.kind, state: row.state, received_at: "2026-11-03T10:00:05.000Z", server_time: "2026-11-03T10:00:09.000Z" });
+      return j({ node: state.node, id: m[1], kind: row.kind, state: row.state, received_at: "2026-11-03T10:00:05.000Z", locate_requested_at: row.locate ?? null, server_time: "2026-11-03T10:00:09.000Z" });
     }
     if (url.pathname === "/api/hazards" && state.node !== "gateway") return new Response("<html>portal</html>", { status: 200 });
     if (url.pathname === "/api/hazards") return j({ as_of: "2026-11-03T10:00:09.000Z", server_time: "2026-11-03T10:00:09.000Z", hazards });
@@ -194,16 +194,63 @@ describe("step 2: status of reports already at the gateway", () => {
     await sync();
     expect((await q.get(s.id))?.state).toBe("gateway");
   });
-  it("does not poll reports that are still saved or already finished", async () => {
+  it("does not poll reports that are still saved or finished (a cleared hazard)", async () => {
+    const gw = fakeGateway();
+    await q.save(sos);
+    const h = await q.save(hazard);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(h.id)!.state = "cleared";
+    await sync();
+    expect((await q.get(h.id))?.state).toBe("cleared");
+    gw.state.statusCalls = 0;
+    // Only the SOS (still gateway) is asked about now; the cleared hazard is not.
+    await sync();
+    expect(gw.state.statusCalls).toBe(1);
+  });
+  it("keeps asking about an acknowledged SOS, because a responder can still ask it to make a sound (T17)", async () => {
     const gw = fakeGateway();
     const s = await q.save(sos);
     const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
     await sync();
     gw.rows.get(s.id)!.state = "acknowledged";
     await sync();
-    gw.state.statusCalls = 0;
+    gw.rows.get(s.id)!.locate = "2026-11-03T10:07:00.000Z";
     await sync();
-    expect(gw.state.statusCalls).toBe(0);
+    expect((await q.get(s.id))?.state).toBe("acknowledged");
+    expect((await q.pendingLocate()).map((r) => r.id)).toEqual([s.id]);
+  });
+  it("a locate request in the status answer is stored, once; Stop is not undone by the next sync", async () => {
+    const gw = fakeGateway();
+    const s = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(s.id)!.locate = "2026-11-03T10:07:00.000Z";
+    await sync();
+    expect((await q.get(s.id))?.locate_requested_at).toBe("2026-11-03T10:07:00.000Z");
+    await q.stopLocate(s.id, "2026-11-03T10:08:00.000Z");
+    await sync();
+    await sync();
+    expect(await q.pendingLocate()).toEqual([]);
+  });
+  it("a malformed locate time is ignored", async () => {
+    const gw = fakeGateway();
+    const s = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync();
+    gw.rows.get(s.id)!.locate = "soon";
+    await sync();
+    expect((await q.get(s.id))?.locate_requested_at ?? null).toBeNull();
+  });
+  it("only a status answer from the gateway for this SOS can start it (wrong node or id is ignored)", async () => {
+    const s = await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: fakeGateway().fetchFn, now: t0 })(); // gets it to gateway state
+    const fake: GatewayFetch = async (p) =>
+      p.startsWith("/api/status/")
+        ? new Response(JSON.stringify({ node: "captive", id: s.id, kind: "sos", state: "received", locate_requested_at: "2026-11-03T10:07:00.000Z" }), { status: 200 })
+        : new Response("{}", { status: 404 });
+    await createSync({ queue: q, gatewayFetch: fake, now: t0 })();
+    expect(await q.pendingLocate()).toEqual([]);
   });
 });
 

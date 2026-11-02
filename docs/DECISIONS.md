@@ -52,3 +52,9 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Why:** vitest runs in Node, which has no IndexedDB. A hazard moves `gateway`, `confirmed`, `cleared`, so polling only `gateway` would leave a confirmed hazard stuck on the phone after a verifier clears it.
 - **Decided by:** dependency approved by the team lead in chat (3 Nov); the polling reading follows the state machine contract and is for the team lead to confirm.
 
+## 2026-11-03 — Schema version 4 for T17; acknowledged SOS stays polled
+
+- **Decision:** the schema goes to version 4 (not stay at 3) because T17 adds a column (`locate_requested_at`) and a new event word (`locate`) after version 3 had already been committed with T16. Phones' `sync()` also keeps asking the gateway about an **acknowledged SOS**, not only `gateway` and `confirmed` reports.
+- **Why:** a version 3 file made at the T16 commit would not be refused but would lack the column, so the refuse-an-old-file rule needs the bump; plan section 1a said "version becomes 3", which was true when written. A responder can ask a phone to make a sound after acknowledging it, so the phone must keep reading its status.
+- **Decided by:** me, as a consequence of the approved contract; for the team lead to confirm. Teammates with a local `gateway.db` from the T16 commit must move it aside (the gateway says so on start).
+

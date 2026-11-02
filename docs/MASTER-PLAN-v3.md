@@ -219,9 +219,10 @@ A repeat id with a different body returns the original receipt and changes nothi
 | Endpoint | Success | Failure |
 |---|---|---|
 | `POST /api/report` | 200, the receipt | 400 `{error, reason}` bad JSON or invalid report; 503 `{error:"unavailable"}` if storage fails |
-| `GET /api/status/:id` | 200 `{node:"gateway", id, kind, state, received_at, server_time}` | 400 not a UUID; 404 unknown id |
+| `GET /api/status/:id` | 200 `{node:"gateway", id, kind, state, received_at, locate_requested_at, server_time}` (`locate_requested_at` is null until a verifier asks, T17) | 400 not a UUID; 404 unknown id |
 | `GET /api/hazards` | 200 `{as_of, server_time, hazards:[{edge_id, hazard_type, state, received_at, report_count}]}` | none expected |
 | `GET /api/reports` (PIN) | 200 `{as_of, reports:[...]}` newest `received_at` first; rows do not include `device_id` | 401 |
+| `POST /api/alert/:id` (PIN, T17) | 200 `{id, locate_requested_at}`; a repeat returns the first time and writes nothing | 401; 400 bad id; 404 unknown id; 422 not an SOS; 503 storage |
 | `POST /api/verify/:id` (PIN), body `{state, reason?}` | 200 `{id, state, state_changed_at}` | 401; 400 bad body / `state` not one of acknowledged, confirmed, cleared / bad reason; 404 unknown id; 422 wrong report kind; 409 illegal transition |
 
 - **Never 500.** Bad input is 400 with a reason. A storage fault is 503 so a phone retries and does not mark the report malformed (T13 marks 400s as malformed).
@@ -237,7 +238,7 @@ A repeat id with a different body returns the original receipt and changes nothi
 
 - Every `/api/*` route exports `runtime = "nodejs"` and `dynamic = "force-dynamic"`.
 - The schema enforces which states a kind may hold: an `sos` is `received` or `acknowledged`; a `hazard` is `received`, `confirmed` or `cleared`. SQLite foreign keys are on. For a file database the gateway checks that WAL mode really took effect and refuses to run if it did not.
-- The schema carries a version (`PRAGMA user_version`, now 3: reports plus report_events; version 3 added the SOS-only `name`, `blood_group`, `age` columns, with a CHECK that a hazard row cannot hold them). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
+- The schema carries a version (`PRAGMA user_version`, now 4: reports plus report_events; version 3 added the SOS-only `name`, `blood_group`, `age` columns, with a CHECK that a hazard row cannot hold them; version 4 added `locate_requested_at` and the `locate` event for T17). A database file from an older schema is refused with a clear error and is never silently replaced or emptied. There is no migration before the first accepted release: move the old file aside.
 - A method a route does not support answers 405 with a JSON body, an `Allow` header and `Cache-Control: no-store`. It does not open the database or check the PIN. An unknown path under `/api/` still gets Next.js's own HTML 404 (which is `no-store`).
 - `DB_PATH` is resolved to an absolute path (relative paths resolve against the directory the server was started from). The path is printed when the database opens at server start.
 - On a 503 the only thing logged is the route and an error code, for example `[quakeshield] /api/report 503 QS_DB_OPEN`. Bodies, PINs, coordinates and notes are never logged.

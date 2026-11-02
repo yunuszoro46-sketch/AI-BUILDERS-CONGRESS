@@ -183,6 +183,7 @@ describe("GET /api/status/[id]", () => {
       kind: "sos",
       state: "received",
       received_at: receipt.received_at,
+      locate_requested_at: null, // added by T17
       server_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
     expect(res.headers.get("cache-control")).toBe("no-store");

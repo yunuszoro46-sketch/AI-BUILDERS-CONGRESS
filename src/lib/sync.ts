@@ -122,8 +122,9 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
       }
     }
 
-    // 2. Ask about reports the gateway has, that can still change: gateway (SOS and hazard) and confirmed (hazard).
-    const open = (await queue.list()).filter((r) => r.state === "gateway" || r.state === "confirmed");
+    // 2. Ask about reports the gateway has that can still change: gateway (SOS and hazard), confirmed (hazard),
+    // and an acknowledged SOS, because a responder can still ask that phone to make a sound (T17).
+    const open = (await queue.list()).filter((r) => r.state === "gateway" || r.state === "confirmed" || (r.state === "acknowledged" && r.kind === "sos"));
     for (const r of open) {
       if (failures >= MAX_CONSECUTIVE_FAILURES) break;
       try {
@@ -133,6 +134,14 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
         const b = res.json as Record<string, unknown> | null;
         if (!res.ok || !b || b.node !== "gateway" || b.id !== r.id || b.kind !== r.kind || typeof b.state !== "string") continue;
         await seen();
+        // T17: remember a responder's request to make a sound. Only a valid time from the gateway counts.
+        if (r.kind === "sos" && typeof b.locate_requested_at === "string" && ISO_Z.test(b.locate_requested_at)) {
+          try {
+            await queue.noteLocate(r.id, b.locate_requested_at);
+          } catch {
+            // The report is gone or not an SOS: nothing to remember.
+          }
+        }
         const ev = EVENT_FOR_STATUS[b.state];
         if (!ev) continue; // "received": nothing new
         try {

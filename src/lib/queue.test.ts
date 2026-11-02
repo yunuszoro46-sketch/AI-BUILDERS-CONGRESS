@@ -183,6 +183,40 @@ describe("apply (invariants 1 and 2)", () => {
   });
 });
 
+describe("locate request (T17): the phone remembers a responder asked it to make a sound", () => {
+  const at = "2026-11-03T10:05:00.000Z";
+  it("noteLocate stores the time once; a later, different time is ignored", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    expect((await q.noteLocate(r.id, at)).locate_requested_at).toBe(at);
+    expect((await q.noteLocate(r.id, "2026-11-03T11:00:00.000Z")).locate_requested_at).toBe(at);
+  });
+  it("pendingLocate lists asked SOS reports until Stop; Stop is remembered after reopening", async () => {
+    const q1 = await openQueue();
+    const a = await q1.save(sos);
+    const b = await q1.save(sos);
+    await q1.noteLocate(a.id, at);
+    await q1.noteLocate(b.id, at);
+    expect((await q1.pendingLocate()).map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
+    await q1.stopLocate(a.id, "2026-11-03T10:06:00.000Z");
+    q1.close();
+    const q2 = await openQueue();
+    expect((await q2.pendingLocate()).map((r) => r.id)).toEqual([b.id]);
+    // The same request arriving again after Stop does not start the tone again.
+    await q2.noteLocate(a.id, at);
+    expect((await q2.pendingLocate()).map((r) => r.id)).toEqual([b.id]);
+  });
+  it("is for an SOS only, and an unknown id throws; it never changes the report's state", async () => {
+    const q = await openQueue();
+    const h = await q.save(hazard);
+    await expect(q.noteLocate(h.id, at)).rejects.toThrow(/sos/i);
+    await expect(q.noteLocate("22222222-2222-2222-2222-222222222222", at)).rejects.toThrow(/not found/i);
+    const s = await q.save(sos);
+    await q.noteLocate(s.id, at);
+    expect((await q.get(s.id))?.state).toBe("saved");
+  });
+});
+
 describe("hazards store (replaced whole, in one transaction)", () => {
   const row = (edge_id: string, state: "received" | "confirmed" = "received") => ({
     edge_id,

@@ -47,7 +47,7 @@ export function saveReport(db: Database.Database, r: Report): string {
 function insertEvent(
   db: Database.Database,
   reportId: string,
-  event: "gateway_receipt" | "acknowledge" | "confirm" | "clear",
+  event: "gateway_receipt" | "acknowledge" | "confirm" | "clear" | "locate",
   from: WireState | null,
   to: WireState,
   at: string,
@@ -66,10 +66,12 @@ function insertEvent(
 // ---- GET /api/status/:id ------------------------------------------------------------------
 
 export function getStatus(db: Database.Database, id: string) {
-  const row = db.prepare("select id, kind, state, received_at from reports where id = ?").get(id) as
-    | { id: string; kind: Kind; state: WireState; received_at: string }
+  const row = db.prepare("select id, kind, state, received_at, locate_requested_at from reports where id = ?").get(id) as
+    | { id: string; kind: Kind; state: WireState; received_at: string; locate_requested_at: string | null }
     | undefined;
-  return row ? { node: "gateway" as const, id: row.id, kind: row.kind, state: row.state, received_at: row.received_at } : null;
+  return row
+    ? { node: "gateway" as const, id: row.id, kind: row.kind, state: row.state, received_at: row.received_at, locate_requested_at: row.locate_requested_at }
+    : null;
 }
 
 // ---- GET /api/hazards ---------------------------------------------------------------------
@@ -120,7 +122,7 @@ export function listReports(db: Database.Database) {
   return db
     .prepare(
       `select id, kind, created_at, lat, lon, accuracy_m, location_source, people, situation,
-         hazard_type, edge_id, note, name, blood_group, age, lang, app_version, state, received_at, state_changed_at, cleared_reason
+         hazard_type, edge_id, note, name, blood_group, age, lang, app_version, state, received_at, state_changed_at, cleared_reason, locate_requested_at
        from reports order by received_at desc, rowid desc`,
     )
     .all();
@@ -191,6 +193,31 @@ export function applyVerify(db: Database.Database, id: string, target: VerifySta
       insertEvent(db, id, event, row.state, next as WireState, now, null);
     }
     return { status: 200, body: { id, state: next as WireState, state_changed_at: now } };
+  });
+  return run.immediate();
+}
+
+// ---- POST /api/alert/:id ------------------------------------------------------------------
+
+export type AlertResult =
+  | { status: 200; body: { id: string; locate_requested_at: string } }
+  | { status: 404 | 422; body: { error: string; reason: string } };
+
+// Asks the phone to make a sound. Not a state: transition() is not involved and the report's state is
+// untouched. The first call stores the time and writes one event row in the same transaction; a repeat
+// returns the stored time and writes nothing. Only an SOS can be asked. The PIN is checked by the route.
+export function requestLocate(db: Database.Database, id: string): AlertResult {
+  const run = db.transaction((): AlertResult => {
+    const row = db.prepare("select kind, state, locate_requested_at from reports where id = ?").get(id) as
+      | { kind: Kind; state: WireState; locate_requested_at: string | null }
+      | undefined;
+    if (!row) return { status: 404, body: { error: "not_found", reason: "no report with that id" } };
+    if (row.kind !== "sos") return { status: 422, body: { error: "wrong_kind", reason: `locate: only for sos reports, this is ${row.kind}` } };
+    if (row.locate_requested_at) return { status: 200, body: { id, locate_requested_at: row.locate_requested_at } };
+    const now = new Date().toISOString();
+    db.prepare("update reports set locate_requested_at = ? where id = ?").run(now, id);
+    insertEvent(db, id, "locate", row.state, row.state, now, null);
+    return { status: 200, body: { id, locate_requested_at: now } };
   });
   return run.immediate();
 }

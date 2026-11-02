@@ -12,7 +12,13 @@ import { IllegalTransitionError, transition, type Event, type State } from "./st
 import { validateReport, type Report } from "./validate";
 
 export type NewReport = Omit<Report, "id" | "device_id" | "created_at">;
-export type StoredReport = Report & { state: State; received_at: string | null };
+export type StoredReport = Report & {
+  state: State;
+  received_at: string | null;
+  // T17: a responder asked this phone to make a sound. Set once from the gateway; Stop sets locate_stopped_at.
+  locate_requested_at?: string | null;
+  locate_stopped_at?: string | null;
+};
 export type HazardRow = {
   edge_id: string;
   hazard_type: "blocked" | "flood" | "fire";
@@ -88,6 +94,28 @@ export async function openQueue(opts: { phone?: string; now?: () => Date } = {})
     return id;
   }
 
+  // Read, change and write one report in a single transaction.
+  async function mutate(id: string, fn: (r: StoredReport) => StoredReport): Promise<StoredReport> {
+    const tx = db.transaction("reports", "readwrite");
+    const r = (await tx.store.get(id)) as StoredReport | undefined;
+    if (!r) {
+      tx.abort();
+      await tx.done.catch(() => {});
+      throw new Error(`report not found: ${id}`);
+    }
+    let next: StoredReport;
+    try {
+      next = fn(r);
+    } catch (e) {
+      tx.abort();
+      await tx.done.catch(() => {});
+      throw e;
+    }
+    await tx.store.put(next);
+    await tx.done;
+    return next;
+  }
+
   return {
     deviceId,
     getMeta,
@@ -156,6 +184,21 @@ export async function openQueue(opts: { phone?: string; now?: () => Date } = {})
       await tx.store.put(updated);
       await tx.done;
       return updated;
+    },
+
+    // T17. The gateway's request is remembered once (the first time wins) and never moves a state.
+    async noteLocate(id: string, at: string): Promise<StoredReport> {
+      return mutate(id, (r) => {
+        if (r.kind !== "sos") throw new Error("locate applies to sos reports only");
+        return r.locate_requested_at ? r : { ...r, locate_requested_at: at };
+      });
+    },
+    async stopLocate(id: string, at: string): Promise<StoredReport> {
+      return mutate(id, (r) => (r.locate_stopped_at ? r : { ...r, locate_stopped_at: at }));
+    },
+    // Asked, and not yet stopped: the screen plays the tone for these while the app is open.
+    async pendingLocate(): Promise<StoredReport[]> {
+      return (await this.list()).filter((r) => r.locate_requested_at && !r.locate_stopped_at);
     },
 
     // The phone's hazard list is the gateway's list: replaced whole, all or nothing (plan section 4).
