@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import { badRequest, jsonText, methodNotAllowed, optionsHandler, readJsonBody, unavailable } from "@/lib/http";
-import { saveReport } from "@/lib/reports";
+import { isKnownEdge } from "@/lib/graph-edges";
+import { findReceipt, saveReport } from "@/lib/reports";
 import { validateReport } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -14,7 +15,15 @@ export async function POST(req: Request) {
     if (!body.ok) return badRequest(body.reason, "invalid_report");
     const checked = validateReport(body.value);
     if (!checked.ok) return badRequest(checked.reason, "invalid_report");
-    return jsonText(saveReport(getDb(), checked.report));
+    const db = getDb();
+    // A repeat of a stored report gets its original receipt whatever the graph says now.
+    const stored = findReceipt(db, checked.report.id);
+    if (stored !== null) return jsonText(stored);
+    // R12: a hazard must sit on an edge of the ward graph. Unknown edges are refused, never silently kept.
+    if (checked.report.kind === "hazard" && !isKnownEdge(checked.report.edge_id as string)) {
+      return badRequest("edge_id: not an edge of the ward graph", "invalid_report");
+    }
+    return jsonText(saveReport(db, checked.report));
   } catch (err) {
     return unavailable("/api/report", err);
   }

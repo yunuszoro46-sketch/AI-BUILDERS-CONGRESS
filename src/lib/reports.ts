@@ -10,6 +10,13 @@ type Kind = "sos" | "hazard";
 
 // ---- POST /api/report ---------------------------------------------------------------------
 
+// The stored receipt for a report id, or null. A repeat POST gets this back without being re-validated
+// against anything that may have changed since (for example the ward graph).
+export function findReceipt(db: Database.Database, id: string): string | null {
+  const row = db.prepare("select receipt from reports where id = ?").get(id) as { receipt: string } | undefined;
+  return row ? row.receipt : null;
+}
+
 // Inserts once. A repeat id returns the stored receipt text unchanged, whatever the new body says.
 export function saveReport(db: Database.Database, r: Report): string {
   const run = db.transaction((): string => {

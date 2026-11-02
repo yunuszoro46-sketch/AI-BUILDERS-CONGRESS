@@ -53,6 +53,20 @@ function isRealDateTime(s: string): boolean {
   return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate(); // day 0 of next month = last day of this one
 }
 
+// R12. An edge id is "min-max-key": two different positive integer node ids, smaller first, then a key.
+// Surrounding whitespace is trimmed; anything else that does not match is refused (a reversed id is not
+// rewritten, because the graph's ids are canonical and a hazard must name exactly one edge). Whether the
+// edge exists in the ward graph is the gateway's check (graph-edges.ts); this only checks the shape.
+const EDGE_ID_SHAPE = /^(\d{1,15})-(\d{1,15})-(\d{1,3})$/;
+export function normalizeEdgeId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  if ([...t].length > EDGE_ID_MAX) return null;
+  const m = EDGE_ID_SHAPE.exec(t);
+  if (!m) return null;
+  return Number(m[1]) < Number(m[2]) ? t : null;
+}
+
 export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID.test(v);
 }
@@ -98,8 +112,9 @@ export function validateReport(input: unknown): ValidationResult {
     if (!oneOf(b.hazard_type, ["blocked", "flood", "fire"] as const)) {
       return fail("hazard_type: a hazard report needs blocked, flood or fire");
     }
-    if (typeof b.edge_id !== "string" || b.edge_id === "" || [...b.edge_id].length > EDGE_ID_MAX) {
-      return fail(`edge_id: a hazard report needs an edge_id of 1 to ${EDGE_ID_MAX} characters`);
+    const edge = normalizeEdgeId(b.edge_id);
+    if (edge === null) {
+      return fail("edge_id: a hazard report needs an edge id like 123-456-0 (smaller node id first)");
     }
   } else {
     if (b.hazard_type !== undefined) return fail("hazard_type: not allowed on an sos report");
@@ -147,7 +162,7 @@ export function validateReport(input: unknown): ValidationResult {
   if (b.situation !== undefined) report.situation = b.situation as Report["situation"];
   if (b.kind === "hazard") {
     report.hazard_type = b.hazard_type as Report["hazard_type"];
-    report.edge_id = b.edge_id as string;
+    report.edge_id = normalizeEdgeId(b.edge_id) as string;
   }
   if (b.note !== undefined) report.note = b.note as string;
   if (b.name !== undefined) report.name = b.name as string;

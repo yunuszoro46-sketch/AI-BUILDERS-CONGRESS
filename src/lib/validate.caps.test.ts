@@ -19,12 +19,20 @@ const HAZARD = { ...SOS, kind: "hazard", hazard_type: "blocked", edge_id: "100-2
 
 const reason = (r: ReturnType<typeof validateReport>) => (r.ok ? "" : r.reason);
 
-describe("edge_id is 1 to 64 characters", () => {
-  it("64 is fine", () => expect(validateReport({ ...HAZARD, edge_id: "e".repeat(64) }).ok).toBe(true));
-  it("65 is refused and the reason names edge_id", () => {
-    const r = validateReport({ ...HAZARD, edge_id: "e".repeat(65) });
+// R12 replaced "any string of 1 to 64 characters" with the min-max-key shape. 64 characters stays as an upper
+// bound, and the longest id the shape allows (15 + 15 digit node ids, 3 digit key) is accepted.
+describe("edge_id is a min-max-key id, at most 64 characters", () => {
+  it("the longest shape-valid id is fine", () => {
+    const longest = `${"1".repeat(14)}0-${"9".repeat(15)}-999`;
+    expect(validateReport({ ...HAZARD, edge_id: longest }).ok).toBe(true);
+  });
+  it("65 characters is refused and the reason names edge_id", () => {
+    const r = validateReport({ ...HAZARD, edge_id: "1".repeat(65) });
     expect(r.ok).toBe(false);
     expect(reason(r)).toContain("edge_id");
+  });
+  it("a 64-character free-text id, valid before R12, is now refused", () => {
+    expect(validateReport({ ...HAZARD, edge_id: "e".repeat(64) }).ok).toBe(false);
   });
 });
 
