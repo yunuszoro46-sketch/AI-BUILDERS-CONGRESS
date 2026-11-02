@@ -4,6 +4,18 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-03 — Pivot: laptop simulation of the phone app, not real phones
+
+- **Decision:** the project is shown as an interactive simulation at `/demo` (phone frames beside the real dashboard), live and recorded. It runs on the real gateway API and state machine. Map is a real OSM ward served locally. AI is live with recorded fallback, each result labelled which. Real-phone spikes, the Chrome flag, hotspot and PCAPdroid tests, and the service-worker offline pack are roadmap. The local model (T19) is cut from the demo path. Plan §1b has the design and honesty rules.
+- **Why:** the team lead does not want to depend on real phones. A simulation can be shown and recorded reliably, and "same logic, simulated radio" is honest where "works offline on a phone" would not be, because that was never tested.
+- **Decided by:** team lead, in chat, 3 Nov 2026.
+
+## 2026-11-03 — Tier plan dropped; deadline extended to 20 Nov; product vision folded in
+
+- **Decision:** (1) The tier plan and the 6 Nov stretch gate no longer apply. Everything in plan §1a is built, in the order in `TASKS.md`. (2) The deadline is extended to 20 Nov. The dates in plan §1a are proposed and not final until the team lead confirms them. (3) Exits go into `data/facilities.json` as routing destinations. (4) The SOS carries only name, blood group, age and the location fix; all other victim info stays on the phone (Medical ID). (5) A rescuer can request a "locate" on a report; the phone plays a tone only while the app is open. (6) AI is a primary feature but advisory only. (7) Simulated demo data is built and always labelled SIMULATED.
+- **Why:** the team lead's product vision (exit guidance, victim info for rescuers, locating a victim, AI that helps both sides, a worst-case offline mode) is larger than plan items 1-16, and the extended deadline makes it possible. Each part is bounded so the invariants still hold: `state.ts` is not edited, no UI text says "help is coming" or "safe route", AI failure shows "unclassified", only a verifier sets `confirmed` or `cleared`.
+- **Decided by:** team lead, in chat, 3 Nov 2026.
+
 ## 2026-11-02 — check-sw.mjs must be re-verified on every serwist upgrade
 
 - **Decision:** `scripts/check-sw.mjs` depends on serwist's built output; re-verify it by deleting the `/api` matcher and confirming the check fails whenever serwist is upgraded.

@@ -2,6 +2,8 @@
 
 Offline-first earthquake SOS and hazard app for one Dhaka ward (AI Builders Congress, Climate Shield challenge).
 
+> **Scope since 3 Nov 2026:** the project is shown as an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not on real phones. It runs on the real gateway API and state machine. Real-phone testing is roadmap. See plan sections 1a and 1b, and [docs/DECISIONS.md](docs/DECISIONS.md).
+
 After a big quake the phone network is usually down. QuakeShield lets a person save an SOS on their phone, send it to a local **gateway** (a laptop or hotspot phone with no internet) when in range, and lets volunteer **verifiers** confirm reports and road hazards on a dashboard.
 
 One Next.js project holds all three parts:
@@ -14,11 +16,12 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 2 Nov 2026, after the second T03 review (verdict Approve, not accepted) and a security review (no findings).
+> Updated after every task. Last update: 3 Nov 2026, after the team lead's pivot (laptop simulation, tiers dropped, deadline 20 Nov) and the teammate's PR #1.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
 **Working on:** nothing in progress. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
-**Next up:** T04, the map page. It cannot be verified without the ward bounding box and a phone with the Chrome flag set.
+**Next up:** T04, the map page. First it needs the ward chosen from OpenStreetMap, `data/ward.json`, and the map build tools (`osmium`, `tippecanoe`, `pmtiles`, `osmnx`), none of which exist yet. Under the pivot T04 is checked in the browser on the laptop, not on a phone.
+**Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
 
@@ -63,24 +66,27 @@ Everything a user would see: the map, SOS button, offline queue, sync, status ch
 - A decision on the `cleared` chip colour (none assigned yet).
 - Known limits after the audit fixes, for review: an unknown path under `/api/` still returns Next.js's HTML 404; five unused `/_next/static/chunks/app/api/*/route-*.js` files are precached (harmless, not API responses); `@types/better-sqlite3` was added to the dev dependencies without asking and is still there; the shared PIN and the lack of rate limits are as before; the shared PIN travels over plain HTTP; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; `created_at` is only range-checked (2020 to 2099), so a phone whose clock is reset to before 2020 is refused with 400 and the phone marks that report malformed; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
 - Team lead to decide on [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) (100-user test target, build log).
-- Hand tasks from the top of `docs/TASKS.md`, which need a real phone and a walk of the ward:
-  - Chrome flag set on 2 test phones (spike S1)
-  - Gateway device chosen (S2)
-  - 10-minute Wi-Fi hold test (S3)
+- Desk work from the top of `docs/TASKS.md`, chosen and verified from OpenStreetMap (spikes S1 to S3 are roadmap under the pivot):
+  - The ward: three candidates are to be shortlisted for the team lead to pick
   - `data/ward.json` (ward bounding box)
-  - `data/facilities.json` (3 hospitals, 2 open spaces)
+  - `data/facilities.json` (3 hospitals, 2 open spaces; exits are added in T14)
+  - Map build tools installed
   - Four role names in the plan, section 7
 
 ### Key dates
 
-| Date | Milestone |
+Deadline extended to **20 Nov** (team lead, 3 Nov). The dates below are the proposal in plan section 1a and are **not final** until the team lead confirms them. The tier plan and the 6 Nov stretch gate no longer apply.
+
+| Date | Milestone (proposed) |
 |---|---|
-| 2 Nov | Offline core (T01–T07) |
-| 6 Nov | Stretch decision |
-| 8 Nov | Feature freeze |
-| 10 Nov | Working model: tests T1–T14 run on real phones |
-| 12 Nov | Video and one-page summary |
-| 13 Nov | Submit (portal deadline 15 Nov 12:00) |
+| 3 to 5 Nov | Gate 1: T04 to T07 (offline core) |
+| 6 to 8 Nov | T08 to T11: hazard report, graph, routing with exits, dashboard |
+| 9 to 11 Nov | Medical ID, profile in SOS, locate beacon |
+| 12 to 14 Nov | AI, demo data, T12 strings and help |
+| 15 Nov | Feature freeze |
+| 16 to 17 Nov | Tests in `/demo`, E1 scored |
+| 18 to 19 Nov | Video, summary, README |
+| 20 Nov | Submit |
 | 26 Dec | Final onsite |
 
 ## Run it
@@ -95,7 +101,7 @@ npm run build && npm start -- -H 0.0.0.0 -p 3000
 ```
 
 - `npm run dev` is for layout work only. The service worker is off there, so never test offline behaviour on it.
-- To open the app from a phone, use the laptop's IP on port 3000. Service workers on plain HTTP need the Chrome flag `unsafely-treat-insecure-origin-as-secure` on each test phone.
+- The `/demo` page (T21) will run on `localhost`, which is a secure context, so no browser flag is needed. If you do try a real phone, service workers on plain HTTP need the Chrome flag `unsafely-treat-insecure-origin-as-secure` on that phone; that is roadmap, not a task.
 
 ## Working on this repo
 

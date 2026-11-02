@@ -22,6 +22,77 @@ One plan, merged from the Master Plan v2 brief, the Pre-Build Plan (28 Oct) and 
 | Dashboard auth            | Shared PIN                                       | Shared PIN, real auth in final                      | **Shared PIN.** Agreed. Stated on the limitations slide.                                                                                                                                                                                                       |
 | Secure context            | Chrome flag or local cert                        | Chrome flag on team phones; HTTPS in final          | **Chrome flag for the preliminary.** Decided by spike S1. The `/demo` laptop page covers judges who can't set a flag.                                                                                                                                          |
 
+## 1a. Amendment of 3 Nov 2026 (team lead, in chat)
+
+*Where this section disagrees with sections 2, 3 or 7, this section wins. Sections 2 and 7 are rewritten once the dates below are confirmed.*
+
+**Decisions.**
+- The tiers (T1/T2/T3) and the 6 Nov stretch gate are dropped. Items 12-16 and the items below are all built, in the order in `TASKS.md`. The offline core (items 1-4, 6, 9) still comes first and still must pass before the rest.
+- The deadline is extended to **20 Nov**.
+- **Exits.** Exit and assembly points go in `data/facilities.json` (type `exit`). Route offers the three nearest destinations, avoiding confirmed hazards. No new routing code. The fixed line stays "Suggested route based on reports up to HH:MM. No route is guaranteed safe." No UI text says "safe route".
+- **Victim info.** An SOS carries `name`, `blood_group`, `age` and the location fix. Everything else (gender, conditions and allergies, relatives' phones, likely hiding places, photo, social links) is stored only on the phone and shown on a Medical ID screen to someone who has the phone in hand. It is never sent to the gateway.
+- **Locate.** A verifier can request a "locate" on an SOS. The phone sees the flag on its next sync and, only while the app is open, plays a tone and shows a banner. A closed, locked or dead phone cannot be alerted; this is said on the limitations slide.
+- **AI** is a primary feature, advisory only. Every output is labelled "AI suggestion". It never sets `confirmed` or `cleared`. It never sits on the SOS path.
+- **Demo data.** Simulated reports are seeded through the real API and always labelled SIMULATED.
+
+**New items.**
+
+| # | Feature | Exact behaviour | Done when |
+|---|---|---|---|
+| 17 | Exits as destinations | `data/facilities.json` holds hospitals, open spaces and exits, each with `type`, lat, lon, source and verified date. Route uses the three nearest of any type. | Exit shows in the route list with its verified date |
+| 18 | Medical ID | Phone-only profile: name, blood group, age, gender, conditions and allergies, relatives' phones, likely hiding places, optional photo, social links. Opens offline from the home screen. Screen says the card is readable by anyone holding the phone. | Opens in airplane mode; nothing but name, blood group, age leaves the phone |
+| 19 | Profile in SOS | Optional `name`, `blood_group`, `age` copied from Medical ID into the SOS report. Dashboard shows them. | SOS with these fields stored and returned by `/api/reports`; `device_id` still not returned |
+| 20 | Locate beacon | `POST /api/alert/:id` (PIN) sets `locate_requested_at`. `GET /api/status/:id` returns it. Phone plays a tone and shows "A responder asked this phone to make a sound." while the app is open. | Tone within one sync (5 s) with the app open; wrong PIN gives 401 |
+| 21 | AI triage and brief | On the gateway, after the receipt: priority score with reasons, ranked dashboard list, bn and en situation brief linked to source rows, duplicate-SOS grouping, density of real reports by area. Labelled "AI suggestion". | Key removed: dashboard still works and shows "unclassified" |
+| 22 | Local model fallback | Small model on the gateway, used when there is no internet or key. Confidence shown. Keyword fallback if it fails. | Gateway with internet cut: a Bangla note still gets a label |
+| 23 | Demo data | `scripts/seed-demo.mjs` posts simulated SOS and hazard reports through the real API. Dashboard marks them SIMULATED. | Seeded run shown on the dashboard with every row labelled |
+
+**Contract changes (approved in chat, 3 Nov 2026).**
+- Report object: optional, SOS only, `name` (at most 60 code points), `blood_group` (`A+`, `A-`, `B+`, `B-`, `AB+`, `AB-`, `O+`, `O-` or `unknown`), `age` (integer 0 to 120). The 16 KB cap stays. A hazard must not carry them. `/api/reports` returns them; it still never returns `device_id`.
+- Schema version becomes 3. The refuse-an-old-file rule stays; there is still no migration.
+- New endpoint `POST /api/alert/:id` (PIN header, same constant-time check). It writes `locate_requested_at` and an event row in one transaction, and a repeat changes nothing. It is not a state. **`src/lib/state.ts` is not edited.**
+- IndexedDB gets a `profile` store for Medical ID. Only the three fields above are ever copied into a POST.
+
+**Proposed dates (not final until the team lead confirms).**
+
+| Date | Work |
+|---|---|
+| Mon 3 - Wed 5 Nov | Gate 1: T04 to T07 (offline core) |
+| Thu 6 - Sat 8 Nov | T08 to T11: hazard report, graph, routing with exits, dashboard |
+| Sun 9 - Tue 11 Nov | Items 18 to 20: Medical ID, profile in SOS, locate beacon |
+| Wed 12 - Fri 14 Nov | Items 21 to 23: AI, local model, demo data; T12 strings and help |
+| Sat 15 Nov | Feature freeze |
+| Sun 16 - Mon 17 Nov | Tests T1 to T14 on real phones, E1 scored |
+| Tue 18 - Wed 19 Nov | Video, summary, README |
+| Thu 20 Nov | Submit |
+
+## 1b. Pivot of 3 Nov 2026: a laptop simulation of the phone app (team lead, in chat)
+
+*Wins over sections 1a, 2, 3 and 7 where they disagree. It does not change section 4 contracts or the invariants.*
+
+**Decision.** The project is shown as an **interactive simulation on a laptop**, not on real phones. `/demo` shows two or three phone-shaped frames (iframes of the real survivor routes) beside the real `/dashboard`, driven by a scenario with Play / Pause / Step. It runs on the real gateway API, database and state machine. It is used live and screen-recorded for the video.
+
+**Choices.**
+- Map: a real OpenStreetMap ward in Dhaka, tiles served locally from `public/map`, graph from osmnx. The ward is chosen at the desk and its bounding box recorded in `data/ward.json`.
+- AI: live (Groq) when a key and internet exist, otherwise recorded example outputs. Each result says which: "AI suggestion (live)" or "AI suggestion (recorded example)".
+- Per-phone isolation: `?phone=A|B|C` namespaces the IndexedDB name and the `device_id` (same-origin iframes share storage).
+- Simulated radio: one `gatewayFetch()` seam used by `sync()`. Only with `?demo=1` does it consult a switch set by the `/demo` page. Offline rejects like a real network failure, so "a failure changes nothing" covers the demo path. Without `demo`, behaviour is unchanged.
+- Demo rows are marked by `app_version` starting with `demo`. No contract change. "Reset demo" deletes only those rows.
+
+**Honesty rules for the demo.**
+- A permanent "SIMULATION" ribbon on every demo screen.
+- "Airplane mode" and "gateway down" are simulated switches. Say "same logic, simulated radio". Never say it works offline on a phone.
+- Demo hazards are fictional but sit on real roads and are labelled SIMULATED. Facilities and exits keep a source and verified date; say they were verified from OpenStreetMap at the desk.
+- Invariants 1 to 9 apply to the demo unchanged. In particular no text says sent, delivered, help is coming, safe route or real-time.
+
+**No longer work items (roadmap slide, future tense).** Spikes S1 to S3, the Chrome flag, the hotspot choice, PCAPdroid, and every "confirm on a real phone" Done-when. A native phone app, service-worker offline pack on real devices, and the local model on the gateway (item 22) are roadmap.
+
+**New items.** 24: `/demo` shell (frames, control bar, simulated radio switches, per-phone isolation). 25: scenario engine (typed steps, reset, captions, recorded AI fixtures, `scripts/seed-demo.mjs`).
+
+**Story, about 3 minutes.** (1) Ward map, four exits, three blocked or damaged (simulated), one open. (2) Phone A online: a Bangla note is classified and ranked. (3) Network cut: Phone B one-tap SOS, amber chip. (4) Reconnect: chip turns blue with gateway time; dashboard shows name, blood group, age, location. (5) Verifier confirms a blocked road; Phone A's suggested route updates. (6) Rescuer taps Locate; Phone B plays a tone while open. (7) Medical ID opened on the found phone. (8) AI triage list and bn/en brief, labelled. (9) Gateway killed: new SOS stays amber; gateway back: blue.
+
+**Dates.** Still proposed, not final: see 1a. The team lead has not confirmed a freeze date.
+
 ## 2. Fixed facts and gates
 
 | Gate              | Date             | Evidence that passes it                                                                                                                                        |
@@ -283,6 +354,8 @@ curl -si -X POST $GW/api/verify/3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01 -H "X-Verif
 - **Limitations slide, verbatim:** HTTP with a Chrome flag on test phones · shared verifier PIN · one gateway, one street of reach (T10 figure) · classifier needs internet and a key; judges' copies use keyword fallback · no corroboration or disputed state yet · a dead phone loses its SOS.
 
 **The one best solution, in one sentence.** Build the eleven Tier 1 items and the classifier exactly as specified, pass fourteen tests with numbers by 10 Nov, add the Clear button so no verifier decision is irreversible, frame it as Climate Shield (earthquake first, flood proves the engine), and submit on the 13th with a limitations slide that says every weak point before a judge does.
+
+**Limitations additions (3 Nov 2026), verbatim:** name, blood group and age travel over plain HTTP behind a shared PIN, so a phone on the gateway Wi-Fi could read them · Medical ID is readable by anyone holding the phone, by design · the locate tone works only while the app is open · the local model is slower and less accurate than the cloud one, and its confidence is shown · demo data is simulated and labelled.
 
 ## 10. Window 2: 16 Nov – 26 Dec (final onsite)
 

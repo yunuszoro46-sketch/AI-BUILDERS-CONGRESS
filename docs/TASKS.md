@@ -5,12 +5,21 @@ One task per Claude Code session, in order. Tick the box only after the "Done wh
 Session opener, every time:
 > Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
 
+## Pivot overrides, 3 Nov 2026 (plan §1b) — these win over the lines below
+The project is a laptop simulation (`/demo`), not real phones.
+- Every "Done when" that says "on a real phone", "over the hotspot", "airplane mode", "force-close", "reboot" or "PCAPdroid" is checked instead **in the `/demo` page on the laptop**, using the simulated network switch. Say "simulated" in test-log, never "works offline on a phone".
+- Spikes S1, S2, S3 are **not applicable** (roadmap). The ward bbox, facilities and exits are still needed, chosen and verified from OpenStreetMap at the desk.
+- **T05** shrinks to: build the PMTiles pack and local glyphs, serve them from `public/map`, so the map renders with the laptop's network unplugged. No service-worker offline pack, no Download button as a deliverable.
+- **T19** (local model) is cut from the demo path. Roadmap unless the team lead asks.
+- T07's `sync()` uses one `gatewayFetch()` seam so the demo can simulate a dead radio (T21).
+- Work order after Gate 1 is in plan §1b and this file; dates are proposed only.
+
 ## Before T01 (by hand, not Claude Code)
 - [ ] Spike S1: Chrome flag set on 2 test phones; service worker registers, geolocation prompts, `crypto.randomUUID()` works. Record phone model, Android and Chrome versions in `docs/test-log.md`.
 - [ ] Spike S2: gateway device chosen (spare Android hotspot / laptop + loopback / travel router). Record hotspot IP and walk-away range.
 - [ ] Spike S3: airplane mode + Wi-Fi on, joined to the gateway for 10 min, stays connected.
 - [ ] Ward chosen by walking it. `data/ward.json` has name, bbox (west, south, east, north), OSM extract date.
-- [ ] `data/facilities.json`: 3 hospitals + 2 open spaces, each with lat, lon, phone, verified_by, verified_on.
+- [ ] `data/facilities.json`: 3 hospitals + 2 open spaces, each with lat, lon, phone, verified_by, verified_on. Exits are added in T14.
 - [ ] Names filled in for the four roles in `docs/MASTER-PLAN-v3.md` §7.
 
 ## Gate 1: offline core, by Sun 2 Nov
@@ -55,6 +64,36 @@ Session opener, every time:
 
 - [ ] **T13 Classifier (separate branch, separate owner).** `POST /api/classify` called by the gateway after the receipt is returned, never before. Groq (model pinned in `.env.example` comment), strict JSON schema `{type, severity, landmark, confidence}`, validated; invalid or confidence < 0.6 → `"unclassified"`; keyword fallback when no key; 3 s timeout, one retry, 20 req/min pacing. Result stored on the report row and shown on the dashboard with confidence.
   Done when: key removed → every Tier 1 test still passes and dashboard shows "unclassified"; key present → a Bangla note gets a label within 5 s.
+
+## Added 3 Nov 2026 (plan §1a), after T13, in this order
+Tiers are dropped. Deadline 20 Nov (dates proposed in plan §1a, not final). Same rules: one task per session, test first, stop at Done-when.
+
+- [ ] **T14 Exits as destinations.** Add the ward's exit and assembly points to `data/facilities.json` with `type: "exit"`, lat, lon, source, verified date. T10 route offers the three nearest of any type. Data and test only; no new routing code.
+  Done when: an exit appears in the route list with its verified date; fixture test covers an exit being the nearest.
+
+- [ ] **T15 Medical ID.** `/id` screen and a `profile` store in `src/lib/queue.ts`: name, blood group, age, gender, conditions and allergies, relatives' phones, likely hiding places, optional photo, social links. Opens offline. Shows a line saying anyone holding the phone can read it. Strings in bn and en via `strings.ts`.
+  Done when: opens in airplane mode after force-close; a test proves no POST body contains anything except `name`, `blood_group`, `age`.
+
+- [ ] **T16 Profile in SOS.** Plan §1a contract change: optional SOS-only `name`, `blood_group`, `age` in the validator, the DB (schema version 3, old file still refused), `/api/reports` and the dashboard. SOS copies them from the profile when present. `device_id` still not returned.
+  Done when: curl SOS with the three fields is stored and returned by `/api/reports`; a hazard carrying them gets 400; byte-identical repeat receipts still hold.
+
+- [ ] **T17 Locate beacon.** `POST /api/alert/:id` (PIN) writes `locate_requested_at` and an event row in one transaction; repeat changes nothing; `GET /api/status/:id` returns it; dashboard "Locate" button on an SOS. The phone, while open, plays a tone and shows "A responder asked this phone to make a sound." with a Stop button. `state.ts` not edited.
+  Done when: wrong PIN gives 401; tone starts within one sync (5 s) with the app open; no UI text says "help is coming".
+
+- [ ] **T18 AI triage and brief.** On the gateway, after the receipt, never before: priority score with reasons, ranked dashboard list, bn and en situation brief linked to source rows, duplicate-SOS grouping, density of real reports by area. Every output labelled "AI suggestion". Builds on T13.
+  Done when: key removed → every earlier test still passes and the dashboard shows "unclassified"; key present → a ranked list and brief appear within 5 s.
+
+- [ ] **T19 Local model fallback.** Small model on the gateway for when there is no internet or key; confidence shown; keyword fallback if it fails. Dependency and model choice need the team lead's approval before install.
+  Done when: internet cut and key removed, a Bangla note still gets a label or "unclassified"; nothing on the SOS path waits for it.
+
+- [ ] **T20 Demo data.** `scripts/seed-demo.mjs` posts simulated SOS and hazard reports through the real API (no new dependency, Node fetch). Dashboard marks them SIMULATED. Saves demo output (screens and logs) for the video.
+  Done when: a seeded run shows every demo row labelled on the dashboard and none on a survivor's phone chips.
+
+- [ ] **T21 Demo shell.** `/demo`: two or three phone-shaped CSS frames (no new dependency), each an iframe of the real survivor routes with `?demo=1&phone=A|B|C`; the real `/dashboard` in a laptop frame with the demo PIN prefilled from the env; control bar with a per-phone network switch, a gateway on/off switch and a language toggle. `?phone=` namespaces the IndexedDB name and `device_id`. Permanent "SIMULATION" ribbon. Reconcile `src/lib/offline-queue.ts` with T06's `queue.ts` first; do not write a third queue.
+  Done when: two phones on one page keep separate queues and `device_id`s; switching a phone's network off leaves its chips unchanged; with `demo` absent the app behaves as before.
+
+- [ ] **T22 Scenario.** `src/demo/scenario.ts`: typed steps, each a real action (API POST, switch flip, verifier action with the demo PIN, caption). Play / Pause / Step, deterministic, re-runnable. "Reset demo" deletes only rows whose `app_version` starts with `demo`. Recorded AI example outputs, each labelled "AI suggestion (recorded example)"; live results labelled "(live)". `scripts/seed-demo.mjs` for bulk demo data (no new dependency).
+  Done when: the nine-step story in plan §1b runs end to end twice; reset leaves real rows untouched; with the network unplugged the map renders and AI shows "recorded example".
 
 ## Follow-ups from the T03 review (2 Nov 2026), not scheduled
 Optional findings the team lead chose not to fix yet. Each needs a failing test first when picked up.
