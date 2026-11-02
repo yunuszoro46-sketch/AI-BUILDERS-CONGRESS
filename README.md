@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, T04 prerequisites done (ward, facilities, map pack, glyphs).
+> Updated after every task. Last update: 3 Nov 2026, T04 built and checked in the browser on the laptop.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** T04, the map page. Its prerequisites are in: the Shyamoli demo ward, five facilities, the tile pack (`npm run map`), the style and the glyphs. The page itself is next. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
-**Next up:** the T04 page (`src/app/page.tsx`): MapLibre on the local pack, GPS dot and accuracy circle, banner over 100 m, long-press manual pin, SOS / Report / Route bar. Under the pivot it is checked in the browser on the laptop, not on a phone.
+**Working on:** nothing in progress. T04 (map page) is built and waits for the team lead's confirmation. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
+**Next up:** T05 as shrunk by the pivot (the map pack and glyphs are already served locally from `public/map`; what is left is showing the map build date on screen and confirming the map renders with the network unplugged), then T06, the one-tap SOS and its IndexedDB queue.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -32,7 +32,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 | T01 | Scaffold, pinned deps, `/api/hazards` stub | **Accepted** by the team lead on 2 Nov 2026 |
 | T02 | State machine (`src/lib/state.ts`) and chip texts | Committed, not accepted. Automated tests green. **Acceptance pending final review of plan section 4** |
 | T03 | Gateway API and SQLite | Built, then hardened in three audit batches, then reviewed (verdict: request changes) and the three blocking findings fixed in `017c40b..4394acf`. Second review in a fresh session (2 Nov): the three fixes re-proved, 55-mutation pass, curls and `npm run check` green, verdict **Approve**; six small follow-ups R8 to R13 in TASKS.md. Security review: no findings. `npm run check` passes (385 tests); the plan's four curls and three Done-when checks pass against the production build. **Not accepted**: awaiting the team lead and the Next.js expert's review of the critical files |
-| T04 | Map page | Not started. Needs ward bbox and a phone |
+| T04 | Map page | Built. Checked in Chromium on the laptop with simulated GPS (pivot): map, roads and English labels render from the local pack, GPS dot and accuracy circle, banner over 100 m, long-press pin, permission refused. **Awaiting confirmation** |
 | T05 | Offline pack (service worker, PMTiles) | Not started |
 | T06 | IndexedDB queue and one-tap SOS | Not started |
 | T07 | `sync()` and freshness strip | Not started. Finishing it passes Gate 1 |
@@ -45,6 +45,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 
 ### Done so far
 
+- T04 (built, awaiting confirmation): the survivor map at `/`. Renders the Shyamoli ward from `public/map` with zero requests leaving the laptop; blue dot and accuracy circle; banner when accuracy is worse than 100 m, while locating and when permission is refused; long-press (or right-click) drops a manual pin. The SOS button links to `/sos`, which does not exist until T06; Report and Route are disabled stubs. The UI labels are English in both languages until the Bangla is supplied in T12. Screenshots in `docs/screenshots/t04-*.png`.
 - T03 second review and security review, 2 Nov (review only, no code changed): a fresh reviewer re-proved the three blocking fixes (emptied `.env.example` fails 7 tests; matcher removed from `sw.ts` fails the build at `check-sw`; T02 wording matches `state.test.ts`), ran 55 single-condition mutations (42 caught, 2 equivalent, 11 survived, none a bug), the plan's four curls and checks A to C against the production build, and `npm run check` (385 tests). Verdict Approve, with follow-ups R8 to R13 in [docs/TASKS.md](docs/TASKS.md). A read-only security review of the same range found no HIGH or MEDIUM issues. Full record in [docs/test-log.md](docs/test-log.md).
 - T03 review fixes, 2 Nov (`017c40b..4394acf`, five small commits, nothing accepted): `.env.example` restored and guarded by a test after batch 1 had emptied it; `scripts/check-sw.mjs` runs after every `next build` and fails the build if the worker could cache `/api` (proved by deleting the matcher); TASKS.md T02 Done-when amended to "every illegal pair (11) plus unknown inputs" on the team lead's decision; `npm run check` added (`tsc`, lint, tests, build); the four optional findings are listed in TASKS.md as follow-ups R4 to R7. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 - Audit fixes, batch 3 of 3 (nothing here is accepted): stack packages are pinned to exact versions, with a test that rejects `^` and checks the lockfile agrees; the service-worker `/api` matcher now also covers bare `/api` and is tested, and the built `sw.js` was checked for it; `public/sw.js` is on the ESLint ignore list, so `npm run lint` now passes; placeholder 192 and 512 icons are in the manifest (a flat red square, replace before submission); unsupported methods answer 405 with `Allow` and `Cache-Control: no-store`, and each route answers `OPTIONS` itself.
