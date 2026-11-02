@@ -4,6 +4,7 @@ import { GET as getHazards } from "./hazards/route";
 import { POST as postReport } from "./report/route";
 import { GET as getStatus } from "./status/[id]/route";
 import { POST as postVerify } from "./verify/[id]/route";
+import { EDGE_A, EDGE_B } from "@/lib/__fixtures__/edges";
 
 // Batch 2 of the T01-T03 audit fixes: F-5 (event log), F-1 (clear per edge), F-11 (server_time).
 // Expected behaviour comes from plan section 4, "Gateway API contract" and "State machine contract".
@@ -27,7 +28,7 @@ const SOS = {
   lang: "bn",
   app_version: "0.1.0",
 };
-const hazard = (id: string, edge_id = "100-200-0", hazard_type = "blocked") => ({ ...SOS, id, kind: "hazard", hazard_type, edge_id });
+const hazard = (id: string, edge_id = EDGE_A, hazard_type = "blocked") => ({ ...SOS, id, kind: "hazard", hazard_type, edge_id });
 
 const BASE = "http://gateway.test";
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -59,7 +60,7 @@ afterEach(() => {
 describe("T14: Clear is per edge", () => {
   it("an edge with confirmed A and received B disappears from /api/hazards after one Clear", async () => {
     await report(hazard(A));
-    await report(hazard(B, "100-200-0", "flood"));
+    await report(hazard(B, EDGE_A, "flood"));
     await verify(A, { state: "confirmed" });
     expect((await hazards()).hazards).toHaveLength(1); // the edge is listed, as confirmed
 
@@ -104,12 +105,12 @@ describe("T14: Clear is per edge", () => {
 
   it("other edges and SOS reports are left alone", async () => {
     await report(hazard(A));
-    await report(hazard(C, "300-400-1", "flood"));
+    await report(hazard(C, EDGE_B, "flood"));
     await report(SOS);
     await verify(A, { state: "cleared", reason: "removed" });
     expect(stateOf(C)).toBe("received");
     expect(stateOf(D)).toBe("received");
-    expect((await hazards()).hazards.map((h: { edge_id: string }) => h.edge_id)).toEqual(["300-400-1"]);
+    expect((await hazards()).hazards.map((h: { edge_id: string }) => h.edge_id)).toEqual([EDGE_B]);
   });
 
   it("every cleared report on the edge gets the same reason and the same time", async () => {
@@ -138,7 +139,7 @@ describe("T14: Clear is per edge", () => {
     await verify(A, { state: "cleared", reason: "removed" });
     await report(hazard(E));
     expect(stateOf(E)).toBe("received");
-    expect((await hazards()).hazards).toMatchObject([{ edge_id: "100-200-0", state: "received", report_count: 1 }]);
+    expect((await hazards()).hazards).toMatchObject([{ edge_id: EDGE_A, state: "received", report_count: 1 }]);
     await verify(A, { state: "cleared", reason: "again" }); // A is already cleared: a repeat
     expect(stateOf(E)).toBe("received");
   });

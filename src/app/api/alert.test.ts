@@ -5,6 +5,7 @@ import { POST as postReport } from "./report/route";
 import { GET as getReports } from "./reports/route";
 import { GET as getStatus } from "./status/[id]/route";
 import { POST as postVerify } from "./verify/[id]/route";
+import { EDGE_A } from "@/lib/__fixtures__/edges";
 
 // T17: POST /api/alert/:id (PIN) asks a phone to make a sound. It sets locate_requested_at and writes
 // an event row in one transaction; a repeat changes nothing; it is not a state; state.ts is untouched.
@@ -17,7 +18,7 @@ const SOS = {
   id: SOS_ID, kind: "sos", device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-03T10:00:00Z",
   lat: 23.7691, lon: 90.3668, accuracy_m: 12, location_source: "gnss", lang: "bn", app_version: "0.1.0",
 };
-const HAZARD = { ...SOS, id: HAZ_ID, kind: "hazard", hazard_type: "blocked", edge_id: "1-2-0" };
+const HAZARD = { ...SOS, id: HAZ_ID, kind: "hazard", hazard_type: "blocked", edge_id: EDGE_A };
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>

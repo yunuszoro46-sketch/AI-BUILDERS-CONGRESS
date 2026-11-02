@@ -8,6 +8,7 @@ import { validateReport } from "@/lib/validate";
 import { GET as getHazards } from "./hazards/route";
 import { POST as postReport } from "./report/route";
 import { POST as postVerify } from "./verify/[id]/route";
+import { EDGE_A } from "@/lib/__fixtures__/edges";
 
 // Follow-ups R4, R5, R6, R8, R9, R10 from the T03 reviews (docs/TASKS.md). Each was picked up with a test first.
 
@@ -16,7 +17,7 @@ const base = {
   device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-03T10:00:00Z", lat: 23.7691, lon: 90.3668,
   accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0",
 };
-const H = (id: string, hazard_type: string, edge_id = "1-2-0") => ({ ...base, id, kind: "hazard", hazard_type, edge_id });
+const H = (id: string, hazard_type: string, edge_id = EDGE_A) => ({ ...base, id, kind: "hazard", hazard_type, edge_id });
 const ID = (n: number) => `3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e${String(n).padStart(4, "0")}`;
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>
@@ -76,7 +77,7 @@ describe("R6: /api/hazards with two reports on one edge", () => {
     await report(H(ID(2), "flood"));
     const rows = (await (await getHazards()).json()).hazards;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ edge_id: "1-2-0", hazard_type: "flood", state: "received", received_at: first, report_count: 2 });
+    expect(rows[0]).toMatchObject({ edge_id: EDGE_A, hazard_type: "flood", state: "received", received_at: first, report_count: 2 });
   });
   it("at the confirmed state, the confirmed reports decide the type and the time", async () => {
     await report(H(ID(1), "blocked"));

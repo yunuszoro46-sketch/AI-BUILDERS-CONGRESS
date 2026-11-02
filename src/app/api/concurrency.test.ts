@@ -8,6 +8,7 @@ import { saveReport } from "@/lib/reports";
 import { POST as postAlert } from "./alert/[id]/route";
 import { POST as postReport } from "./report/route";
 import { POST as postVerify } from "./verify/[id]/route";
+import { EDGE_A, REAL_EDGES } from "@/lib/__fixtures__/edges";
 
 // Retries and races. The phone sends at least once, so the gateway must give the same answer however many
 // times, and however close together, the same POST arrives. The report id is the idempotency key (plan section 4).
@@ -19,7 +20,7 @@ const base = {
 };
 const ID = (n: number) => `3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6f${String(n).padStart(4, "0")}`;
 const sos = (n: number, extra: object = {}) => ({ ...base, id: ID(n), kind: "sos", ...extra });
-const hazard = (n: number, edge_id = "1-2-0") => ({ ...base, id: ID(n), kind: "hazard", hazard_type: "blocked", edge_id });
+const hazard = (n: number, edge_id = EDGE_A) => ({ ...base, id: ID(n), kind: "hazard", hazard_type: "blocked", edge_id });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request("http://gateway.test" + p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
@@ -46,7 +47,7 @@ describe("duplicate report POSTs", () => {
     expect(count("select count(*) c from reports")).toBe(1);
   });
   it("20 different reports at once: 20 rows and 20 events, no loss", async () => {
-    const res = await Promise.all(Array.from({ length: 20 }, (_, i) => post(i % 2 ? hazard(i + 1, `e-${i}`) : sos(i + 1))));
+    const res = await Promise.all(Array.from({ length: 20 }, (_, i) => post(i % 2 ? hazard(i + 1, REAL_EDGES[i % REAL_EDGES.length]) : sos(i + 1))));
     expect(res.every((r) => r.status === 200)).toBe(true);
     expect(count("select count(*) c from reports")).toBe(20);
     expect(count("select count(*) c from report_events")).toBe(20);

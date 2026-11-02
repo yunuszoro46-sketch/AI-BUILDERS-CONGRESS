@@ -5,6 +5,7 @@ import { POST as postReport } from "./report/route";
 import { GET as getReports } from "./reports/route";
 import { GET as getStatus } from "./status/[id]/route";
 import { POST as postVerify } from "./verify/[id]/route";
+import { EDGE_A, EDGE_B } from "@/lib/__fixtures__/edges";
 
 // Expected behaviour comes from docs/MASTER-PLAN-v3.md section 4, "Gateway API contract (T03)".
 // Handlers are called directly with real Request objects against a real in-memory SQLite DB.
@@ -27,7 +28,7 @@ const SOS = {
   lang: "bn",
   app_version: "0.1.0",
 };
-const HAZARD = { ...SOS, id: ID2, kind: "hazard", hazard_type: "blocked", edge_id: "100-200-0" };
+const HAZARD = { ...SOS, id: ID2, kind: "hazard", hazard_type: "blocked", edge_id: EDGE_A };
 
 const BASE = "http://gateway.test";
 
@@ -222,7 +223,7 @@ describe("GET /api/hazards", () => {
     await report(SOS);
     const body = await (await hazards()).json();
     expect(body.hazards).toEqual([
-      { edge_id: "100-200-0", hazard_type: "blocked", state: "received", received_at: receipt.received_at, report_count: 1 },
+      { edge_id: EDGE_A, hazard_type: "blocked", state: "received", received_at: receipt.received_at, report_count: 1 },
     ]);
   });
 
@@ -250,9 +251,9 @@ describe("GET /api/hazards", () => {
 
   it("different edges are different rows", async () => {
     await report(HAZARD);
-    await report({ ...HAZARD, id: ID3, edge_id: "300-400-1", hazard_type: "flood" });
+    await report({ ...HAZARD, id: ID3, edge_id: EDGE_B, hazard_type: "flood" });
     const rows = (await (await hazards()).json()).hazards;
-    expect(rows.map((r: { edge_id: string }) => r.edge_id).sort()).toEqual(["100-200-0", "300-400-1"]);
+    expect(rows.map((r: { edge_id: string }) => r.edge_id).sort()).toEqual([EDGE_A, EDGE_B]);
   });
 
   it("T14: a cleared hazard is omitted", async () => {
@@ -330,7 +331,7 @@ describe("GET /api/reports: needs the PIN", () => {
     expect(body.reports.map((r: { id: string }) => r.id)).toEqual([ID2, ID1]);
     expect(body.reports[0]).toMatchObject({
       id: ID2, kind: "hazard", state: "cleared", cleared_reason: "removed",
-      created_at: "2026-11-02T10:00:00Z", edge_id: "100-200-0", hazard_type: "blocked",
+      created_at: "2026-11-02T10:00:00Z", edge_id: EDGE_A, hazard_type: "blocked",
     });
     expect(typeof body.reports[0].received_at).toBe("string");
   });
