@@ -52,9 +52,16 @@ The project is a laptop simulation (`/demo`), not real phones.
   Done when: report survives force-close and reaches the gateway; appears in `/api/hazards`.
 
 - [ ] **T09 Routing graph script.** `data/graph.py` (osmnx pinned, `bbox=(west, south, east, north)`, `network_type='walk'`), one undirected edge per segment with id `min(u,v)-max(u,v)-key`, output `public/graph.json`. `npm run graph` wraps it. Prints bbox, node and edge counts.
+  Extra (3 Nov, from the OpenRouteService review): copy the OSM tags `highway`, `surface`, `ford` and `incline` onto each edge in graph.json when present, unused by the router for now. Needs team lead OK before building.
   Done when: counts are sane for the ward; graph loads in the browser in < 1 s; a 20-node fixture `src/lib/__fixtures__/graph20.json` exists with hand-computed expected paths.
 
 - [ ] **T10 Dijkstra + route screen.** `src/lib/router.ts`: `buildRouter(graph, hazards)` with confirmed excluded, reported ×3, cost = len_m / 1.2 × p. Route button → three nearest from `facilities.json` with verified date → user picks → draw path. Fixed line: "Suggested route based on reports up to HH:MM. No route is guaranteed safe." If null: "No route avoids confirmed hazards. Showing shortest path with hazards marked." in grey. Rebuild router on `hazards-updated` event and redraw if the active route touches a changed edge.
+  Extra tests (3 Nov, from the OpenRouteService review; no new features):
+  - `buildRouter` returns a typed result: path (edge ids), `len_m`, `walk_time_s` (without penalties), and the hazards touched with state and age; or `null` when no route avoids confirmed hazards.
+  - A route that crosses a confirmed edge is never returned as the avoiding route.
+  - An unknown hazard edge id is reported in the result, never silently skipped (ties to R12).
+  - The cost multipliers (1, 3, excluded) live in one small function with its own test; automation cannot raise them beyond the contract.
+  - Snapping a start or destination to the nearest graph node refuses a snap farther than a stated limit and says so, rather than guessing.
   Done when: fixture tests pass (shortest, changed after confirm, null when boxed in, one-way confirm blocks both directions); reroute on a second phone in < 500 ms after sync.
 
 - [ ] **T11 Dashboard.** `/dashboard` client page: list newest first (SOS red, hazard amber), reuse map component with markers, status strip, 5 s poll of `/api/reports` with PIN from a prompt stored in sessionStorage. Buttons: Acknowledge (SOS), Confirm (hazard), Clear (hazard, requires one-word reason). Dashboard shows `created_at` and `received_at`; flags "phone clock ahead" if created > received + 5 min.
@@ -128,3 +135,6 @@ Follow-ups from the T03 second review (2 Nov 2026, fresh session; verdict Approv
 - [ ] One-page summary results table filled from test-log.
 - [ ] README: three-command run, demo script, test results, limitations, OSM attribution, license, video link.
 - [ ] Submit Thu 13 Nov.
+
+## Roadmap from the OpenRouteService review (3 Nov 2026), not scheduled, need team lead OK
+Avoid steps and fords; wheelchair profile (incline, kerb, width; Dhaka tag coverage unchecked); turn-by-turn steps; alternative routes; reachable-area maps. Rejected: hosted or self-hosted OpenRouteService (breaks invariant 3), suitability scores, green/quiet preferences, multi-stop planner, elevation. Source repo is GPL-3.0: ideas only, no code copied.
