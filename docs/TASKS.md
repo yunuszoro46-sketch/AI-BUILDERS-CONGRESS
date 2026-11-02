@@ -11,6 +11,7 @@ The project is a laptop simulation (`/demo`), not real phones.
 - Spikes S1, S2, S3 are **not applicable** (roadmap). The ward bbox, facilities and exits are still needed, chosen and verified from OpenStreetMap at the desk.
 - **T05** shrinks to: build the PMTiles pack and local glyphs, serve them from `public/map`, so the map renders with the laptop's network unplugged. No service-worker offline pack, no Download button as a deliverable.
 - **T19** (local model) is cut from the demo path. Roadmap unless the team lead asks.
+- **Backend first (team lead, 3 Nov 2026).** Top priority is a strong, readable, well-tested backend; the UI/UX is built later by another part of the team. Until told otherwise, work in this order, each as plain modules with tests and no new screens: the logic halves of T06 (`queue.ts`, device id, save) and T07 (`sync.ts`, `gatewayFetch()` seam), then T09 and T10 (graph and router), T16 and T17 (gateway fields and beacon), T18's gateway side, T20 (seed script). Screen work (`/sos`, `/mine`, `/report`, `/dashboard`, `/demo`, T08, T12 polish) is left for the UI team on top of these modules; its Done-whens are not part of backend acceptance. Each module gets a header comment saying what it owns, what it must not do, and how to extend it.
 - T07's `sync()` uses one `gatewayFetch()` seam so the demo can simulate a dead radio (T21).
 - Work order after Gate 1 is in plan §1b and this file; dates are proposed only.
 

@@ -20,7 +20,7 @@ One Next.js project holds all three parts:
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
 **Working on:** nothing in progress. T04 (map page) and T05 (map build date, offline render) are built and wait for the team lead's confirmation. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
-**Next up:** T06, the one-tap SOS and its IndexedDB queue (reconcile with `offline-queue.ts` first).
+**Next up:** backend first (team lead, 3 Nov): the logic halves of T06 and T07 as tested modules, then the graph and router, then the gateway-side items. Screens are left for the UI team. Order in `docs/TASKS.md` "Pivot overrides".
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks

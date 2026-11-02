@@ -39,3 +39,9 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Decision:** keep `clear` legal from `gateway` as well as `confirmed` (approved earlier for per-edge Clear, audit fix F-1). `TASKS.md` T02 now reads "every illegal state/event pair (11) plus unknown runtime inputs" instead of "at least 12 illegal transitions". The test comment in `src/lib/state.test.ts` matches.
 - **Why:** with `gateway + clear` legal there are exactly 11 illegal pairs, so the old wording could not be met by the transition table alone. Reverting would stop a verifier from dismissing an unconfirmed hazard and break per-edge Clear.
 - **Decided by:** team lead, after the T03 review (finding 3).
+
+## 2026-11-03 — Backend first, UI later
+
+- **Decision:** the top priority is a strong, readable backend (Next.js routes and `src/lib` modules) with tests, so no feature breaks. Screens are built later by another part of the team. The backend-first order is written in the "Pivot overrides" block of `docs/TASKS.md`.
+- **Why:** the UI team can only work safely on top of modules whose rules are already enforced and tested. Invariants 1 to 9 live in those modules.
+- **Decided by:** team lead (chose "Backend-first" from three options).
