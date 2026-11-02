@@ -1,0 +1,67 @@
+{
+  "seed": 1,
+  "gateway": "http://localhost:3196",
+  "at": "2026-11-02T21:23:54.529Z",
+  "posted": 14,
+  "failed": 0,
+  "verifier_done": 6,
+  "verifier_failed": 0,
+  "ids": [
+    {
+      "id": "e1111260-7793-429c-b582-018284ec61a0",
+      "kind": "sos"
+    },
+    {
+      "id": "1fc62771-eac1-4b3b-8caa-e70210de37e5",
+      "kind": "sos"
+    },
+    {
+      "id": "663ba3c1-f992-4191-a1e7-3c4dbd1442fb",
+      "kind": "sos"
+    },
+    {
+      "id": "930ff86d-a4dd-440e-ba73-b1f949ee5d6f",
+      "kind": "sos"
+    },
+    {
+      "id": "ae3059e4-3384-4c15-b563-d9607988cfe2",
+      "kind": "sos"
+    },
+    {
+      "id": "4d11960c-2e86-410c-a372-a3761985fbd9",
+      "kind": "sos"
+    },
+    {
+      "id": "9fd6f927-5fb0-46cb-b3ec-c49782a201e1",
+      "kind": "sos"
+    },
+    {
+      "id": "9baad505-aaef-47a4-bafc-9a671a738046",
+      "kind": "sos"
+    },
+    {
+      "id": "94c840a2-1596-422b-ad66-f92cf180dbf7",
+      "kind": "hazard"
+    },
+    {
+      "id": "d819658c-c793-4fe5-9d10-986999c94880",
+      "kind": "hazard"
+    },
+    {
+      "id": "b5366308-2dfd-4d15-b5df-c96747d6fe31",
+      "kind": "hazard"
+    },
+    {
+      "id": "c7561cf2-0336-408e-bbfc-e3b7eac7cbb6",
+      "kind": "hazard"
+    },
+    {
+      "id": "2203b8c9-eb7d-4b39-9dce-f51930a61477",
+      "kind": "hazard"
+    },
+    {
+      "id": "002e3a6f-7fc4-488a-bf8e-64450ac3583a",
+      "kind": "hazard"
+    }
+  ]
+}

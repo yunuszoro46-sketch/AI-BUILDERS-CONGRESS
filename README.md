@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, T17 (locate beacon, gateway and phone side) built and tested.
+> Updated after every task. Last update: 3 Nov 2026, T20 (demo seed script) built and tested.
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`), T16 (profile fields), T17 (locate beacon). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
-**Next up:** T18's gateway half (AI triage, needs a decision on the classifier), then T20 (seed script). Screens are left for the UI team.
+**Working on:** backend-first sequence (team lead, 3 Nov). Done so far: T06 logic (`queue.ts`), T07 logic (`sync.ts`), T09 (`npm run graph`, `public/graph.json`: 622 nodes, 856 edges, 54.6 km, 105 KB), T10 library (`router.ts`), T16 (profile fields), T17 (locate beacon), T20 (`scripts/seed-demo.mjs`). T04 and T05 wait for the team lead's confirmation. T03 waits for the team lead and the Next.js expert's review; T02 stays "committed, not accepted".
+**Next up:** nothing is left that is purely backend and unblocked. See "Blocked on" for what each remaining task waits for (T13 classifier owner and key for T18, desk-verified exits for T14, the UI team for screens). Waiting for the team lead's confirmations of T04 to T20.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -48,7 +48,7 @@ Full list with "Done when" for each: [docs/TASKS.md](docs/TASKS.md).
 | T17 | Locate beacon | Gateway and phone side built: `POST /api/alert/:id` (PIN, SOS only; repeat changes nothing; one `locate` event row; not a state, `state.ts` untouched), `/api/status` and `/api/reports` return `locate_requested_at`, phones store the request during `sync()` (`pendingLocate()`, `stopLocate()`). Schema is now version 4. Curl-checked on the production build. The tone, the message and the dashboard Locate button are screens, left for the UI team. Not accepted |
 | T18 | AI triage and brief | Not started |
 | T19 | Local model fallback | Cut from the demo path (roadmap) |
-| T20 | Demo data | Not started |
+| T20 | Demo data | Built: `node scripts/seed-demo.mjs` posts 14 simulated reports (8 SOS, 6 hazards on real graph edges) through the real API with Node fetch; with `VERIFIER_PIN` it also acknowledges, confirms, clears and asks one phone to locate. Every note starts with `SIMULATED: ` (`src/lib/simulated.ts` is what the dashboard checks). Deterministic: a second run adds nothing and receipts are byte-identical. Run against the production build twice (14 posted, 6 verifier actions, 0 failed; the PIN appears in no log). The SIMULATED label on the dashboard is a screen, left for the UI team. Not accepted |
 | T21 | Demo shell (`/demo`) | Not started (screen; left for the UI team) |
 | T22 | Scenario | Not started |
 
@@ -78,6 +78,11 @@ Everything a user would see: the map, SOS button, offline queue, sync, status ch
 - Team lead to decide on [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) (100-user test target, build log).
 - Team lead to confirm, by hand, what OpenStreetMap could not: the three hospitals' phone numbers (only one is in OSM), the Bangla names of Suhrawardy hospital and the two open spaces, that Shyamoli Park and the Iqbal Road ground are open ground and not fenced, and the Bangla spelling of the ward name. All are marked in `data/facilities.json` and `data/ward.json`.
 - Four role names in the plan, section 7.
+- **T18 (AI triage and brief)** builds on T13, the classifier, which is a separate branch and owner and needs a Groq key in `.env.local`. Not started. Decision for the team lead: build only the rule-based part now (priority score with reasons, duplicate-SOS grouping, density by area), labelled "automatic suggestion" and not "AI", or wait for T13.
+- **T14 (exits as destinations)** needs the ward's exit and assembly points verified at the desk from OpenStreetMap by a person; I did not invent any.
+- **T15, T08, T11, T12, T21 and the screens of T06, T07, T10, T16, T17, T20** are UI work, left for the UI team on top of the tested modules (`queue.ts`, `sync.ts`, `router.ts`, `graph.ts`, `simulated.ts`). T22 (scenario) waits for the demo shell.
+- T19 (local model) is cut from the demo path.
+- Team lead to confirm schema version 4 and the choice to keep polling an acknowledged SOS (docs/DECISIONS.md, 3 Nov).
 
 ### Key dates
 
