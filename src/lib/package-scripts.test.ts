@@ -11,6 +11,10 @@ describe("package.json scripts", () => {
     expect(pkg.scripts.check).toBe("tsc --noEmit && npm run lint && npm test && npm run build");
   });
 
+  it("map builds the offline map pack with data/build-map.sh", () => {
+    expect(pkg.scripts.map).toBe("bash data/build-map.sh");
+  });
+
   it("build runs the service-worker check after next build", () => {
     expect(pkg.scripts.build).toBe("next build && node scripts/check-sw.mjs");
   });

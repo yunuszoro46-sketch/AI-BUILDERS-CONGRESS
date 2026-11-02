@@ -1,0 +1,14 @@
+{
+  "ward": "shyamoli-demo",
+  "name": "Shyamoli (demo ward)",
+  "bbox": {
+    "west": 90.3594,
+    "south": 23.7614,
+    "east": 90.3742,
+    "north": 23.7768
+  },
+  "osm_extract_timestamp": "2026-11-01T17:13:56Z",
+  "built_at": "2026-11-02T20:03:23Z",
+  "pmtiles_bytes": 295419,
+  "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+}

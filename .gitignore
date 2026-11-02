@@ -52,3 +52,6 @@ next-env.d.ts
 public/sw.js
 public/sw.js.map
 public/swe-worker-*.js
+
+# python virtualenv for the map build tools (osmnx); see docs/TASKS.md desk work
+.venv/
