@@ -35,7 +35,9 @@ export function errorCode(err: unknown): string {
 // is our own mistake (TypeError, a thrown string, a plain Error). Both answer the same locked 503, so a phone
 // retries either way, but they are logged and counted separately so a bug is not mistaken for an outage.
 export type ErrorClass = "outage" | "defect";
-const OUTAGE_CODE = /^(QS_[A-Z0-9_]+|SQLITE_[A-Z0-9_]+|E[A-Z0-9]+)$/;
+// Only environmental SQLite results are outages (busy, locked, disk, file, corruption). SQLITE_ERROR (a missing
+// table or column, bad syntax), SQLITE_CONSTRAINT*, SQLITE_MISUSE and SQLITE_RANGE mean our own code is wrong.
+const OUTAGE_CODE = /^(QS_[A-Z0-9_]+|SQLITE_(BUSY|LOCKED|IOERR|FULL|CANTOPEN|READONLY|CORRUPT|NOTADB|PROTOCOL|NOMEM|INTERRUPT|NOLFS|AUTH)(_[A-Z0-9_]+)?|E[A-Z0-9]+)$/;
 
 export function classifyError(err: unknown): ErrorClass {
   try {

@@ -21,10 +21,18 @@ describe("classifyError", () => {
     expect(classifyError(new DbError("QS_DB_OPEN", "x"))).toBe("outage");
     expect(classifyError(new DbError("QS_OLD_SCHEMA", "x"))).toBe("outage");
     expect(classifyError(new GraphUnavailable())).toBe("outage");
-    expect(classifyError(sqliteError())).toBe("outage");
-    expect(classifyError(Object.assign(new Error("x"), { code: "SQLITE_BUSY" }))).toBe("outage");
+    for (const code of ["SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_IOERR", "SQLITE_IOERR_WRITE", "SQLITE_FULL", "SQLITE_CANTOPEN", "SQLITE_READONLY", "SQLITE_CORRUPT", "SQLITE_NOTADB"]) {
+      expect(classifyError(Object.assign(new Error("x"), { code })), code).toBe("outage");
+    }
     expect(classifyError(Object.assign(new Error("x"), { code: "ENOENT" }))).toBe("outage");
     expect(classifyError(Object.assign(new Error("x"), { code: "ENOSPC" }))).toBe("outage");
+  });
+  it("a mistake in our own SQL is a defect, not an outage (missing table or column, bad syntax, a constraint our code violated)", () => {
+    expect(sqliteError()).toMatchObject({ code: "SQLITE_ERROR" });
+    expect(classifyError(sqliteError())).toBe("defect");
+    for (const code of ["SQLITE_ERROR", "SQLITE_CONSTRAINT", "SQLITE_CONSTRAINT_CHECK", "SQLITE_MISUSE", "SQLITE_RANGE", "SQLITE_SCHEMA"]) {
+      expect(classifyError(Object.assign(new Error("x"), { code })), code).toBe("defect");
+    }
   });
   it("programming mistakes are defects", () => {
     expect(classifyError(new TypeError("x is undefined"))).toBe("defect");
@@ -77,16 +85,18 @@ describe("unavailable()", () => {
   it("counts outages and defects separately", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     unavailable("/r", new DbError("QS_DB_OPEN", "x"));
-    unavailable("/r", sqliteError());
+    unavailable("/r", Object.assign(new Error("x"), { code: "SQLITE_BUSY" }));
     unavailable("/r", new TypeError("x"));
-    expect(errorCounts()).toEqual({ outage: 2, defect: 1 });
+    unavailable("/r", sqliteError());
+    expect(errorCounts()).toEqual({ outage: 2, defect: 2 });
     resetErrorCounts();
     expect(errorCounts()).toEqual({ outage: 0, defect: 0 });
   });
   it("a hostile error object (throwing getters) cannot break the handler", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const hostile = new Proxy({}, { get() { throw new Error("no"); } });
     expect(unavailable("/r", hostile).status).toBe(503);
     expect(errorCounts().defect).toBe(1);
+    expect(err.mock.calls).toEqual([["[quakeshield] /r 503 DEFECT UNKNOWN #1"]]);
   });
 });

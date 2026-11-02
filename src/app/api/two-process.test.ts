@@ -213,6 +213,8 @@ describe("lock contention and crashes", () => {
     const first = ops(w)[0];
     expect(first.status).toBe(503);
     expect(JSON.parse(first.text!)).toEqual({ error: "unavailable" });
+    expect(first.ms).toBeGreaterThanOrEqual(4500); // it waited out the busy timeout first
+    expect(w.stderr()).toContain("[quakeshield] /api/report 503 SQLITE_BUSY"); // and was logged as an outage, not a defect
     expect(q("select count(*) c from reports")).toBe(0);
     // The phone retries the identical POST once the gateway is reachable again.
     const retry = startWorker("b", [postOp(sos(1))]);
