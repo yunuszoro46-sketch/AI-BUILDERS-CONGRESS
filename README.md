@@ -16,11 +16,11 @@ One Next.js project holds all three parts:
 
 ## Current status
 
-> Updated after every task. Last update: 3 Nov 2026, after the team lead's pivot (laptop simulation, tiers dropped, deadline 20 Nov) and the teammate's PR #1.
+> Updated after every task. Last update: 3 Nov 2026, T04 prerequisites done (ward, facilities, map pack, glyphs).
 
 **Stage:** Gate 1, offline core (due 2 Nov). 3 of 7 tasks built. T01 accepted by the team lead (2 Nov). T02 committed, not accepted. T03 built, audited, reviewed twice and curl-verified; its three blocking review findings are fixed and re-proved by a second reviewer, whose verdict is Approve. Security review: no HIGH or MEDIUM findings. Not accepted.
-**Working on:** nothing in progress. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
-**Next up:** T04, the map page. First it needs the ward chosen from OpenStreetMap, `data/ward.json`, and the map build tools (`osmium`, `tippecanoe`, `pmtiles`, `osmnx`), none of which exist yet. Under the pivot T04 is checked in the browser on the laptop, not on a phone.
+**Working on:** T04, the map page. Its prerequisites are in: the Shyamoli demo ward, five facilities, the tile pack (`npm run map`), the style and the glyphs. The page itself is next. T03 waits for the team lead's confirmation and the Next.js expert's review of the critical files (`state.ts`, `db.ts`, `reports.ts`, the report and verify routes, `sw.ts`); T02 stays "committed, not accepted" until the final review of plan section 4 (see "Blocked on").
+**Next up:** the T04 page (`src/app/page.tsx`): MapLibre on the local pack, GPS dot and accuracy circle, banner over 100 m, long-press manual pin, SOS / Report / Route bar. Under the pivot it is checked in the browser on the laptop, not on a phone.
 **Teammate PR #1:** `src/lib/offline-queue.ts` (254 lines) was merged on 2 Nov. It is not wired in and not tested, and it breaks invariants 1 to 3 (marks reports received on any HTTP 200, never persists to IndexedDB, own state names). T21 says to reconcile it with T06's `queue.ts` first; do not build on it as it is.
 
 ### Tasks
@@ -66,12 +66,8 @@ Everything a user would see: the map, SOS button, offline queue, sync, status ch
 - A decision on the `cleared` chip colour (none assigned yet).
 - Known limits after the audit fixes, for review: an unknown path under `/api/` still returns Next.js's HTML 404; five unused `/_next/static/chunks/app/api/*/route-*.js` files are precached (harmless, not API responses); `@types/better-sqlite3` was added to the dev dependencies without asking and is still there; the shared PIN and the lack of rate limits are as before; the shared PIN travels over plain HTTP; a hazard report queued before a Clear but synced after it reappears as `received`; no ward bounding-box check yet; `created_at` is only range-checked (2020 to 2099), so a phone whose clock is reset to before 2020 is refused with 400 and the phone marks that report malformed; no rate limit; the 100-simultaneous-users test is not part of the plan (see the amendment draft).
 - Team lead to decide on [docs/AMENDMENT-DRAFT.md](docs/AMENDMENT-DRAFT.md) (100-user test target, build log).
-- Desk work from the top of `docs/TASKS.md`, chosen and verified from OpenStreetMap (spikes S1 to S3 are roadmap under the pivot):
-  - The ward: three candidates are to be shortlisted for the team lead to pick
-  - `data/ward.json` (ward bounding box)
-  - `data/facilities.json` (3 hospitals, 2 open spaces; exits are added in T14)
-  - Map build tools installed
-  - Four role names in the plan, section 7
+- Team lead to confirm, by hand, what OpenStreetMap could not: the three hospitals' phone numbers (only one is in OSM), the Bangla names of Suhrawardy hospital and the two open spaces, that Shyamoli Park and the Iqbal Road ground are open ground and not fenced, and the Bangla spelling of the ward name. All are marked in `data/facilities.json` and `data/ward.json`.
+- Four role names in the plan, section 7.
 
 ### Key dates
 
@@ -102,6 +98,17 @@ npm run build && npm start -- -H 0.0.0.0 -p 3000
 
 - `npm run dev` is for layout work only. The service worker is off there, so never test offline behaviour on it.
 - The `/demo` page (T21) will run on `localhost`, which is a secure context, so no browser flag is needed. If you do try a real phone, service workers on plain HTTP need the Chrome flag `unsafely-treat-insecure-origin-as-secure` on that phone; that is roadmap, not a task.
+
+## Map build (done once; rerun only when the ward or the OSM data changes)
+
+The map is a real OpenStreetMap extract of the Shyamoli demo ward, served locally so it renders with no network.
+
+```bash
+npm run map path/to/bangladesh-latest.osm.pbf   # from https://download.geofabrik.de/asia/bangladesh.html
+npm run map                                     # rebuild from the committed data/ward.osm.pbf
+```
+
+Outputs: `public/map/ward.pmtiles` (295 KB, zoom 13 to 16), `public/map/build.json` (OSM data timestamp and build date, shown on screen), `public/facilities.json`. Tools, none needing root on Ubuntu 24.04: `osmium-tool` and `tippecanoe` via `apt-get download` + `dpkg -x` into `~/.local/quakeshield-tools/root` with wrapper scripts in `~/.local/quakeshield-tools/bin` (the build script adds that directory to `PATH` if present), the `pmtiles` CLI from the go-pmtiles GitHub release, and `osmnx` in `.venv` (`python3 -m venv .venv && .venv/bin/pip install osmnx`) for the routing graph in T09. Map data © OpenStreetMap contributors, ODbL. Glyphs: Noto Sans Regular, SIL OFL 1.1, Latin ranges only (`public/map/glyphs/LICENSE-fonts.txt`); tile labels are English/ASCII only, Bangla names go in HTML markers (plan B5). Known quirk: do not add a per-feature `tippecanoe.minzoom` in `data/osm-to-geojson.py`; tippecanoe 2.49 then keeps one feature per layer per tile.
 
 ## Working on this repo
 
