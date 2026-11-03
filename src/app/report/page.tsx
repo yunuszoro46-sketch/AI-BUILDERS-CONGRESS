@@ -3,7 +3,9 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { chipText, uiText } from "@/lib/strings";
+import { hhmmDhaka } from "@/lib/quake-view";
+import { aiView, boundsCentre, detectLang, type AiView, type Bounds } from "@/lib/report-view";
+import { uiText } from "@/lib/strings";
 
 const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: () => <div className="h-full w-full bg-canvas" /> });
 
@@ -26,12 +28,7 @@ function deviceId(): string {
 }
 
 type Done = { id: string; receivedAt: string };
-type AiView = "pending" | "ok" | "unclassified" | "unavailable" | "slow" | "check_failed";
 type AiWire = { status: "pending" | "ok" | "unavailable"; assessment?: { incident_type: string } };
-
-const aiView = (status: string | undefined, type: string | undefined): AiView =>
-  status === "ok" ? (type === "unclassified" ? "unclassified" : "ok") : status === "unavailable" ? "unavailable" : "pending";
-
 // AI-3b: after the save, the assessment runs on the server. This asks GET /api/incidents/:id every 1.5 s for up to
 // 45 s and only reports progress. The public never sees the AI's classification here; responders do.
 function useAssessmentProgress(id: string | null, first: AiView): AiView {
@@ -77,9 +74,9 @@ export default function ReportPage() {
   const [note, setNote] = useState("");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("unknown");
   const [people, setPeople] = useState<(typeof PEOPLE)[number]>("1");
-  const [lang, setLang] = useState<"en" | "bn">("en");
   const [where, setWhere] = useState<Where | null>(null);
-  const [phase, setPhase] = useState<"idle" | "saving" | "assessing">("idle");
+  const [phase, setPhase] = useState<"idle" | "saving">("idle");
+  const [bounds, setBounds] = useState<Bounds | null>(null);
   const [errors, setErrors] = useState<{ where?: string; what?: string; submit?: string; locate?: string }>({});
   const [done, setDone] = useState<Done | null>(null);
   const [firstAi, setFirstAi] = useState<AiView>("pending");
@@ -124,19 +121,17 @@ export default function ReportPage() {
       situation: category,
       people,
       ...(note.trim() ? { note: note.trim() } : {}),
-      lang,
+      lang: detectLang(note), // Bangla, English or mixed: read from the text, never asked
       app_version: "web-demo",
     };
     try {
-      const timer = setTimeout(() => setPhase((p) => (p === "saving" ? "assessing" : p)), 600);
       const res = await fetch("/api/submit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      clearTimeout(timer);
       if (res.status === 400) {
         const j = (await res.json()) as { reason?: string };
-        setErrors({ submit: t("report_refused", { reason: j.reason ?? "invalid" }) });
+        setErrors({ submit: t("rp_refused", { reason: j.reason ?? "invalid" }) });
         pending.current = null; // a refused report was never saved; the next try is a new report
       } else if (!res.ok) {
-        setErrors({ submit: t("report_failed") });
+        setErrors({ submit: t("rp_failed") });
       } else {
         const j = (await res.json()) as { receipt: { id: string; received_at: string }; assessment?: AiWire };
         setFirstAi(aiView(j.assessment?.status, j.assessment?.assessment?.incident_type));
@@ -144,7 +139,7 @@ export default function ReportPage() {
         pending.current = null;
       }
     } catch {
-      setErrors({ submit: t("report_failed") }); // a network failure changes nothing; retry is the same POST
+      setErrors({ submit: t("rp_failed") }); // a network failure changes nothing; retry is the same POST
     } finally {
       setPhase("idle");
     }
@@ -163,7 +158,7 @@ export default function ReportPage() {
         {header}
         <main className="mx-auto max-w-2xl space-y-4 p-4">
           <h2 className="text-xl font-bold">{t("rp_done_title")}</h2>
-          <p className="rounded-md bg-raised p-3 text-sm" data-testid="receipt">{chipText("gateway", "en", done.receivedAt)}</p>
+          <p className="rounded-md bg-raised p-3 text-sm" data-testid="receipt">{t("rp_saved_at", { time: hhmmDhaka(done.receivedAt) ?? "?" })}</p>
           <p className="text-sm">{t("report_id_label")}: <strong className="tabular break-all" data-testid="done-id">{done.id}</strong></p>
           <div role="status" aria-live="polite" data-testid="ai-progress" data-state={ai} className={`rounded-md p-3 text-sm ${ai === "unavailable" || ai === "check_failed" ? "bg-warn-bg text-warn-ink" : "bg-raised"}`}>
             <p className="flex items-center gap-2 font-medium">
@@ -193,9 +188,25 @@ export default function ReportPage() {
             <legend className="text-base font-semibold">{t("report_where")}</legend>
             <p id="where-hint" className="text-sm text-ink-muted">{t("rp_where_hint")}</p>
             <div className="h-64 overflow-hidden rounded-md border border-line-strong" data-testid="picker">
-              <MapView mode="picker" pin={where} onPick={(lat, lon) => { setWhere({ lat, lon, gnss: false, accuracy: null }); setErrors((x) => ({ ...x, where: undefined })); }} me={where?.gnss ? { lat: where.lat, lon: where.lon, accuracy_m: where.accuracy } : null} />
+              <MapView mode="picker" pin={where} onBounds={setBounds} onPick={(lat, lon) => { setWhere({ lat, lon, gnss: false, accuracy: null }); setErrors((x) => ({ ...x, where: undefined })); }} me={where?.gnss ? { lat: where.lat, lon: where.lon, accuracy_m: where.accuracy } : null} />
             </div>
-            <button type="button" onClick={locate} className="rounded-md border border-line-strong px-3 py-2 text-sm hover:bg-raised" id="use-location" data-testid="use-location">{t("report_use_location")}</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={locate} className="min-h-11 rounded-md border border-line-strong px-3 py-2 text-sm hover:bg-raised" id="use-location" data-testid="use-location">{t("report_use_location")}</button>
+              <button
+                type="button"
+                disabled={!bounds}
+                onClick={() => {
+                  const c = boundsCentre(bounds);
+                  if (!c) return;
+                  setWhere({ lat: c.lat, lon: c.lon, gnss: false, accuracy: null });
+                  setErrors((x) => ({ ...x, where: undefined }));
+                }}
+                className="min-h-11 rounded-md border border-line-strong px-3 py-2 text-sm hover:bg-raised disabled:opacity-60"
+                data-testid="pin-centre"
+              >
+                {t("rp_pin_centre")}
+              </button>
+            </div>
             <p className="text-sm text-ink-muted" data-testid="where-text" aria-live="polite">
               {where ? <><span className="tabular">{where.lat.toFixed(5)}, {where.lon.toFixed(5)}</span> · {where.gnss && where.accuracy !== null ? t("report_location_gnss", { m: Math.round(where.accuracy) }) : t("rp_where_manual")}</> : null}
             </p>
@@ -211,7 +222,7 @@ export default function ReportPage() {
             {errors.what && <p id="note-error" role="alert" className="text-sm font-semibold text-danger-ink" data-testid="what-error">{errors.what}</p>}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="category" className="block text-sm font-semibold">{t("rp_category")}</label>
               <select id="category" value={category} onChange={(e) => setCategory(e.target.value as typeof category)} className={input} data-testid="situation">
@@ -224,17 +235,10 @@ export default function ReportPage() {
                 {PEOPLE.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
-            <div>
-              <label htmlFor="lang" className="block text-sm font-semibold">{t("rp_language")}</label>
-              <select id="lang" value={lang} onChange={(e) => setLang(e.target.value as typeof lang)} className={input} data-testid="lang">
-                <option value="en">{t("lang_en")}</option>
-                <option value="bn">{t("lang_bn")}</option>
-              </select>
-            </div>
           </div>
 
           {errors.submit && <p role="alert" className="rounded-md bg-danger-bg p-3 text-sm text-danger-ink" data-testid="report-error">{errors.submit}</p>}
-          <p role="status" aria-live="polite" className="text-sm text-ink-muted" data-testid="progress">{phase === "saving" ? t("rp_saving") : phase === "assessing" ? t("rp_assessing") : ""}</p>
+          <p role="status" aria-live="polite" className="text-sm text-ink-muted" data-testid="progress">{phase === "saving" ? t("rp_saving") : ""}</p>
           <button type="submit" disabled={busy} className="w-full rounded-md bg-action py-3 text-lg font-bold text-action-ink disabled:opacity-60" data-testid="submit">
             {busy ? t("report_submitting") : t("report_submit")}
           </button>
