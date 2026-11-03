@@ -13,9 +13,14 @@ export function ageText(iso: string, nowMs: number): string {
   return uiText("age_days", "en", { n: Math.floor(min / (60 * 24)) }) ?? "";
 }
 
-// Colours for priority. No green anywhere: a low or unknown priority is never shown as "fine" (invariant 8).
-const COLORS: Record<Priority, string> = { urgent: "#b91c1c", high: "#ea580c", medium: "#ca8a04", low: "#2563eb", unknown: "#6b7280" };
-export const priorityColor = (p: Priority | null): string => COLORS[p ?? "unknown"];
+// Priority colours are design tokens (see globals.css), never hex literals. No green anywhere: a low or unknown priority
+// is never shown as "fine" (invariant 8). The map reads the same tokens at run time (readToken in map/tokens.ts).
+export const priorityToken = (p: Priority | null): string => `--qs-p-${p ?? "unknown"}`;
+export const priorityColor = (p: Priority | null): string => `var(${priorityToken(p)})`;
+// A letter on every marker and badge, so priority is never colour alone.
+const LETTERS: Record<Priority, string> = { urgent: "U", high: "H", medium: "M", low: "L", unknown: "?" };
+export const priorityLetter = (p: Priority | null): string => LETTERS[p ?? "unknown"];
+export const PRIORITY_RANK: Record<Priority, number> = { urgent: 4, high: 3, medium: 2, low: 1, unknown: 0 };
 
 // What the browser receives from /api/incidents and /api/submit. Kept here, free of server modules, so client
 // components can import it.

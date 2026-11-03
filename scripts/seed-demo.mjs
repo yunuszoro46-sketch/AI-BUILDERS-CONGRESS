@@ -1,6 +1,6 @@
 // Seeds a running gateway with simulated reports through the real API (T20). No dependencies: Node's fetch.
 //
-//   node scripts/seed-demo.mjs [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log]
+//   node scripts/seed-demo.mjs [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
 //   VERIFIER_PIN=... node scripts/seed-demo.mjs        # with the PIN it also acknowledges, confirms, clears, locates
 //
 // Every report's note starts with "SIMULATED: ", the only mark the report contract allows (device_id is never
@@ -121,7 +121,7 @@ async function call(fetchFn, url, init) {
 }
 
 /** Posts the seed through the API. Never throws; returns counts. The PIN is never put in the result. */
-export async function runSeed({ fetch: fetchFn = fetch, gateway, seed, pin }) {
+export async function runSeed({ fetch: fetchFn = fetch, gateway, seed, pin, assess = false }) {
   const root = gateway.replace(/\/$/, "");
   const out = { posted: 0, failed: 0, receipts: {}, verifier_done: 0, verifier_failed: 0, verifier_skipped: !pin, errors: [] };
   for (const r of seed.reports) {
@@ -129,6 +129,8 @@ export async function runSeed({ fetch: fetchFn = fetch, gateway, seed, pin }) {
     if (res.status === 200) {
       out.posted++;
       out.receipts[r.id] = res.text;
+      // --assess: the same report again through /api/submit, which is a repeat (same id) and so also runs the assessment.
+      if (assess) await call(fetchFn, `${root}/api/submit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
     } else {
       out.failed++;
       out.errors.push(`report ${r.id}: ${res.status === 0 ? "no answer" : "HTTP " + res.status}`);
@@ -164,7 +166,7 @@ async function main() {
   const seed = buildSeed({ graph, ward, seed: seedNo, now: new Date() });
   const pin = process.env.VERIFIER_PIN || undefined;
   console.log(`Seeding ${gateway}: ${seed.reports.length} simulated reports${pin ? ", with verifier actions" : " (set VERIFIER_PIN to also acknowledge, confirm, clear and locate)"}`);
-  const out = await runSeed({ gateway, seed, pin });
+  const out = await runSeed({ gateway, seed, pin, assess: args.includes("--assess") });
   console.log(`posted ${out.posted}, failed ${out.failed}` + (pin ? `, verifier done ${out.verifier_done}, failed ${out.verifier_failed}` : ""));
   for (const e of out.errors) console.log("  " + e);
   if (!args.includes("--no-log")) {

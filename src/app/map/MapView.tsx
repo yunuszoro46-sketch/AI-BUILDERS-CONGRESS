@@ -1,93 +1,98 @@
 "use client";
 
-import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
-import type {
-  GeoJSONSource,
-  Map as MapLibreMap,
-  MapMouseEvent,
-  MapTouchEvent,
-} from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap, MapGeoJSONFeature } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
-import {
-  accuracyBannerNeeded,
-  circlePolygon,
-  manualFix,
-  type Fix,
-} from "@/lib/location";
-import { priorityColor, type IncidentWire } from "@/lib/incident-view";
+import { parseGraph, type Graph } from "@/lib/graph";
+import type { Bounds } from "@/lib/incident-filter";
+import { effectivePriority } from "@/lib/incident-filter";
+import { PRIORITY_RANK, priorityLetter, priorityToken, type IncidentWire } from "@/lib/incident-view";
+import { circlePolygon } from "@/lib/location";
 import { mapBuildDate, parseMapBuild } from "@/lib/map-build";
 import { MAPLIBRE_WORKER_URL } from "@/lib/maplibre-worker";
-import { uiText, type Lang } from "@/lib/strings";
+import { ageText } from "@/lib/incident-view";
+import { uiText } from "@/lib/strings";
 import { WARD } from "@/lib/ward";
-import { IncidentDetail } from "../incidents/IncidentDetail";
-import { useIncidents } from "../incidents/useIncidents";
-import { useGeolocation } from "./useGeolocation";
+import { readToken } from "./tokens";
 
-// The ward map. Tiles, glyphs and style are local (public/map), so the base map needs no internet. Report markers
-// come from the gateway feed and are coloured by AI priority; they are unverified suggestions, never a safe-area claim.
+// The one ward map, used by the responder workspace (/incidents) and, in "picker" mode, by /report.
+// Tiles, glyphs and style are local (public/map), so the base map needs no internet. Report markers come from the
+// gateway feed, are coloured by AI priority and always carry a letter (colour is never the only signal). They are
+// unverified suggestions: nothing here says an area is safe. Hazard lines come from /api/hazards and the ward graph.
 
-const LONG_PRESS_MS = 600;
+const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
 let protocolRegistered = false;
-
 function registerPmtiles() {
   if (protocolRegistered) return;
   maplibregl.setWorkerUrl(MAPLIBRE_WORKER_URL);
-  const protocol = new Protocol();
-  maplibregl.addProtocol("pmtiles", protocol.tile);
+  maplibregl.addProtocol("pmtiles", new Protocol().tile);
   protocolRegistered = true;
 }
 
-function meFeatures(fix: Fix | null) {
-  if (!fix) return { type: "FeatureCollection" as const, features: [] };
-  const features: GeoJSON.Feature[] = [
-    {
+type HazardApi = { edge_id: string; hazard_type: string; state: "received" | "confirmed"; received_at: string; report_count: number };
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function incidentFeatures(list: IncidentWire[] | null) {
+  return {
+    type: "FeatureCollection" as const,
+    features: (list ?? []).map((i): GeoJSON.Feature => {
+      const p = effectivePriority(i);
+      return {
+        type: "Feature",
+        properties: { id: i.id, rank: PRIORITY_RANK[p], letter: priorityLetter(p), color: readToken(priorityToken(p)), hazard: i.kind === "hazard" ? 1 : 0 },
+        geometry: { type: "Point", coordinates: [i.lon, i.lat] },
+      };
+    }),
+  };
+}
+
+function hazardFeatures(graph: Graph | null, hazards: HazardApi[]) {
+  const edges = new Map(graph?.edges.map((e) => [e.id, e]) ?? []);
+  const features: GeoJSON.Feature[] = [];
+  for (const h of hazards) {
+    const e = edges.get(h.edge_id);
+    const u = e && graph?.nodes.get(e.u);
+    const v = e && graph?.nodes.get(e.v);
+    if (!e || !u || !v) continue; // a hazard whose street is missing from the graph is listed in the feed, not drawn
+    // geom already runs from node u to node v; a straight street has none
+    const coords = e.geom && e.geom.length >= 2 ? e.geom.map(([la, lo]) => [lo, la]) : [[u.lon, u.lat], [v.lon, v.lat]];
+    features.push({
       type: "Feature",
-      properties: { kind: "dot" },
-      geometry: { type: "Point", coordinates: [fix.lon, fix.lat] },
-    },
-  ];
-  if (fix.accuracy_m !== null) {
-    features.unshift({
-      type: "Feature",
-      properties: { kind: "accuracy" },
-      geometry: circlePolygon(fix.lat, fix.lon, fix.accuracy_m),
+      properties: { confirmed: h.state === "confirmed" ? 1 : 0, text: `Road ${h.hazard_type}: ${h.state === "confirmed" ? "confirmed by a verifier" : "reported, not verified"}, ${ageText(h.received_at, Date.now())} (${h.report_count} report${h.report_count === 1 ? "" : "s"})` },
+      geometry: { type: "LineString", coordinates: coords },
     });
   }
   return { type: "FeatureCollection" as const, features };
 }
 
-function incidentFeatures(list: IncidentWire[] | null) {
-  return {
-    type: "FeatureCollection" as const,
-    features: (list ?? []).map((i): GeoJSON.Feature => ({
-      type: "Feature",
-      properties: { id: i.id, color: priorityColor(i.assessment?.status === "ok" ? i.assessment.assessment.priority : null), hazard: i.kind === "hazard" ? 1 : 0 },
-      geometry: { type: "Point", coordinates: [i.lon, i.lat] },
-    })),
-  };
-}
+export type MapViewProps = {
+  mode?: "workspace" | "picker";
+  incidents?: IncidentWire[] | null;
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  onBounds?: (b: Bounds) => void;
+  showHazards?: boolean;
+  /** picker mode: the chosen spot, and the callback when the user taps the map */
+  pin?: { lat: number; lon: number } | null;
+  onPick?: (lat: number, lon: number) => void;
+  me?: { lat: number; lon: number; accuracy_m: number | null } | null;
+  stale?: boolean;
+  loading?: boolean;
+};
 
-export default function MapView({ lang = "bn" }: { lang?: Lang }) {
+export default function MapView({ mode = "workspace", incidents = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const pinMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [pin, setPin] = useState<Fix | null>(null);
   const [buildDate, setBuildDate] = useState<string | null>(null);
-  const geo = useGeolocation();
-  const { incidents, stale } = useIncidents();
-  const [selected, setSelected] = useState<string | null>(null);
-  const incidentsRef = useRef<IncidentWire[] | null>(null);
-  incidentsRef.current = incidents;
-  const t = (
-    key: Parameters<typeof uiText>[0],
-    vars?: Record<string, string | number>,
-  ) => uiText(key, lang, vars) ?? "";
+  const [hazardsFailed, setHazardsFailed] = useState(false);
+  // Latest props for handlers created once.
+  const live = useRef({ incidents, onSelect, onBounds, onPick, mode });
+  live.current = { incidents, onSelect, onBounds, onPick, mode };
 
-  // Create the map once.
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     registerPmtiles();
@@ -95,260 +100,206 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: "/map/style.json",
-      bounds: [
-        [west, south],
-        [east, north],
-      ],
-      fitBoundsOptions: { padding: 16 },
+      bounds: [[west, south], [east, north]],
+      fitBoundsOptions: { padding: 24 },
       minZoom: 12,
       maxZoom: 19,
       attributionControl: { compact: true },
     });
-    map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
-      "top-right",
-    );
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
     map.on("load", () => {
-      map.addSource("me", { type: "geojson", data: meFeatures(null) });
-      map.addLayer({
-        id: "me-accuracy",
-        type: "fill",
-        source: "me",
-        filter: ["==", ["get", "kind"], "accuracy"],
-        paint: { "fill-color": "#1d4ed8", "fill-opacity": 0.15 },
+      const ink = readToken("--qs-p-ink");
+      map.addSource("me", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "me-accuracy", type: "fill", source: "me", filter: ["==", ["get", "kind"], "accuracy"], paint: { "fill-color": readToken("--qs-action"), "fill-opacity": 0.15 } });
+      map.addLayer({ id: "me-dot", type: "circle", source: "me", filter: ["==", ["get", "kind"], "dot"], paint: { "circle-radius": 7, "circle-color": readToken("--qs-action"), "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
+
+      map.addSource("hazards", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      const haz = readToken("--qs-p-high");
+      map.addLayer({ id: "hazard-casing", type: "line", source: "hazards", paint: { "line-color": "#ffffff", "line-width": 9, "line-opacity": 0.9 } });
+      // Confirmed = solid and wide; reported = dashed and narrower. Style, not just colour, carries the state.
+      map.addLayer({ id: "hazard-confirmed", type: "line", source: "hazards", filter: ["==", ["get", "confirmed"], 1], paint: { "line-color": haz, "line-width": 6 } });
+      map.addLayer({ id: "hazard-reported", type: "line", source: "hazards", filter: ["==", ["get", "confirmed"], 0], paint: { "line-color": haz, "line-width": 4, "line-dasharray": [1.2, 1.2] } });
+
+      map.addSource("incidents", {
+        type: "geojson",
+        data: incidentFeatures(live.current.incidents),
+        cluster: true,
+        clusterRadius: 38,
+        clusterMaxZoom: 16,
+        clusterProperties: { maxRank: ["max", ["get", "rank"]] },
       });
-      map.addLayer({
-        id: "me-accuracy-line",
-        type: "line",
-        source: "me",
-        filter: ["==", ["get", "kind"], "accuracy"],
-        paint: {
-          "line-color": "#1d4ed8",
-          "line-width": 1.5,
-          "line-opacity": 0.6,
-        },
-      });
-      map.addLayer({
-        id: "me-dot",
-        type: "circle",
-        source: "me",
-        filter: ["==", ["get", "kind"], "dot"],
-        paint: {
-          "circle-radius": 7,
-          "circle-color": "#1d4ed8",
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": 2.5,
-        },
-      });
-      map.addSource("incidents", { type: "geojson", data: incidentFeatures(incidentsRef.current) });
-      map.addLayer({
-        id: "incident-markers",
-        type: "circle",
-        source: "incidents",
-        paint: {
-          "circle-radius": 9,
-          "circle-color": ["get", "color"],
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-width": ["case", ["==", ["get", "hazard"], 1], 4, 2],
-        },
-      });
-      map.on("click", "incident-markers", (e) => {
+      const rankColor = ["match", ["get", "maxRank"], 4, readToken("--qs-p-urgent"), 3, readToken("--qs-p-high"), 2, readToken("--qs-p-medium"), 1, readToken("--qs-p-low"), readToken("--qs-p-unknown")] as never;
+      map.addLayer({ id: "incident-clusters", type: "circle", source: "incidents", filter: ["has", "point_count"], paint: { "circle-radius": ["step", ["get", "point_count"], 17, 10, 22, 50, 28], "circle-color": rankColor, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
+      map.addLayer({ id: "incident-cluster-count", type: "symbol", source: "incidents", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Regular"], "text-size": 14, "text-allow-overlap": true }, paint: { "text-color": ink } });
+      map.addLayer({ id: "incident-selected", type: "circle", source: "incidents", filter: ["==", ["get", "id"], ""], paint: { "circle-radius": 20, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": readToken("--qs-focus"), "circle-stroke-width": 4 } });
+      map.addLayer({ id: "incident-points", type: "circle", source: "incidents", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 12, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": ["case", ["==", ["get", "hazard"], 1], 4, 2.5] } });
+      map.addLayer({ id: "incident-letters", type: "symbol", source: "incidents", filter: ["!", ["has", "point_count"]], layout: { "text-field": ["get", "letter"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ink } });
+
+      map.on("click", "incident-points", (e) => {
         const id = e.features?.[0]?.properties?.id;
-        if (typeof id === "string") setSelected(id);
+        if (typeof id === "string") live.current.onSelect?.(id);
       });
-      map.on("mouseenter", "incident-markers", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "incident-markers", () => (map.getCanvas().style.cursor = ""));
+      map.on("click", "incident-clusters", async (e) => {
+        const f = e.features?.[0] as MapGeoJSONFeature | undefined;
+        const clusterId = f?.properties?.cluster_id;
+        if (f === undefined || typeof clusterId !== "number") return;
+        const zoom = await (map.getSource("incidents") as GeoJSONSource).getClusterExpansionZoom(clusterId);
+        map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom, duration: prefersReducedMotion() ? 0 : 400 });
+      });
+      for (const layer of ["hazard-confirmed", "hazard-reported"]) {
+        map.on("click", layer, (e) => {
+          const text = e.features?.[0]?.properties?.text;
+          if (typeof text === "string") new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(e.lngLat).setText(text).addTo(map);
+        });
+      }
+      for (const layer of ["incident-points", "incident-clusters", "hazard-confirmed", "hazard-reported"]) {
+        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+      }
+      map.on("click", (e) => {
+        if (live.current.mode !== "picker") return;
+        live.current.onPick?.(e.lngLat.lat, e.lngLat.lng);
+      });
+      const emit = () => {
+        const b = map.getBounds();
+        live.current.onBounds?.({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() });
+      };
+      map.on("moveend", emit);
+      emit();
       setLoaded(true);
     });
 
-    // Long-press (mouse or touch) drops the manual pin at that point. Any movement cancels it.
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const cancel = () => {
-      if (timer) clearTimeout(timer);
-      timer = null;
-    };
-    const start = (e: MapMouseEvent | MapTouchEvent) => {
-      cancel();
-      const { lng, lat } = e.lngLat;
-      timer = setTimeout(() => {
-        timer = null;
-        setPin(manualFix(lat, lng, new Date()));
-      }, LONG_PRESS_MS);
-    };
-    map.on("mousedown", start);
-    map.on("touchstart", start);
-    for (const ev of [
-      "mousemove",
-      "mouseup",
-      "touchmove",
-      "touchend",
-      "dragstart",
-      "zoomstart",
-    ] as const)
-      map.on(ev, cancel);
-    map.on("contextmenu", (e: MapMouseEvent) => {
-      e.preventDefault();
-      setPin(manualFix(e.lngLat.lat, e.lngLat.lng, new Date()));
+    // The panel beside the map changes size with the window; keep the canvas in step.
+    // Until the person moves the map, a resize also re-fits the ward, so a large panel never leaves it small in the middle.
+    let touched = false;
+    const touch = (e: { originalEvent?: unknown }) => { if (e.originalEvent) touched = true; };
+    map.on("dragstart", touch);
+    map.on("zoomstart", touch);
+    const ro = new ResizeObserver(() => {
+      map.resize();
+      if (!touched) map.fitBounds([[west, south], [east, north]], { padding: 24, animate: false });
     });
-
+    ro.observe(containerRef.current);
     mapRef.current = map;
     return () => {
-      cancel();
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
     };
   }, []);
 
-  // Show when the map pack was built (T05). Silent if the file cannot be read.
   useEffect(() => {
-    fetch("/map/build.json")
-      .then((r) => r.json())
-      .then((j) => {
-        const b = parseMapBuild(j);
-        if (b) setBuildDate(mapBuildDate(b));
-      })
-      .catch(() => {});
+    fetch("/map/build.json").then((r) => r.json()).then((j) => { const b = parseMapBuild(j); if (b) setBuildDate(mapBuildDate(b)); }).catch(() => {});
   }, []);
 
-  // Draw the GNSS fix: dot and accuracy circle, always both when accuracy is known.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !loaded) return;
-    (map.getSource("me") as GeoJSONSource | undefined)?.setData(
-      meFeatures(geo.fix),
-    );
-  }, [geo.fix, loaded]);
-
-  // Draw the report markers whenever the feed changes. A failed refresh keeps the markers it had.
+  // Report markers: a failed refresh leaves the markers it had (the parent keeps the last list).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
     (map.getSource("incidents") as GeoJSONSource | undefined)?.setData(incidentFeatures(incidents));
   }, [incidents, loaded]);
 
-  // Draw or remove the manual pin.
+  // Selected marker ring, and fly to it.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    map.setFilter("incident-selected", ["==", ["get", "id"], selectedId ?? ""]);
+    const sel = selectedId ? incidents?.find((i) => i.id === selectedId) : null;
+    if (sel) map.easeTo({ center: [sel.lon, sel.lat], zoom: Math.max(map.getZoom(), 16), duration: prefersReducedMotion() ? 0 : 500 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, loaded]);
+
+  // Hazard overlay (existing /api/hazards + ward graph). An unreadable feed shows a notice, never "no hazards".
+  useEffect(() => {
+    if (!loaded || !showHazards) return;
+    let alive = true;
+    let graph: Graph | null = null;
+    const load = async () => {
+      try {
+        graph ??= parseGraph(await (await fetch("/graph.json")).json());
+        const res = await fetch("/api/hazards", { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { hazards: HazardApi[] };
+        if (!alive) return;
+        (mapRef.current?.getSource("hazards") as GeoJSONSource | undefined)?.setData(hazardFeatures(graph, body.hazards));
+        setHazardsFailed(false);
+      } catch {
+        if (alive) setHazardsFailed(true);
+      }
+    };
+    void load();
+    const timer = setInterval(load, 10_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [loaded, showHazards]);
+
+  // Picker pin and "me" dot.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    pinMarkerRef.current?.remove();
-    pinMarkerRef.current = null;
+    markerRef.current?.remove();
+    markerRef.current = null;
     if (pin) {
       const el = document.createElement("div");
       el.className = "qs-pin";
-      el.setAttribute("aria-label", t("manual_pin"));
-      pinMarkerRef.current = new maplibregl.Marker({
-        element: el,
-        anchor: "bottom",
-      })
-        .setLngLat([pin.lon, pin.lat])
-        .addTo(map);
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", "Chosen location");
+      markerRef.current = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([pin.lon, pin.lat]).addTo(map);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin]);
-
-  const current = incidents?.find((i) => i.id === selected) ?? null;
-
-  // Banner text: one line, always honest about what the location is.
-  let banner: { text: string; tone: "warn" | "info" } | null = null;
-  if (pin)
-    banner = {
-      text: `${t("manual_pin")}. ${t("manual_pin_hint")}`,
-      tone: "info",
-    };
-  else if (geo.status === "locating")
-    banner = { text: t("locating"), tone: "info" };
-  else if (geo.status === "denied")
-    banner = { text: t("location_denied"), tone: "warn" };
-  else if (
-    geo.status === "unsupported" ||
-    (geo.status === "unavailable" && !geo.fix)
-  )
-    banner = { text: t("no_fix"), tone: "warn" };
-  else if (geo.fix && accuracyBannerNeeded(geo.fix.accuracy_m)) {
-    banner = {
-      text: t("low_accuracy", { m: Math.round(geo.fix.accuracy_m ?? 0) }),
-      tone: "warn",
-    };
-  }
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    const features: GeoJSON.Feature[] = me ? [{ type: "Feature", properties: { kind: "dot" }, geometry: { type: "Point", coordinates: [me.lon, me.lat] } }] : [];
+    if (me && me.accuracy_m !== null) features.unshift({ type: "Feature", properties: { kind: "accuracy" }, geometry: circlePolygon(me.lat, me.lon, me.accuracy_m) });
+    (map.getSource("me") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features });
+    if (me && mode === "picker") map.easeTo({ center: [me.lon, me.lat], zoom: Math.max(map.getZoom(), 16), duration: prefersReducedMotion() ? 0 : 400 });
+  }, [me, loaded, mode]);
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f3f1ec]">
-      {/* The map gets its own area above the button bar, so its attribution and controls never sit on
-          top of a button. Inline position: maplibre-gl.css sets .maplibregl-map { position: relative },
-          which would override a Tailwind `absolute` class and collapse the map to zero height. */}
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={containerRef}
-          style={{ position: "absolute", inset: 0 }}
-          data-testid="map"
-          data-map-loaded={loaded ? "1" : "0"}
-          data-geo-status={geo.status}
-        />
-        {banner && (
-          <div
-            role="status"
-            data-testid="banner"
-            className={`absolute left-2 right-14 top-2 rounded-md px-3 py-2 text-sm shadow ${banner.tone === "warn" ? "bg-amber-100 text-amber-900" : "bg-white/95 text-gray-800"}`}
-          >
-            {banner.text}
-            {pin && (
-              <button
-                type="button"
-                className="ml-3 underline"
-                onClick={() => setPin(null)}
-              >
-                {t("clear_pin")}
-              </button>
-            )}
-          </div>
-        )}
-        {stale && (
-          <div role="status" data-testid="feed-stale" className="absolute bottom-7 left-2 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900">
-            Reports could not be refreshed. Markers show the last list received.
-          </div>
-        )}
-        {buildDate && (
-          <div
-            data-testid="map-built"
-            className="absolute bottom-1 left-2 rounded bg-white/80 px-1.5 text-[11px] text-gray-700"
-          >
-            {t("map_built", { date: buildDate })}
-          </div>
-        )}
-      </div>
-      {current && (
-        <div className="max-h-[55dvh] shrink-0 overflow-y-auto bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.15)]" data-testid="map-detail">
-          <IncidentDetail incident={current} onClose={() => setSelected(null)} />
+    <div className="relative h-full w-full bg-canvas">
+      <div
+        ref={containerRef}
+        style={{ position: "absolute", inset: 0 }}
+        role="application"
+        aria-label={mode === "picker" ? "Map. Tap to choose the location of the incident." : "Ward map with incident markers. Use the review queue to select incidents with the keyboard."}
+        data-testid="map"
+        data-map-loaded={loaded ? "1" : "0"}
+      />
+      {(!loaded || loading) && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-md bg-surface px-3 py-1.5 text-sm text-ink shadow-panel" data-testid="map-loading">
+          {t("map_loading")}
         </div>
       )}
-      <nav
-        data-testid="bottom-bar"
-        className="grid shrink-0 grid-cols-2 gap-2 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgba(0,0,0,0.15)]"
-      >
-        <Link
-          href="/report"
-          className="rounded-lg bg-blue-700 py-4 text-center text-lg font-semibold text-white active:bg-blue-800"
-          data-testid="btn-report"
-        >
-          {t("nav_report")}
-        </Link>
-        <Link
-          href="/incidents"
-          className="rounded-lg bg-gray-800 py-4 text-center text-lg font-semibold text-white active:bg-gray-900"
-          data-testid="btn-incidents"
-        >
-          {t("nav_incidents")}
-        </Link>
-      </nav>
+      {stale && (
+        <div role="status" data-testid="feed-stale" className="absolute bottom-8 left-3 max-w-[70%] rounded-md bg-warn-bg px-3 py-1.5 text-sm text-warn-ink shadow-panel">
+          {t("map_stale")}
+        </div>
+      )}
+      {hazardsFailed && showHazards && (
+        <div role="status" data-testid="hazards-failed" className="absolute bottom-16 left-3 max-w-[70%] rounded-md bg-warn-bg px-3 py-1.5 text-sm text-warn-ink shadow-panel">
+          {t("map_hazards_failed")}
+        </div>
+      )}
+      {buildDate && (
+        <div data-testid="map-built" className="absolute bottom-1 left-3 rounded-sm bg-surface/90 px-1.5 text-xs text-ink-muted">
+          {t("map_built", { date: buildDate })}
+        </div>
+      )}
       <style jsx global>{`
         .qs-pin {
-          width: 22px;
-          height: 22px;
+          width: 24px;
+          height: 24px;
           border-radius: 50% 50% 50% 0;
-          background: #b91c1c;
-          border: 2px solid #fff;
+          background: var(--qs-action);
+          border: 3px solid #fff;
           transform: rotate(-45deg);
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+          box-shadow: var(--shadow-panel);
+        }
+        .maplibregl-popup-content {
+          background: var(--qs-surface);
+          color: var(--qs-ink);
+          font-size: 14px;
         }
       `}</style>
     </div>

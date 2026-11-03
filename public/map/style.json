@@ -95,7 +95,7 @@
       "minzoom": 14,
       "paint": {
         "circle-radius": 4,
-        "circle-color": ["match", ["get", "class"], "hospital", "#c0392b", "police", "#2c5aa0", "fire_station", "#d35400", "#7f8c8d"],
+        "circle-color": ["match", ["get", "class"], "hospital", "#6f42b8", "police", "#2c5aa0", "fire_station", "#2f7f7a", "#7f8c8d"],
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 1.5
       }

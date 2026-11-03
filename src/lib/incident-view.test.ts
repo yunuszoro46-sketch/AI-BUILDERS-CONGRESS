@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageText, priorityColor } from "./incident-view";
+import { ageText, priorityColor, priorityLetter } from "./incident-view";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
 describe("ageText", () => {
@@ -15,10 +15,16 @@ describe("ageText", () => {
     expect(ageText("not a time", NOW)).toBe("");
   });
 });
-describe("priorityColor", () => {
-  it("gives every priority a colour, and unknown is grey, never green", () => {
-    for (const p of ["urgent", "high", "medium", "low", "unknown"] as const) expect(priorityColor(p)).toMatch(/^#[0-9a-f]{6}$/);
-    expect(priorityColor("low")).not.toBe("#16a34a");
+describe("priority tokens", () => {
+  it("every priority maps to a design token, and none is green", () => {
+    for (const p of ["urgent", "high", "medium", "low", "unknown"] as const) {
+      expect(priorityColor(p)).toBe(`var(--qs-p-${p})`);
+      expect(priorityLetter(p)).toMatch(/^[UHML?]$/);
+    }
     expect(priorityColor(null)).toBe(priorityColor("unknown"));
+    expect(priorityLetter(null)).toBe("?");
+  });
+  it("letters are all different, so colour is never the only signal", () => {
+    expect(new Set(["urgent", "high", "medium", "low", "unknown"].map((p) => priorityLetter(p as never))).size).toBe(5);
   });
 });
