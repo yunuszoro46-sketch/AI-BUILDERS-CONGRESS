@@ -30,11 +30,11 @@ describe("runAssessment: success", () => {
     expect(out.assessment).toEqual(goodRaw);
   });
   it("calls the provider once on success, with the input and an abort signal", async () => {
-    const assess = vi.fn(async () => goodRaw);
+    const assess = vi.fn<AiAssessmentProvider["assess"]>(async () => goodRaw);
     await runAssessment(provider(assess), input(), fast);
     expect(assess).toHaveBeenCalledTimes(1);
     expect(assess.mock.calls[0][0]).toEqual(input());
-    expect((assess.mock.calls[0] as unknown[])[1]).toMatchObject({ signal: expect.any(AbortSignal) });
+    expect(assess.mock.calls[0][1]).toMatchObject({ signal: expect.any(AbortSignal) });
   });
   it("accepts JSON text from a provider", async () => {
     const out = await runAssessment(provider(async () => JSON.stringify(goodRaw)), input(), fast);
@@ -195,6 +195,16 @@ describe("the mock provider (deterministic; used for demos, tests and seeded rep
     expect(out.assessment.evidence.length).toBeGreaterThan(0);
     expect(out.assessment.requires_human_review).toBe(true);
     expect(validateAssessment(out.assessment, { ownReportId: A, knownReportIds: new Set([A]) }).ok).toBe(true);
+  });
+  it("evidence starts and ends on whole words, never in the middle of a Bangla or English word", async () => {
+    const out = await ask({ text: "আমাদের এলাকার পুরোনো ভবনের পেছনের দেয়ালে বড় ফাটল দেখা দিয়েছে এবং ভেতরে অনেক মানুষ আছেন" });
+    const e = out.assessment.evidence[0].replace(/^Report says: /, "").replace(/\.$/, "");
+    expect(e).not.toMatch(/^[\u0981-\u0983\u09BC-\u09CD\u09D7]/u); // no stray vowel sign or virama first
+    const text = "আমাদের এলাকার পুরোনো ভবনের পেছনের দেয়ালে বড় ফাটল দেখা দিয়েছে এবং ভেতরে অনেক মানুষ আছেন";
+    for (const word of e.split(/\s+/)) expect(text.split(/\s+/)).toContain(word);
+    const en = await ask({ text: "We noticed yesterday evening that the north-facing wall of the old market building has a large crack running upward" });
+    const ee = en.assessment.evidence[0].replace(/^Report says: /, "").replace(/\.$/, "");
+    for (const word of ee.split(/\s+/)) expect("We noticed yesterday evening that the north-facing wall of the old market building has a large crack running upward".split(/\s+/)).toContain(word);
   });
   it("no text, or text it cannot read, is unclassified with unknown priority and says what is missing", async () => {
     for (const text of [null, "", "asdf qwer", "!!!"]) {

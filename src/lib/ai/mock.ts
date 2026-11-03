@@ -68,7 +68,13 @@ function classify(text: string | null): Match | null {
       const chars = [...text];
       const before = [...text.slice(0, m.index)].length;
       const word = [...m[0]].length;
-      let snippet = chars.slice(Math.max(0, before - WINDOW), before + word + WINDOW).join("").trim();
+      // A window of the reporter's own words around the keyword, trimmed back to whole words so it never starts or ends
+      // in the middle of a word (which breaks Bangla vowel signs).
+      let from = Math.max(0, before - WINDOW);
+      let to = Math.min(chars.length, before + word + WINDOW);
+      if (from > 0 && !/\s/.test(chars[from - 1])) while (from < before && !/\s/.test(chars[from - 1])) from++;
+      if (to < chars.length && !/\s/.test(chars[to])) while (to > before + word && !/\s/.test(chars[to])) to--;
+      let snippet = chars.slice(from, to).join("").trim();
       // Never repeat a reassuring or certain phrase from the reporter, only the keyword. The whole text is checked, not
       // just the window, because a window can cut a word in half and hide the phrase.
       if (findUnsafeClaim(text) || findUnsafeClaim(snippet)) snippet = m[0];
