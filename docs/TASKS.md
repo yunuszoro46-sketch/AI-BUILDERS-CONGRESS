@@ -156,8 +156,8 @@ Direction: an AI-assisted incident-triage demonstration on the existing gateway,
 Avoid steps and fords; wheelchair profile (incline, kerb, width; Dhaka tag coverage unchecked); turn-by-turn steps; alternative routes; reachable-area maps. Rejected: hosted or self-hosted OpenRouteService (breaks invariant 3), suitability scores, green/quiet preferences, multi-stop planner, elevation. Source repo is GPL-3.0: ideas only, no code copied.
 
 ## Public web version (team lead, 3 Nov 2026) — W1 to W7
-Web only, online with offline as fallback, for the public. Design reference: Sismik (layout and ideas only). Proposal and open questions: `docs/AMENDMENT-PUBLIC-WEB.md`. **Nothing below starts until the team lead signs off W1.**
-- [ ] **W1 Sign-off.** Team lead answers the six open questions in `docs/AMENDMENT-PUBLIC-WEB.md`; then `CLAUDE.md`, the plan (v5 section) and `design-system/quakeshield/MASTER.md` are updated to match.
+Web only, online with offline as fallback, for the public. Design reference: Sismik (layout and ideas only). Proposal and open questions: `docs/AMENDMENT-PUBLIC-WEB.md`. W1 approved 3 Nov 2026.
+- [x] **W1 Sign-off.** (approved by the team lead 3 Nov 2026; applied) Team lead answers the six open questions in `docs/AMENDMENT-PUBLIC-WEB.md`; then `CLAUDE.md`, the plan (v5 section) and `design-system/quakeshield/MASTER.md` are updated to match.
   Done when: the three files are edited and committed with the team lead's OK quoted in `docs/DECISIONS.md`.
 - [ ] **W2 Earthquake feed + map/list.** `src/lib/quakes.ts` (parse and validate the USGS GeoJSON feed, test first with a recorded fixture), `GET /api/quakes` (server fetch, 5 s timeout, last good copy kept, answers with `source` and `fetched_at`), `/quakes` with a map/list toggle, magnitude filter and source + age shown.
   Done when: with the network on, the list shows the latest quakes with source and "updated HH:MM"; with the network off, it shows the last copy and its age, never "no earthquakes".

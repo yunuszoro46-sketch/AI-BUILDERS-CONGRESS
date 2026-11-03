@@ -103,3 +103,9 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Decision (team lead, 3 Nov 2026, in chat):** a native app is not possible now, so QuakeShield is a fully web product. It may use the internet when available (live earthquake feeds), with offline as the fallback for saving and queueing reports. The audience is the public. The Sismik earthquake tracker is the design reference for layout and for four features: earthquake map + list, emergency screen, nearby assembly areas, earthquake detail + statistics.
 - **Not changed yet:** `CLAUDE.md`, the plan, the design system and the code. The proposed edits and six open questions (colours, light/dark, "I'm OK" wording, who confirms hazards, which feeds, plan v5) are in `docs/AMENDMENT-PUBLIC-WEB.md`. Tasks W1–W7 are in `docs/TASKS.md`.
 - **Kept:** the coordinator workspace, AI triage and review timeline stay in the repo; they are no longer the focus. Sismik is a reference for ideas only: no copied assets, branding or text.
+
+## 2026-11-03 — W1: public web version approved
+
+- **Decision:** the team lead approved `docs/AMENDMENT-PUBLIC-WEB.md` in chat ("approve"), accepting every proposal: magnitude on its own purple scale with blue assembly markers; public pages light by default; "I'm OK" / "আমি ঠিক আছি" instead of "safe"; only a verifier confirms hazards, the public only reports; USGS first, EMSC second; a Master Plan v5 section at the top of the plan file.
+- **Applied:** `CLAUDE.md` (intro, read-first, invariant 3 reworded, new invariant 10, working rule, layout, a "Public web version" section), plan v5 at the top of `docs/MASTER-PLAN-v3.md`, a plan v5 block at the top of `design-system/quakeshield/MASTER.md`. W1 ticked in `docs/TASKS.md`.
+- **Not changed:** `state.ts`, the report contract, chip texts, endpoints. The "I'm OK" string is added to `strings.ts` in W4, with a test.

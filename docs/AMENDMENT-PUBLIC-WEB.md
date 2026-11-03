@@ -1,6 +1,6 @@
 # Proposed amendment: public web version (3 Nov 2026)
 
-Status: **proposed, waiting for team lead sign-off.** Nothing in `CLAUDE.md`, the plan or the code has been changed by this file.
+Status: **approved by the team lead, 3 Nov 2026 ("approve"), with every proposal below as written.** Applied to `CLAUDE.md`, plan v5 (top of `docs/MASTER-PLAN-v3.md`) and `design-system/quakeshield/MASTER.md` in task W1.
 Decision record: `docs/DECISIONS.md`, entry "Public web version". Tasks: `docs/TASKS.md`, section "Public web version (W1–W7)".
 
 ## What was decided (team lead, 3 Nov 2026)
@@ -10,7 +10,7 @@ Decision record: `docs/DECISIONS.md`, entry "Public web version". Tasks: `docs/T
 4. **Design reference:** the Sismik earthquake tracker screenshots (layout and some features; ideas only, no copied assets, branding or text).
 5. **Features wanted:** earthquake map + list, emergency screen, nearby assembly areas, earthquake detail + statistics.
 
-## Proposed edits to CLAUDE.md (need explicit OK before applying)
+## Edits to CLAUDE.md (applied)
 - **Intro:** "Offline-first earthquake SOS and hazard app" → "Public earthquake web app for Dhaka: live earthquake map, emergency screen, nearby assembly areas and hazard reports. Uses the internet when available; reports and the emergency screen keep working offline."
 - **Invariant 3** stays, reworded: "The emergency screen and saving a report have zero dependency on the model, the gateway or the internet. Live earthquake data may need the internet; without it the page shows the last copy and its age."
 - **New invariant 10:** "Earthquake data always shows its source and when it was fetched. No connection never means no earthquakes."
@@ -27,7 +27,7 @@ Decision record: `docs/DECISIONS.md`, entry "Public web version". Tasks: `docs/T
 | W5 Assembly areas nearby | `public/facilities.json` (offline file) | Works fully offline | Never "safe area"; shows verified date. D6 (verified numbers, names) still blocks real data |
 | W6 Public hazard report | Existing queue + sync | Existing offline queue | Unchanged invariants 1, 2, 4 |
 
-## Open questions for the team lead
+## Questions answered (team lead approved each proposal)
 1. **Colours.** The design system says red/orange/yellow mean priority only and bans green. Earthquake magnitude needs its own scale. Proposal: magnitude shown by circle size and the number, on a separate purple scale; assembly markers stay blue, not green as in Sismik.
 2. **Light or dark.** Sismik is light; our design system is dark by default. Proposal: public pages light by default, following the system setting.
 3. **"I'm OK" status message.** Sismik has "I'm Safe". Our wording rules forbid "safe". Proposal: "I'm OK" / "আমি ঠিক আছি". The chip strings are locked, so this needs your OK.
