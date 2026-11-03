@@ -91,3 +91,9 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Why:** the AI should do the ambiguous work (reading Bangla, English and mixed text, estimating priority with evidence and uncertainty) while ordinary code keeps validation, state, auth and idempotency, so a model mistake can never change an authoritative report.
 - **Decided by:** team lead (direction, replacement of T13/T18, text-first, push to main); the assessment fields, the 0.6 confidence floor, the 20 calls a minute demo throttle and the 3-attempt cap are mine, proposed in the amendment for confirmation.
 
+
+## 2026-11-03 — One in-place migration (5 -> 6) for the human-review timeline
+
+- **Decision:** the gateway upgrades a schema 5 file to 6 in place, and only that. Every other version is still refused untouched. Earlier the team lead left a general migration runner out on purpose (additive hardening only); this is one narrow, tested step, not a runner.
+- **Why:** the human-review workflow needs a review status and an append-only timeline, and a coordinator should not lose existing reports to add them. The step is one transaction, idempotent, and rolls back to a working version 5 file on any failure (`src/lib/db.migration.test.ts`).
+- **Decided by:** the team lead, 3 Nov 2026, approving the Step 0 gap list ("ok"). The review status lives beside `reports.state` (which `state.ts` owns and is untouched), not inside it.

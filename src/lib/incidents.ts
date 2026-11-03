@@ -22,6 +22,7 @@ export type Incident = {
   note: string | null;
   lang: "bn" | "en";
   state: string;
+  review_status: string;
   assessment: StoredAssessment | null;
 };
 
@@ -33,7 +34,7 @@ export function listIncidents(db: Database.Database): Incident[] {
   const rows = db
     .prepare(
       `select id, kind, created_at, received_at, lat, lon, accuracy_m, location_source, people, situation,
-         hazard_type, edge_id, note, lang, state
+         hazard_type, edge_id, note, lang, state, review_status
        from reports order by received_at desc, rowid desc`,
     )
     .all() as Omit<Incident, "assessment">[];

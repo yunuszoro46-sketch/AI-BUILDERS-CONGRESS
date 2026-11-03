@@ -1,5 +1,6 @@
 import path from "node:path";
 import Database from "better-sqlite3";
+import { backfillTimeline } from "./review";
 
 // One SQLite connection per process, opened lazily on the first request (never at import or
 // build time). The path comes from DB_PATH; tests use ":memory:".
@@ -9,7 +10,25 @@ import Database from "better-sqlite3";
 
 // Bump when the schema changes. A database file from an older version is refused, never
 // silently replaced or emptied (plan section 4, "Operations").
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
+
+// The review timeline (version 6). Append-only: the database itself refuses UPDATE and DELETE. Written with `if not exists`
+// so the 5 -> 6 migration can be repeated safely.
+const TIMELINE = `
+create table if not exists incident_events (
+  id          integer primary key autoincrement,
+  incident_id text not null references reports (id),
+  type        text not null check (type in ('submitted', 'assessment_generated', 'assessment_unavailable', 'review_pending', 'human_reviewed', 'note_added', 'action_noted', 'closed')),
+  actor       text not null check (length(actor) between 1 and 60),
+  note        text check (note is null or length(note) <= 1000),
+  created_at  text not null
+);
+create index if not exists incident_events_incident on incident_events (incident_id, id);
+create trigger if not exists incident_events_no_update before update on incident_events
+begin select raise(abort, 'incident_events is append-only'); end;
+create trigger if not exists incident_events_no_delete before delete on incident_events
+begin select raise(abort, 'incident_events is append-only'); end;
+`;
 
 const SCHEMA = `
 create table reports (
@@ -37,6 +56,8 @@ create table reports (
   cleared_reason   text,
   locate_requested_at text,
   receipt          text not null,
+  -- where the report is in human review (version 6); changed only through review.ts, in the same transaction as an event
+  review_status    text not null default 'submitted' check (review_status in ('submitted', 'assessment_generated', 'review_pending', 'human_reviewed', 'action_noted', 'closed')),
   -- profile fields exist on an sos only (T16)
   check (kind = 'sos' or (name is null and blood_group is null and age is null)),
   -- an sos can only be received or acknowledged; a hazard can only be received, confirmed or cleared
@@ -87,7 +108,7 @@ create table assessments (
   primary key (report_id, report_version),
   check (status = 'ok' or failure_reason is not null)
 );
-`;
+` + TIMELINE;
 
 export class DbError extends Error {
   constructor(
@@ -118,14 +139,15 @@ export function checkJournalMode(mode: unknown, dbPath: string): void {
 
 // Read-only: decides what to do with the file before anything writes to it (R5). A file from another
 // schema version is refused here, so not even the journal mode in its header is changed.
-function schemaPlan(db: Database.Database): "ok" | "create" {
+function schemaPlan(db: Database.Database): "ok" | "create" | "migrate" {
   const version = db.pragma("user_version", { simple: true }) as number;
   if (version === SCHEMA_VERSION) return "ok";
+  if (version === 5) return "migrate"; // the only upgrade the gateway performs; every other version is refused
   const hasReports = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'reports'").get();
   if (version === 0 && !hasReports) return "create";
   throw new DbError(
     "QS_OLD_SCHEMA",
-    `database schema version ${version} does not match ${SCHEMA_VERSION}; move the file aside (there is no migration before the first accepted release)`,
+    `database schema version ${version} does not match ${SCHEMA_VERSION}; move the file aside (only 5 -> 6 is upgraded in place; move any other file aside)`,
   );
 }
 
@@ -133,6 +155,25 @@ function createSchema(db: Database.Database): void {
   db.exec("begin");
   try {
     db.exec(SCHEMA);
+    db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    db.exec("commit");
+  } catch (err) {
+    db.exec("rollback");
+    throw err;
+  }
+}
+
+// 5 -> 6, one transaction, safe to repeat: adds reports.review_status and the timeline, then builds the timeline of the
+// reports that already exist. If anything fails the file is left exactly as a working version 5 file.
+function migrate5to6(db: Database.Database): void {
+  db.exec("begin");
+  try {
+    const has = db.prepare("select 1 from pragma_table_info('reports') where name = 'review_status'").get();
+    if (!has) {
+      db.exec("alter table reports add column review_status text not null default 'submitted' check (review_status in ('submitted', 'assessment_generated', 'review_pending', 'human_reviewed', 'action_noted', 'closed'))");
+    }
+    db.exec(TIMELINE);
+    backfillTimeline(db);
     db.pragma(`user_version = ${SCHEMA_VERSION}`);
     db.exec("commit");
   } catch (err) {
@@ -164,6 +205,7 @@ export function getDb(): Database.Database {
     db.pragma("busy_timeout = 5000");
     db.pragma("foreign_keys = ON");
     if (plan === "create") createSchema(db);
+    if (plan === "migrate") migrate5to6(db);
   } catch (err) {
     db.close();
     throw err;

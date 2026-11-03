@@ -68,6 +68,22 @@ describe("POST /api/submit", () => {
     expect(count("reports")).toBe(0);
   });
 
+  it("with no assessment the timeline still says so once, and a human is still asked to review", async () => {
+    vi.stubEnv("AI_PROVIDER", "off");
+    await POST(req(report));
+    await POST(req(report)); // the same report again
+    const rows = getDb().prepare("select type, note from incident_events where incident_id = ? order by id").all(ID) as { type: string; note: string | null }[];
+    expect(rows.map((r) => r.type)).toEqual(["submitted", "assessment_unavailable", "review_pending"]);
+    expect(rows[1].note).toBe("not_configured");
+    expect((getDb().prepare("select review_status s from reports where id = ?").get(ID) as { s: string }).s).toBe("review_pending");
+  });
+
+  it("with the mock the timeline reads submitted, assessment generated, review pending", async () => {
+    await POST(req(report));
+    const types = (getDb().prepare("select type from incident_events where incident_id = ? order by id").all(ID) as { type: string }[]).map((r) => r.type);
+    expect(types).toEqual(["submitted", "assessment_generated", "review_pending"]);
+  });
+
   it("other methods answer 405 with Allow and no-store", async () => {
     const res = await GET();
     expect(res.status).toBe(405);

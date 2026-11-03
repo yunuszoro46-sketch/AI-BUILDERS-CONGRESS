@@ -82,9 +82,11 @@ describe("a successful assessment", () => {
   });
   it("the report itself is untouched", async () => {
     await post(sosReport(1, "fire next door"));
-    const before = JSON.stringify(getDb().prepare("select * from reports").all()) + JSON.stringify(getDb().prepare("select * from report_events").all());
+    // Every report column except review_status (which an assessment advances to review pending) and the whole audit trail.
+    const snap = () => JSON.stringify((getDb().prepare("select * from reports").all() as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "review_status")))) + JSON.stringify(getDb().prepare("select * from report_events").all());
+    const before = snap();
     await assess(ID(1));
-    expect(JSON.stringify(getDb().prepare("select * from reports").all()) + JSON.stringify(getDb().prepare("select * from report_events").all())).toBe(before);
+    expect(snap()).toBe(before);
   });
 });
 

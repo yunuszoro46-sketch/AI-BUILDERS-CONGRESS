@@ -1,3 +1,474 @@
+# QuakeShield — Current Scope Override
+
+> **This section overrides all conflicting content below.**
+>
+> **Updated:** 3 November 2026
+
+## Current product
+
+QuakeShield is a web-only earthquake incident-triage demonstration.
+
+Its purpose is to help rescue coordinators understand and prioritise messy citizen reports by using AI to extract evidence, uncertainty, missing information, and possible related incidents.
+
+The current users are:
+
+- victims and witnesses, who submit reports;
+- rescue coordinators, who review and prioritise reports;
+- field responders, who perform human verification.
+
+The AI is advisory only. Human responders remain responsible for verification and decisions.
+
+---
+
+## Do not discard this completed work
+
+The following existing work is valuable and must be preserved unless a direct conflict is proven.
+
+### Backend reliability
+
+Keep:
+
+- SQLite database access;
+- WAL and concurrency protections;
+- database schema validation;
+- request IDs;
+- `/api/health`;
+- `/api/ready`;
+- API error contracts;
+- request validation;
+- idempotency;
+- two-process concurrency tests;
+- CI checks;
+- linting;
+- type checking;
+- production build checks;
+- logging and failure handling;
+- strict `400`, `401`, `404`, `409`, `422`, `500`, and `503` behavior where already implemented.
+
+### Existing report and hazard foundations
+
+Keep and build on:
+
+- report persistence;
+- report IDs;
+- report status tracking;
+- report delivery status;
+- hazard persistence;
+- hazard status handling;
+- human-confirmed hazard states;
+- report event history;
+- gateway synchronization behavior;
+- existing request and response wire formats unless an additive change is required;
+- graph-backed `edge_id` validation;
+- canonical `min-max-key` edge format;
+- `public/graph.json`;
+- deterministic graph routing;
+- route tests;
+- map data and existing map rendering;
+- existing demo seed/reset tooling where useful.
+
+### Existing quality work
+
+Keep:
+
+- `docs/HANDOFF.md`;
+- `docs/TASKS.md`;
+- `CLAUDE.md`;
+- existing architecture decisions;
+- existing tests;
+- existing test fixtures;
+- existing CI configuration;
+- existing documentation of API contracts;
+- the deleted `src/lib/offline-queue.ts` decision;
+- the canonical queue decision where still needed by existing backend behavior.
+
+Do not rewrite stable backend behavior only to make it look newer.
+
+---
+
+## What changes
+
+The existing backend becomes the deterministic foundation around a new AI assessment layer.
+
+The flow is:
+
+```text
+victim or witness submits report
+        ↓
+existing validation and persistence
+        ↓
+AI assessment is requested once
+        ↓
+assessment is validated and stored separately
+        ↓
+responder dashboard displays the assessment
+        ↓
+map, routing, status, and delivery continue to use deterministic code
+```
+
+AI must not replace the existing report, hazard, routing, database, or state-machine contracts.
+
+AI adds interpretation. It does not become the source of truth.
+
+---
+
+## Keep, adapt, or remove
+
+### Keep unchanged
+
+Keep these unless tests prove they are unused:
+
+- server-side API foundation;
+- database and concurrency layer;
+- request validation;
+- report persistence;
+- hazard persistence;
+- report and hazard state transitions;
+- map graph;
+- route calculation;
+- health and readiness endpoints;
+- request IDs;
+- CI;
+- tests;
+- build scripts;
+- logging;
+- error handling;
+- seed data infrastructure.
+
+### Adapt
+
+Adapt these to support the new web AI flow:
+
+- report submission UI;
+- report dashboard;
+- map display;
+- report status display;
+- demo data;
+- report API response types;
+- documentation;
+- task list;
+- handoff documentation.
+
+Additive changes are preferred. Do not break existing API consumers without a documented migration.
+
+Add:
+
+- optional image metadata or image storage reference;
+- AI assessment status;
+- AI assessment result;
+- model/provider metadata;
+- evidence;
+- confidence;
+- missing information;
+- possible related report IDs;
+- human-review requirement.
+
+### Remove completely
+
+Remove mobile-only or unused functionality when repository search proves that it is not required by the current web demo:
+
+- native mobile-app claims;
+- PWA installation claims;
+- phone-device simulation;
+- real-device offline claims;
+- SOS PIN acknowledgement UI;
+- verifier PIN UI;
+- location-beacon UI;
+- phone-to-phone radio or mesh UI;
+- LoRa UI;
+- SMS UI;
+- victim phone profile or Medical ID UI;
+- phone-specific airplane-mode demos;
+- phone reconnect animations;
+- device-specific rescue flows;
+- automatic location-beacon requests;
+- AI chat pretending to be emergency services;
+- automatic rescue dispatch;
+- automatic safe-zone declarations;
+- automatic report merging;
+- unused duplicate queue implementations;
+- unused future-roadmap code that is not called by the web demo.
+
+Do not delete a module only because its filename sounds mobile-specific. First search all imports, tests, route references, scripts, and documentation references.
+
+Delete only after:
+
+```text
+repository search shows no required references
+→ tests are updated
+→ documentation is updated
+→ build passes
+→ no active web flow depends on it
+```
+
+If existing backend code is retained only for future capability, move it out of the active plan and label it:
+
+```text
+Future capability — not part of the current web demo
+```
+
+---
+
+## SOS PIN decision
+
+The SOS PIN acknowledgement workflow is out of current scope.
+
+Do not:
+
+- modify it;
+- repair it;
+- add new UI for it;
+- include it in the demo;
+- include it in acceptance criteria;
+- describe it as a current feature.
+
+Existing PIN-related backend code may remain temporarily if removing it would risk the stable API or database contracts. If it is unused by the web demo and safe to remove without breaking retained contracts, remove it in a separate cleanup change.
+
+The current product is not blocked by PIN functionality.
+
+---
+
+## Offline and queue decision
+
+The current product is a web demonstration, not a mobile offline product.
+
+Do not claim:
+
+- reliable device offline operation;
+- background mobile sync;
+- service-worker emergency delivery;
+- phone restart survival;
+- radio or mesh delivery;
+- rescue communication without network access.
+
+Keep an existing queue only if it is required for the current browser report-submission flow or existing tested backend behavior.
+
+If the queue is only a phone-specific implementation and has no active web dependency:
+
+1. remove its imports and tests;
+2. remove its mobile documentation;
+3. remove it;
+4. keep the canonical server persistence path;
+5. use deterministic demo mode when the AI provider is unavailable.
+
+Never maintain two queue implementations.
+
+---
+
+## AI addition
+
+Add an isolated server-side AI assessment module.
+
+The AI assessment must contain:
+
+```ts
+type IncidentAssessment = {
+  incident_type:
+    | "building_damage"
+    | "road_blockage"
+    | "fire"
+    | "injury"
+    | "possible_trapped_people"
+    | "utility_damage"
+    | "other"
+    | "unclassified";
+
+  priority:
+    | "urgent"
+    | "high"
+    | "medium"
+    | "low"
+    | "unknown";
+
+  confidence: number;
+  evidence: string[];
+  missing_information: string[];
+  possible_related_report_ids: string[];
+  recommended_human_action: string;
+  requires_human_review: true;
+};
+```
+
+The assessment must be stored separately from the authoritative report and hazard state.
+
+The AI may:
+
+- interpret messy text;
+- understand Bangla, English, and mixed language;
+- interpret optional images;
+- identify visible evidence;
+- identify possible incident type;
+- identify uncertainty;
+- identify missing information;
+- suggest possible related reports;
+- recommend human review.
+
+The AI may not:
+
+- confirm hazards;
+- clear hazards;
+- declare buildings safe;
+- declare buildings unsafe;
+- dispatch rescue;
+- diagnose injury;
+- change report state;
+- calculate routes;
+- calculate distances;
+- replace human verification.
+
+---
+
+## Current acceptance target
+
+The first complete vertical slice is:
+
+```text
+submit report
+→ persist report using existing backend
+→ assess once with AI or deterministic mock
+→ validate assessment
+→ persist assessment
+→ display evidence and uncertainty
+→ display missing information
+→ display human-review requirement
+→ show report on existing map
+→ show existing deterministic status and route behavior
+```
+
+The demo must prove that the old reliable backend is still working while the new AI layer adds useful interpretation.
+
+---
+
+## Migration order
+
+Work in this order:
+
+### Step 1 — Repository inventory
+
+Search before changing:
+
+```bash
+git status
+git log --oneline -10
+rg -n "SOS|PIN|offline|service.?worker|device|beacon|LoRa|mesh|SMS|Medical ID|airplane|PWA|mobile" .
+rg -n "report|hazard|route|graph|queue|sync|health|ready|concurrency" src app docs scripts
+```
+
+Create a table:
+
+| Area | Decision |
+|---|---|
+| Backend foundation | Keep |
+| Report persistence | Keep |
+| Hazard and map foundation | Keep |
+| Deterministic routing | Keep |
+| AI assessment | Add |
+| Victim report form | Adapt |
+| Responder dashboard | Adapt |
+| Mobile-only code | Remove if unused |
+| SOS PIN workflow | Exclude; remove if safely unused |
+| Phone offline simulation | Remove from active product |
+| Duplicate unused queue | Remove |
+| Future integrations | Move to future scope |
+
+### Step 2 — Protect existing contracts
+
+Run the current tests before changing anything.
+
+Do not change stable contracts unless the new report-assessment feature requires an additive extension.
+
+### Step 3 — Remove obsolete active references
+
+Update:
+
+- `README.md`;
+- `CLAUDE.md`;
+- `docs/HANDOFF.md`;
+- `docs/TASKS.md`;
+- this plan;
+- active UI copy;
+- demo scripts.
+
+Remove current claims about:
+
+- mobile apps;
+- real-device offline support;
+- SOS PIN acknowledgement;
+- verifier actions;
+- beacons;
+- phone mesh;
+- rescue dispatch.
+
+### Step 4 — Add the AI layer
+
+Implement:
+
+- provider interface;
+- deterministic mock provider;
+- schema validation;
+- safe fallback;
+- assessment persistence;
+- provider timeout;
+- bounded retries;
+- token-aware caching.
+
+### Step 5 — Connect existing UI
+
+Reuse the existing:
+
+- report flow;
+- dashboard;
+- map;
+- status display;
+- route display.
+
+Add AI assessment panels rather than rebuilding the application.
+
+### Step 6 — Delete unused code
+
+After the new web flow passes, delete only code that:
+
+- has no active imports;
+- has no required tests;
+- has no active route dependency;
+- is not needed for retained API compatibility;
+- belongs exclusively to removed mobile/PIN/device behavior.
+
+### Step 7 — Verify
+
+Run:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Also run the existing concurrency, API, graph, route, and browser tests.
+
+---
+
+## Definition of success
+
+The work is successful when:
+
+- existing backend reliability remains intact;
+- existing report persistence remains intact;
+- existing hazard and routing behavior remains intact;
+- old unused mobile/PIN/device functionality is no longer part of the active product;
+- no duplicate queue or abandoned implementation remains active;
+- victims can submit reports through the web;
+- rescue coordinators can review AI-assisted assessments;
+- AI evidence and uncertainty are visible;
+- human review remains authoritative;
+- provider failure does not lose the report;
+- the demo does not make unsafe claims;
+- token and provider costs are controlled;
+- the final repository has one clear product direction.
+
+---
+
 #  some updates in the plan
 # QuakeShield Master Plan v4
 

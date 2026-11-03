@@ -28,7 +28,9 @@ function counting(inner: AiAssessmentProvider = createMockProvider()) {
   return { p, calls };
 }
 const insert = (r: never) => saveReport(getDb(), r);
-const dump = (table: string) => JSON.stringify(getDb().prepare(`select * from ${table} order by rowid`).all());
+// review_status is the one report column a stored assessment is allowed to advance (schema 6: submitted -> review pending);
+// every other column, and the whole audit trail, must stay byte for byte the same.
+const dump = (table: string) => JSON.stringify((getDb().prepare(`select * from ${table} order by rowid`).all() as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "review_status"))));
 
 beforeEach(() => { closeDb(); resetAssessLimiter(); });
 afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
@@ -234,9 +236,9 @@ describe("the assessments table", () => {
     expect(() => put(row())).toThrow(/constraint|unique/i);
     expect(() => put(row({ report_version: 2 }))).not.toThrow();
   });
-  it("the schema is version 5 and a version 4 file is refused untouched", () => {
-    expect(SCHEMA_VERSION).toBe(5);
-    expect(getDb().pragma("user_version", { simple: true })).toBe(5);
+  it("the schema is version 6 and a version 4 file is refused untouched", () => {
+    expect(SCHEMA_VERSION).toBe(6);
+    expect(getDb().pragma("user_version", { simple: true })).toBe(6);
     closeDb();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qs-v4-"));
     const file = path.join(dir, "old.db");

@@ -7,7 +7,7 @@ const mk = (id: string, over: Partial<IncidentWire> & { priority?: string; type?
   const hasA = status !== undefined || over.assessment !== undefined;
   return {
     id, kind: "sos", created_at: "2026-11-03T10:00:00Z", received_at: "2026-11-03T10:00:00Z", lat: 23.77, lon: 90.37, accuracy_m: 0,
-    location_source: "manual", people: null, situation: null, hazard_type: null, edge_id: null, note: null, lang: "en", state: "received",
+    location_source: "manual", people: null, situation: null, hazard_type: null, edge_id: null, note: null, lang: "en", state: "received", review_status: "submitted",
     assessment: hasA ? { report_id: id, status: status ?? "ok", assessment: { incident_type: type, priority, confidence: conf, evidence: [], missing_information: [], possible_related_report_ids: [], recommended_human_action: "", requires_human_review: true } as never, provider: "mock", model: "m", failure_reason: null, cached: false, assessed_at: null } : null,
     ...rest,
   };

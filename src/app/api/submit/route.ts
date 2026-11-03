@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { isKnownEdge } from "@/lib/graph-edges";
 import { badRequest, json, methodNotAllowed, optionsHandler, readJsonBody, unavailable } from "@/lib/http";
 import { findReceipt, saveReport } from "@/lib/reports";
+import { noteAssessmentUnavailable } from "@/lib/review";
 import { validateReport } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -39,8 +40,10 @@ export async function POST(req: Request) {
         maxPerMinute: Number.isInteger(perMinute) && perMinute > 0 ? perMinute : undefined,
       });
       assessment = resultWire(id, result);
+      if (assessment.status === "unavailable" && result.kind !== "stored" && result.kind !== "limit_reached") noteAssessmentUnavailable(db, id, assessment.failure_reason ?? "unavailable");
     } catch {
       assessment = unavailableWire(id, "assessment_error");
+      try { noteAssessmentUnavailable(db, id, "assessment_error"); } catch { /* the save already succeeded; the timeline note is best effort here */ }
     }
     return json({ receipt: JSON.parse(receiptText), assessment });
   } catch (err) {

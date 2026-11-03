@@ -32,3 +32,9 @@ There is no idempotency table: the report `id` is the idempotency key and the re
 ## Adding a version
 
 Bump `SCHEMA_VERSION`, change `SCHEMA`, add a test in `src/app/api/` that a fresh database has the new column and that the previous version is refused, update this table and plan section 4. Any breaking change needs the team lead's approval first.
+
+## Version 6 (3 Nov 2026): review status and the incident timeline
+
+- `reports.review_status` (`submitted | assessment_generated | review_pending | human_reviewed | action_noted | closed`, default `submitted`), changed only by `src/lib/review.ts`, in the same transaction as an event. It is separate from `reports.state`, which `state.ts` still owns.
+- `incident_events` (`id, incident_id, type, actor, note, created_at`), append-only: triggers make the database refuse UPDATE and DELETE. Types: `submitted, assessment_generated, assessment_unavailable, review_pending, human_reviewed, note_added, action_noted, closed`.
+- **The only in-place upgrade is 5 -> 6** (`migrate5to6` in `db.ts`): one transaction, safe to repeat, builds the timeline of existing reports from what is stored (real times, marked "backfilled by the schema 6 migration"), and leaves the file a working version 5 file if anything fails. Every other version is still refused untouched. See `docs/DECISIONS.md`.
