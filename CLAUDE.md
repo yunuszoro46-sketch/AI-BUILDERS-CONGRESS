@@ -1,16 +1,18 @@
 # QuakeShield
 
-Public earthquake web app for Dhaka: live earthquake map, emergency screen, nearby assembly areas and hazard reports.
-Web only (no native app). Uses the internet when available; the emergency screen and saving a report keep working offline.
-One Next.js codebase: public site at `/` (opens `/quakes`), API at `/api/*`, coordinator workspace at `/incidents` (built, no longer the focus).
-Current direction: plan v5 at the top of `docs/MASTER-PLAN-v3.md` and `docs/AMENDMENT-PUBLIC-WEB.md` (team lead, 3 Nov 2026).
+AI-assisted earthquake incident triage for Dhaka: messy Bangla, English and mixed reports become structured, explainable,
+uncertainty-aware assessments that help human responders decide what to review first. AI is advisory; a human decides.
+Web only (no native app, no PWA install flow). One Next.js codebase: public report form at `/report`, responder workspace
+at `/incidents` (the product), API at `/api/*`, public earthquake pages at `/quakes` (supporting context).
+Current direction: plan v6 at the top of `docs/MASTER-PLAN-v3.md` (project owner, 4 Nov 2026). Plan v5 (public web) is history.
 Design reference: the Sismik earthquake tracker, for layout and ideas only. No copied assets, branding or text.
 Deadline extended to Thu 20 Nov 2026 (the team lead's 3 Nov decision; freeze and test dates are proposed in plan §1a, not final). Final onsite Sat 26 Dec 2026.
 
 ## Read first, every session
 - `docs/MASTER-PLAN-v3.md` — the plan. Section 3 is the feature list, section 4 the locked contracts, section 6 the tests.
 - `docs/TASKS.md` — the ordered task list. Work one task at a time, top to bottom. Never skip ahead.
-- Plan v5 (top of the plan file) and the "Public web version" block in `docs/TASKS.md` win over all older text, including plan §1a, §1b and the "Pivot overrides" block.
+- Plan v6 (top of the plan file) and the "AI triage first" block at the top of `docs/TASKS.md` win over all older text, including plan v5, plan §1a, §1b and the "Pivot overrides" block.
+- Scope freeze (plan v6): no real provider, `/briefing`, dispatch, safety prediction, early warning, SOS PIN, PWA install, chatbot or auto-merge until AI-8 is done.
 
 ## Invariants — never violate, never "improve"
 1. Only the Save action writes state `saved`. Only `sync()` writes `gateway`, and only when the response body has `node === "gateway"`.
@@ -60,7 +62,7 @@ docs/                 MASTER-PLAN-v3.md, TASKS.md, test-log.md, eval.md
 - `npm test` — vitest. Must be green before every commit.
 - `npm run graph` — rebuild `public/graph.json` from `data/ward.osm.pbf`.
 
-## Public web version (plan v5)
+## Public earthquake pages (built under plan v5; supporting context under plan v6)
 - Earthquake feed: USGS GeoJSON first, EMSC second, others roadmap. Fetched server-side by `GET /api/quakes`; the device keeps the last copy. Say "latest" or "updated HH:MM", never "real-time".
 - Magnitude uses circle size, the number and its own purple scale. Red, orange and yellow still mean priority only; no green anywhere.
 - Public pages are light by default and follow the device setting.

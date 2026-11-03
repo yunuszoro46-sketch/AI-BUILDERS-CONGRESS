@@ -128,3 +128,9 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Why not the alternatives:** waiting in the request makes a reporter's confirmation depend on the AI (up to two 8 s attempts with a real provider); a client-triggered second request depends on the tab staying open; a new job queue is more than this needs.
 - **Reliability:** the task never throws; failures are recorded on the timeline with a code. A crash or throttle can leave a report unassessed, so every run also completes up to 2 other missed reports (newest first, attempt cap and throttle still apply). Once-per-version, the 3-attempt cap and the in-process one-at-a-time rule are unchanged (`assessments.ts`). Checked on `next start`. Tests replace the runner through one seam and await every task.
 - **Changed contract:** the first `/api/submit` answer for a new report has `assessment: {report_id, report_version, status: "pending"}` instead of a finished assessment. A repeat returns the stored assessment. `GET /api/incidents/:id` is new and read only.
+
+## 2026-11-04 — Plan v6: AI incident triage is the product
+
+- **Decision (project owner, 4 Nov 2026, in chat, answering four questions on the final master build prompt):** "Adopt, update docs first"; "Extend the one contract" (`uncertainty` and `summary` join `IncidentAssessment`, no second contract); "Yes, hedge-aware mock"; AI-3b "Accepted, go on to AI-4".
+- **Effect:** plan v6 at the top of `docs/MASTER-PLAN-v3.md` replaces plan v5 as the direction. `CLAUDE.md` intro and read-first lines point to plan v6. `docs/TASKS.md` has a new top block: AI-4, AI-5, AI-6, AI-8, then a real provider. W4–W8 are parked; W2 and W3 stay as supporting context.
+- **Not changed:** the invariants, the report object, chip texts, `state.ts`, endpoints, and every reliability behaviour already built.

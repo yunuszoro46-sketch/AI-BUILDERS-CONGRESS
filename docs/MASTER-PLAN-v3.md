@@ -1,3 +1,43 @@
+# QuakeShield Master Plan v6 — AI incident triage first
+
+> **This section overrides all conflicting content below**, including plan v5 (public web) and plan v4.
+> **Approved:** the project owner in chat, 4 Nov 2026 ("Adopt, update docs first"), with the final master build prompt.
+
+## One story
+QuakeShield turns messy multilingual earthquake reports into structured, explainable, uncertainty-aware triage that
+helps human responders decide what to review first. AI is advisory; a trained human decides.
+
+## Users
+Residents, witnesses and victims submit reports at `/report` (no PIN, no login). Rescue coordinators and reviewers work
+in `/incidents`. The public earthquake pages (`/quakes`, `/quakes/[id]`, 14-day statistics) stay as supporting context.
+
+## The pipeline (must be visible in the product)
+Multilingual report → validation and persistence → automatic AI assessment (after the save) → contract validation →
+confidence floor and unsafe-claim screen → evidence, uncertainty, missing information → possible related reports
+(never auto-merged) → priority queue → map and incident card → human review.
+
+## Task order (details in `docs/TASKS.md`)
+1. **AI-3b** automatic assessment after the save — built 4 Nov, accepted.
+2. **AI-4** report experience: progress, saved receipt, pending, complete, unavailable, fallback, human-review line.
+3. **AI-5** incident intelligence: contract gains `uncertainty` and `summary` (one contract, prompt `triage-v2`,
+   schema 7), hedge-aware deterministic mock, "Why this assessment?" panel, related-report suggestions with reasons,
+   human-review controls (T3 passphrase, T4 UI) with AI and human visibly separate.
+4. **AI-6** map for triage: priority markers, unverified / human-reviewed labels, map-list sync, no safe-area claim.
+5. **AI-8** judge-ready browser proof, including a simulated AI failure.
+Only after AI-8: a real provider (Gemini) as an isolated task.
+
+## Scope freeze (not now)
+Real Gemini, local model, `/briefing`, automatic dispatch, building-safety prediction, early warning, sensors,
+countdowns, SOS PIN, native app, PWA install flow, mesh / LoRa / beacon / SMS claims, profile or medical ID,
+new chart or map architecture, new queue architecture, auto-merging, chatbot, marketing landing page.
+W4–W8 (emergency screen, places, public shell, "I'm trapped") are parked as roadmap.
+
+## Not changed
+Invariants 1–10, the report object, chip texts, `state.ts`, the endpoints and clock rules in section 4 below, and
+every reliability behaviour already built (idempotency, receipts, WAL, migrations, throttle, attempt cap, fallback).
+
+---
+
 # QuakeShield Master Plan v5 — Public web version
 
 > **This section overrides all conflicting content below**, including the "Current Scope Override" and Master Plan v4.
