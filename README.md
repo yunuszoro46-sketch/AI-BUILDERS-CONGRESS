@@ -1,14 +1,16 @@
 # QuakeShield
 
-Offline-first earthquake SOS and hazard app for one Dhaka ward (AI Builders Congress, Climate Shield challenge).
+Public earthquake web app for Dhaka (AI Builders Congress, Climate Shield challenge): a latest-earthquakes map and list, an emergency screen, nearby assembly areas and hazard reports. Web only, no native app.
 
-> **Read this first.** The backend and the data layer are built and heavily tested. **Almost none of the screens are built.** The project cannot be demonstrated end to end yet: the map works, but there is no SOS screen, no hazard screen, no dashboard and no `/demo` page. Section 3 says exactly what exists, section 5 what comes next and who should do it.
+> **Current direction (plan v5, team lead, 3 Nov 2026).** The authoritative plan is **plan v5**, at the top of [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md), with [docs/AMENDMENT-PUBLIC-WEB.md](docs/AMENDMENT-PUBLIC-WEB.md) and tasks W1 to W8 in [docs/TASKS.md](docs/TASKS.md). `CLAUDE.md` already follows it. **Built so far on this direction: W1 (sign-off, accepted) and W2 (4 Nov): `GET /api/quakes` (USGS feed, last good copy kept) and the `/quakes` page with a list/map toggle, a magnitude filter, source and updated time, and a saved copy on the device; browser-checked on the production build, awaiting the team lead's confirmation.** W3 to W8 are not started. The notes below describe earlier directions (the offline SOS app, the `/demo` laptop simulation, AI-first incident triage). They are kept as history and as built foundation, and where they disagree with plan v5, plan v5 wins.
+
+> **Earlier note (written before plan v5).** The backend and the data layer are built and heavily tested. **Almost none of the screens are built.** The project cannot be demonstrated end to end yet: the map works, but there is no SOS screen, no hazard screen, no dashboard and no `/demo` page. Section 3 says exactly what exists, section 5 what comes next and who should do it.
 >
-> Scope since 3 Nov 2026: the final demo is an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not real phones. It runs on the real gateway API and the real state machine. Real-phone testing is roadmap.
+> Earlier scope (3 Nov 2026, before plan v5): the final demo was to be an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not real phones. It runs on the real gateway API and the real state machine. Real-phone testing is roadmap.
 
-*Last updated: 3 Nov 2026 (later): the first visible slice is built and browser-checked (see "Vertical slice" below). Earlier: the team lead chose the AI-first triage direction and AI slice 1 (contract, provider boundary with a mock, assess endpoint) was built. Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 4 Nov 2026, after W2 (earthquake feed, `GET /api/quakes`, `/quakes` list and map; plan v5 is the current direction). Before that, 3 Nov 2026 (later): the first visible slice is built and browser-checked (see "Vertical slice" below). Earlier: the team lead chose the AI-first triage direction and AI slice 1 (contract, provider boundary with a mock, assess endpoint) was built. Update this file in the same commit as any task that changes what is done or what is next.*
 
-> **Direction change (3 Nov 2026, team lead).** The authoritative plan is now **Master Plan v4**, at the top of [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md): a web-only, AI-first earthquake **incident-triage** demonstration for rescue coordinators. Where this README still describes the offline-first SOS app, the PWA or the PIN flow, plan v4 wins; those parts are kept as built foundation, not as the current demo, and this README is due a rewrite to match (follow-up). `CLAUDE.md` has not been updated yet ([docs/AMENDMENT-AI-TRIAGE.md](docs/AMENDMENT-AI-TRIAGE.md) lists the edits and one open question). **AI built so far: the assessment contract, a server-side provider boundary with a deterministic mock (not a real model), and `POST /api/assess/:id`. No real model is connected, there are no AI screens yet, and nothing AI-related has been browser-tested.**
+> **Earlier direction change (3 Nov 2026, team lead; the product definition was superseded by plan v5 later the same day).** The plan was then **Master Plan v4**, at the top of [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md): a web-only, AI-first earthquake **incident-triage** demonstration for rescue coordinators. Where this README still describes the offline-first SOS app, the PWA or the PIN flow, plan v4 wins; those parts are kept as built foundation, not as the current demo, and this README is due a rewrite to match (follow-up). `CLAUDE.md` has not been updated yet ([docs/AMENDMENT-AI-TRIAGE.md](docs/AMENDMENT-AI-TRIAGE.md) lists the edits and one open question). **AI built so far: the assessment contract, a server-side provider boundary with a deterministic mock (not a real model), and `POST /api/assess/:id`. No real model is connected, there are no AI screens yet, and nothing AI-related has been browser-tested.**
 
 > **Responder workspace (3 Nov 2026, browser-checked on `npm run build && npm start` with `AI_PROVIDER=mock`).** `/` now redirects to `/incidents`: a map-first workspace with the ward map filling most of the screen, a review queue with filters (AI priority, incident type, status, confidence, only-in-map-view), marker clustering, hazard lines from `/api/hazards`, a legend, and a selected-incident panel (priority and verification state, what happened, where, why the AI said so, uncertainty, what is missing, similar reports, suggested human step, original report and timeline collapsed). `/report` is a public form with a tap-to-place map, validation, progress and a success state with the report ID; it saves through `POST /api/submit`, which saves like `/api/report` and then runs the **deterministic mock** assessment on the server. The design system is in [design-system/quakeshield/MASTER.md](design-system/quakeshield/MASTER.md) with tokens in `src/app/globals.css`. Nothing on screen confirms, clears or dispatches anything; there is no SOS, Route or PIN screen. **Not built:** real Gemini, `/briefing`, the after-save auto-hook (AI-3b), image upload (the backend has no image field), a routing screen (the router is library code only), review/assignment controls (no backend for them). Run it with `AI_PROVIDER=mock` in `.env.local`; `node scripts/seed-demo.mjs --assess` loads simulated reports with assessments. Open question: `/api/incidents` and `/api/submit` have no PIN.
 
@@ -71,7 +73,7 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 
 | | |
 |---|---|
-| Stage | Backend and data layer built; UI not started; Gate 1 browser check ("3 queued reports turn blue within 30 s") **not yet run** because the screens do not exist |
+| Stage | Plan v5 (public earthquake web app): W1 accepted; W2 (feed and `/quakes`) built 4 Nov, awaiting browser confirmation; W3 to W8 not started. Earlier work: backend and data layer built; most other screens not started; Gate 1 browser check ("3 queued reports turn blue within 30 s") **not yet run** because the screens do not exist |
 | Accepted by the team lead | **T01** and the **backend-hardening work** (R4 to R13 and the hardening slices), recorded 3 Nov (D7). T02 to T05, T09, T16, T17 and T20 are built and await confirmation; T06, T07 and T10 are logic only; the rest are not started. Acceptance is the team lead's alone |
 | Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **56 test files, 1005 passed** (4 Nov, after W2), production build, service-worker check. GitHub Actions runs the same on every push; recent runs passed |
 | Verified how | Unit and API tests, curl against the production build, two real OS processes on one SQLite file, headless Chromium for the map. **Nothing has run on a real phone** |
@@ -163,6 +165,16 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 ## 5. What is next
 
 Order matters. Each row says who can pick it up. Do one task at a time ([section 10](#10-rules-for-working-on-this-repo)).
+
+### Public web version (plan v5), in this order
+1. **W2:** the team lead confirms `/quakes` in the browser (`npm run build && npm start`, open `/quakes`); then W2 is ticked in `docs/TASKS.md`.
+2. **W3** quake detail and statistics, **W4** emergency screen, **W5** assembly areas (blocked on real facility data, D6), **W6** public tab bar, **W7** browser proof, **W8** "I'm trapped" signal. Full text and "Done when": [docs/TASKS.md](docs/TASKS.md).
+
+Open items for the team lead from the W2 browser check (details in `docs/test-log.md`):
+- **Offline reload.** With the whole browser offline, reloading `/quakes` fails, because the service worker caches no pages. A saved copy shows when only the feed is unreachable. A decision is needed before W4 (emergency screen offline) and W7.
+- **`CLAUDE.md`** still has an old line, "Demo checks run in `/demo` against that build", which no longer matches plan v5.
+
+The T-task lists below are the earlier directions. They stay as history and as built foundation.
 
 ### Decisions only the team lead can make
 
