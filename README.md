@@ -12,7 +12,7 @@ uses QuakeShield.
 > top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 4 Nov 2026, after S0 (plan v7 approved). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 4 Nov 2026, after S1 (accounts and sign-in). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -32,7 +32,7 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Plan v7: disaster intelligence and rescue coordination** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles, security and the roadmap. |
-| Next task | **S1 `access`**: accounts, sessions, login, role-based `Actor` (Fri 6 Nov). S0 (docs) is done. |
+| Next task | **S2** fresh schema 7 and incidents (Sat 7 – Sun 8 Nov). S1 (accounts, sessions, `/login`) is built and waiting for browser confirmation. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **6**. A version 5 file is upgraded in place; any other version is refused untouched. |
@@ -73,6 +73,7 @@ cp .env.example .env.local
 npm run check                                  # type check + lint + tests + build + service-worker check
 npm run build && npm start                     # open http://localhost:3000  (redirects to /incidents)
 node scripts/seed-demo.mjs --assess            # optional: 14 SIMULATED reports, each assessed by the mock
+npm run users                                  # demo accounts (set SEED_COORDINATOR_PASSWORD and SEED_RESPONDER_PASSWORD in .env.local); sign in at /login
 ```
 
 - **Browser checks** always run against `npm run build && npm start`, never `npm run dev`.
@@ -129,7 +130,7 @@ The plan v7 slice, strictly in order, one ticket at a time; each ends with the o
 | # | Ticket | Day |
 | --- | --- | --- |
 | S0 | Approval applied, docs committed | **done** 4 Nov |
-| S1 | Accounts, sessions, login, `Actor` kinds, simulated organisations | Fri 6 Nov |
+| S1 | Accounts, sessions, login, `Actor` kinds, simulated organisations | **built** 4 Nov, awaiting confirmation |
 | S2 | Fresh schema 7, incidents, links, lifecycles, timeline, verification | Sat 7 – Sun 8 Nov (Mon 9 buffer) |
 | S3 | Every route's disposition, `/api/ops/*`, citizen sees only own status | Tue 10 Nov |
 | S4 | People counts as sourced values, conflicts, coordinator priority | Wed 11 Nov |

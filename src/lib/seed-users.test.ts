@@ -1,0 +1,37 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { login, resetLoginBackoff } from "./access";
+import { closeDb, getDb } from "./db";
+import { DEMO_ORGANISATION, seedUsers } from "./seed-users";
+
+// S1: the demo accounts. Passwords come only from the environment (.env.local), never from the repository. Every
+// organisation and team name is fictional and says "simulated" (SPEC round 4, review finding 33).
+
+const env = { SEED_COORDINATOR_PASSWORD: "coordinator pass 1", SEED_RESPONDER_PASSWORD: "responder pass 22" };
+beforeEach(() => { closeDb(); resetLoginBackoff(); });
+afterEach(() => closeDb());
+
+describe("seedUsers", () => {
+  it("creates one coordinator and two field responders on different simulated teams", () => {
+    expect(seedUsers(getDb(), env)).toEqual({ created: ["coord.amina", "field.kestrel", "field.heron"], skipped: [] });
+    const rows = getDb().prepare("select username, role, organisation, team from users order by username").all();
+    expect(rows).toEqual([
+      { username: "coord.amina", role: "coordinator", organisation: DEMO_ORGANISATION, team: null },
+      { username: "field.heron", role: "field_responder", organisation: DEMO_ORGANISATION, team: "Rescue Unit Heron (simulated)" },
+      { username: "field.kestrel", role: "field_responder", organisation: DEMO_ORGANISATION, team: "Rescue Unit Kestrel (simulated)" },
+    ]);
+    expect(DEMO_ORGANISATION).toMatch(/simulated/i);
+    expect(login(getDb(), { username: "field.heron", password: env.SEED_RESPONDER_PASSWORD, ip: "x" }).kind).toBe("ok");
+  });
+
+  it("running it again changes nothing", () => {
+    seedUsers(getDb(), env);
+    expect(seedUsers(getDb(), env)).toEqual({ created: [], skipped: ["coord.amina", "field.kestrel", "field.heron"] });
+    expect((getDb().prepare("select count(*) c from users").get() as { c: number }).c).toBe(3);
+  });
+
+  it("refuses to run without both passwords (no default password exists)", () => {
+    expect(() => seedUsers(getDb(), {})).toThrow(/SEED_COORDINATOR_PASSWORD/);
+    expect(() => seedUsers(getDb(), { SEED_COORDINATOR_PASSWORD: "coordinator pass 1" })).toThrow(/SEED_RESPONDER_PASSWORD/);
+    expect((getDb().prepare("select count(*) c from users").get() as { c: number }).c).toBe(0);
+  });
+});

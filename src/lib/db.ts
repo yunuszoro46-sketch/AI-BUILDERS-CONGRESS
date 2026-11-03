@@ -30,6 +30,29 @@ create trigger if not exists incident_events_no_delete before delete on incident
 begin select raise(abort, 'incident_events is append-only'); end;
 `;
 
+// Accounts and sessions (plan v7, S1; ADR 0004). Additive and written with `if not exists`, so an existing version 6
+// file gains them on open without a version change; S2 folds them into the fresh schema 7 (ADR 0005).
+const ACCESS = `
+create table if not exists users (
+  id            text primary key,
+  username      text not null unique check (length(username) between 3 and 40),
+  role          text not null check (role in ('coordinator', 'field_responder')),
+  organisation  text not null check (length(organisation) between 1 and 120),
+  team          text check (team is null or length(team) between 1 and 120),
+  password_hash text not null,
+  disabled      integer not null default 0 check (disabled in (0, 1)),
+  created_at    text not null,
+  check ((role = 'field_responder') = (team is not null))
+);
+create table if not exists sessions (
+  token_hash text primary key,
+  user_id    text not null references users (id),
+  created_at text not null,
+  expires_at text not null
+);
+create index if not exists sessions_user on sessions (user_id);
+`;
+
 const SCHEMA = `
 create table reports (
   id               text primary key,
@@ -108,7 +131,7 @@ create table assessments (
   primary key (report_id, report_version),
   check (status = 'ok' or failure_reason is not null)
 );
-` + TIMELINE;
+` + TIMELINE + ACCESS;
 
 export class DbError extends Error {
   constructor(
@@ -206,6 +229,7 @@ export function getDb(): Database.Database {
     db.pragma("foreign_keys = ON");
     if (plan === "create") createSchema(db);
     if (plan === "migrate") migrate5to6(db);
+    db.exec(ACCESS); // idempotent; see ACCESS above
   } catch (err) {
     db.close();
     throw err;

@@ -14,6 +14,13 @@ Open inputs: the second labeller for the eval set (needed before S5); owner avai
 - [x] **S0 Approval applied.** Plan v7, `CLAUDE.md` (invariant 9, scope), this block, ADRs accepted, `docs/DECISIONS.md`; docs committed (4 Nov 2026).
 - [ ] **S1 `access` (Fri 6 Nov).** Accounts (coordinator, field_responder), sessions, login page, `Actor` kinds incl. `SystemActor` and `AnonymousCitizen`, fictional simulated organisations, seeded users, `ALLOWED_ORIGINS`, login backoff.
   Done when: tests for login ok / invalid / backoff, CSRF 403, token rotation, disabled user refused; in the browser a coordinator and a responder log in from two profiles and a wrong password is refused.
+  **Built 4 Nov 2026, awaiting browser confirmation.**
+  - Code: `src/lib/access.ts` (Actor kinds incl. `SYSTEM`/`CITIZEN`, scrypt, sessions stored as SHA-256, backoff per (username, IP), `ALLOWED_ORIGINS`), `users`/`sessions` tables (additive in `db.ts`, folded into schema 7 in S2), `GET`/`POST`/`DELETE /api/session`, `/login`, `src/lib/seed-users.ts` + `npm run users` (passwords from `.env.local`).
+  - Tests: `access.test.ts`, `api/session.test.ts`, `seed-users.test.ts`.
+  - Known limits:
+    - Route handlers cannot see the client address, so the backoff is per username unless `TRUST_PROXY=1` behind a real proxy.
+    - Expired session rows are not swept yet.
+    - No data route uses the session yet (S2/S3); the PIN routes stay until S3.
 - [ ] **S2 Fresh schema 7 + `incidents` (Sat 7 – Sun 8 Nov; Mon 9 buffer).** Incidents, links, both transition tables, reopen and merged rules, append-only timeline, verification with person + organisation, coordinator priority.
   Done when: N1 matrix, N2 snapshots and every transition and 409 are tested; in the browser two reports about one building are linked, unlinked (new incident) and relinked, and the timeline shows names.
 - [ ] **S3 Route dispositions and privacy (Tue 10 Nov).** SPEC §3 for every route, `/api/ops/*`, status route gains `assessment_status`, `/report` polls it, route-inventory test.

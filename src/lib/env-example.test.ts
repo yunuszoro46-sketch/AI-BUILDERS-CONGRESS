@@ -35,6 +35,12 @@ describe(".env.example", () => {
     expect(assignments.get("GROQ_API_KEY")).toBe("");
   });
 
+  it("S1: the seed passwords are declared and empty (real ones go only in .env.local)", () => {
+    expect(assignments.get("SEED_COORDINATOR_PASSWORD")).toBe("");
+    expect(assignments.get("SEED_RESPONDER_PASSWORD")).toBe("");
+    expect(text).toMatch(/ALLOWED_ORIGINS/);
+  });
+
   it("VERIFIER_PIN is the documented placeholder, which the server refuses", () => {
     expect(assignments.get("VERIFIER_PIN")).toBe("change-me");
   });

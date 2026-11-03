@@ -19,6 +19,10 @@ describe("package.json scripts", () => {
     expect(pkg.scripts.graph).toBe("bash data/build-graph.sh");
   });
 
+  it("users seeds the demo accounts from .env.local (S1)", () => {
+    expect(pkg.scripts.users).toBe("node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/seed-users.ts");
+  });
+
   it("build runs the service-worker check after next build", () => {
     expect(pkg.scripts.build).toBe("next build && node scripts/check-sw.mjs");
   });

@@ -1,4 +1,4 @@
-// Node module-resolution hook used only by the two-process test: lets a plain `node` child import the
+// Node module-resolution hook used by the two-process test and by `npm run users` (scripts/seed-users.ts): lets a plain `node` child import the
 // project's TypeScript (`@/...` aliases and extensionless relative imports). Not shipped, not a dependency.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
