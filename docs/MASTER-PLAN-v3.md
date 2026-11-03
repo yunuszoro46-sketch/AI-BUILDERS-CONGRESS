@@ -1,4 +1,346 @@
 #  some updates in the plan
+# QuakeShield Master Plan v4
+
+> **Status:** Authoritative project plan  
+> **Last updated:** 3 November 2026  
+> **Project:** QuakeShield  
+> **Format:** Web-only demonstration  
+> **Primary purpose:** AI-assisted earthquake incident triage  
+> **Primary user:** Rescue and disaster-response coordinators  
+> **Secondary user:** Field responders and human reviewers  
+> **Data contributors:** Victims, witnesses, and local residents  
+
+---
+
+## 1. Authoritative Rule
+
+This file is the source of truth for the current QuakeShield project direction.
+
+If this document conflicts with older plans, reports, task lists, comments, or existing unfinished code, this document wins.
+
+Existing backend code related to mobile behavior, PIN acknowledgement, device synchronization, or future capabilities may remain in the repository, but it must not be presented as part of the current active demo unless this document explicitly includes it.
+
+The current demo is:
+
+- web-only;
+- AI-first;
+- earthquake-focused;
+- designed for a rescue-team review workflow;
+- supported by victim and witness report submission;
+- advisory rather than authoritative;
+- safety-conscious and uncertainty-aware.
+
+---
+
+## 2. The Core Problem
+
+After an earthquake, rescue teams receive many scattered reports:
+
+- incomplete descriptions;
+- emotional or colloquial language;
+- Bangla, English, and mixed-language reports;
+- reports without exact locations;
+- reports with optional photographs;
+- repeated reports describing the same incident;
+- uncertain claims about trapped people, damage, fire, injuries, or blocked roads.
+
+The rescue team cannot quickly determine:
+
+1. which reports deserve attention first;
+2. which reports may describe the same incident;
+3. what evidence supports each report;
+4. what information is still missing;
+5. which claims are uncertain and require human verification.
+
+QuakeShield solves this one problem:
+
+> **QuakeShield transforms messy earthquake reports into explainable, uncertainty-aware incident assessments that help human responders prioritise verification.**
+
+QuakeShield does not replace rescue teams, trained assessors, emergency services, or structural engineers.
+
+---
+
+## 3. Users and Responsibilities
+
+### 3.1 Primary user: Rescue coordinator
+
+The rescue coordinator uses QuakeShield to:
+
+- review incoming reports;
+- identify urgent reports;
+- compare related reports;
+- inspect evidence and uncertainty;
+- see missing information;
+- review map locations;
+- assign human verification;
+- prepare a situation briefing.
+
+### 3.2 Secondary user: Field responder
+
+The field responder uses QuakeShield to:
+
+- inspect a prioritised incident;
+- review the original report;
+- see supporting evidence;
+- see possible related reports;
+- record human-review status;
+- add verified observations.
+
+### 3.3 Data contributor: Victim or witness
+
+A victim or witness uses QuakeShield to:
+
+- submit a report;
+- describe what they see;
+- attach an optional image;
+- provide a location;
+- report possible damage, injury, fire, blockage, or trapped people;
+- see that their report was received and is under review.
+
+Victims are not required to understand AI confidence scores or technical assessment details.
+
+### 3.4 Two user views
+
+The same report may have two views.
+
+#### Contributor view
+
+Use simple, calm language:
+
+- “Report received.”
+- “This report is being reviewed.”
+- “This location is not confirmed safe.”
+- “Avoid entering visibly damaged buildings.”
+- “Do not rely on an AI assessment as a safety certification.”
+
+#### Responder view
+
+Show detailed information:
+
+- incident category;
+- priority;
+- confidence;
+- evidence;
+- missing information;
+- possible related reports;
+- AI limitations;
+- human-review state;
+- source report;
+- timestamps;
+- model and assessment status.
+
+---
+
+## 4. Current Scope
+
+### 4.1 Included in the active demo
+
+The active web demonstration must show:
+
+1. A user submits an earthquake report.
+2. The report is saved.
+3. The report appears in the responder dashboard.
+4. The report may contain Bangla, English, or mixed-language text.
+5. The report may include an optional image.
+6. AI produces a structured advisory assessment.
+7. The assessment includes evidence and uncertainty.
+8. Missing information is shown.
+9. Possible related reports are suggested.
+10. Reports appear on a map.
+11. Report and delivery statuses are visible.
+12. A deterministic route can be calculated around confirmed hazards.
+13. A source-linked incident briefing can be displayed.
+14. The system falls back safely when AI is unavailable.
+15. Demo data can be seeded and reset.
+16. The complete flow works in a browser.
+
+### 4.2 Explicitly excluded from the active demo
+
+Do not build or present these as current features:
+
+- mobile application;
+- PWA installation;
+- real-device offline guarantees;
+- real-world emergency dispatch;
+- SOS PIN acknowledgement workflow;
+- verifier PIN authentication;
+- location beacons;
+- LoRa or phone mesh;
+- SMS delivery;
+- drone imagery;
+- automatic safe-zone declaration;
+- AI-based rescue dispatch;
+- medical diagnosis;
+- structural safety certification;
+- automatic report merging;
+- automatic hazard confirmation;
+- unreliable AI triage presented as fact;
+- victim chat with an AI pretending to be emergency services.
+
+Old code for excluded features may remain untouched as future capability. It must not appear in current acceptance criteria, UI claims, README claims, demo narration, or judging materials.
+
+---
+
+## 5. AI Is the Primary Feature
+
+AI must solve the difficult part of the product.
+
+### 5.1 AI responsibilities
+
+AI may:
+
+- interpret free-form report text;
+- understand Bangla, English, and mixed-language text;
+- extract incident facts;
+- identify possible incident types;
+- identify urgency signals;
+- interpret visible image evidence;
+- identify possible trapped-person mentions;
+- identify possible injuries, fire, smoke, blockage, or structural damage;
+- identify uncertainty;
+- identify missing information;
+- suggest possible related reports;
+- generate a concise source-linked briefing;
+- recommend a human-review action.
+
+### 5.2 Deterministic software responsibilities
+
+Ordinary code must handle:
+
+- database persistence;
+- input validation;
+- report IDs;
+- image size limits;
+- state transitions;
+- authentication and permissions;
+- map rendering;
+- graph routing;
+- distance calculations;
+- hazard penalties;
+- confirmed-hazard filtering;
+- API retries;
+- idempotency;
+- status history;
+- audit records;
+- caching;
+- provider timeouts;
+- rate limiting;
+- error handling.
+
+### 5.3 Human responsibilities
+
+Humans must:
+
+- verify incidents;
+- confirm or reject hazard reports;
+- decide operational priority;
+- decide whether a location may be approached;
+- decide whether rescue action is required;
+- make medical and structural judgments;
+- authorise consequential actions.
+
+---
+
+## 6. Safety Rules
+
+QuakeShield is a disaster-related system. A misleading result may put people at risk.
+
+The AI must never:
+
+- declare a building safe;
+- certify a building unsafe;
+- diagnose an injury;
+- promise that rescue is coming;
+- dispatch emergency services;
+- invent a hospital, shelter, road, or facility;
+- direct people to an AI-estimated safe location;
+- claim that people are trapped as a confirmed fact;
+- silently merge or delete reports;
+- change an authoritative report state;
+- hide uncertainty;
+- use confidence as proof of correctness.
+
+Use cautious language:
+
+- “Possible building damage”
+- “Possible trapped people — unconfirmed”
+- “Reported road blockage”
+- “Visible evidence may indicate damage”
+- “Evidence is incomplete”
+- “Human review required”
+- “Unverified report”
+- “Do not treat this location as confirmed safe”
+- “AI-assisted assessment”
+
+Never use:
+
+- “This building is safe.”
+- “This building is unsafe.”
+- “Rescue is on the way.”
+- “The AI confirms people are trapped.”
+- “This is a safe route.”
+- “The location has been cleared” unless an authorised human has cleared the specific hazard.
+
+---
+
+## 7. AI Incident Assessment Contract
+
+Use a strict server-side schema.
+
+```ts
+type IncidentAssessment = {
+  incident_type:
+    | "building_damage"
+    | "road_blockage"
+    | "fire"
+    | "injury"
+    | "possible_trapped_people"
+    | "utility_damage"
+    | "other"
+    | "unclassified";
+
+  priority:
+    | "urgent"
+    | "high"
+    | "medium"
+    | "low"
+    | "unknown";
+
+  confidence: number;
+
+  evidence: string[];
+
+  missing_information: string[];
+
+  possible_related_report_ids: string[];
+
+  recommended_human_action: string;
+
+  requires_human_review: true;
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # QuakeShield — Current Scope Override
 
 > **This section overrides all conflicting content below.**
