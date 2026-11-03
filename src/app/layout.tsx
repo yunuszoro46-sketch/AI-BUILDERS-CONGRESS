@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "QuakeShield",
-  description: "Offline earthquake SOS and hazard map for one Dhaka ward.",
+  description: "Earthquake incident triage for one Dhaka ward: citizen reports with an AI assessment for human responders.",
   manifest: "/manifest.json",
 };
 

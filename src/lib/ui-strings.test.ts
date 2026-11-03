@@ -32,8 +32,8 @@ describe("uiText", () => {
     }
   });
 
-  it("the T04 labels exist", () => {
-    for (const k of ["sos", "report", "route", "low_accuracy", "no_fix", "manual_pin", "manual_pin_hint", "clear_pin"]) {
+  it("the map labels exist (the SOS and Route buttons were removed, 3 Nov 2026)", () => {
+    for (const k of ["nav_report", "nav_incidents", "nav_map", "low_accuracy", "no_fix", "manual_pin", "manual_pin_hint", "clear_pin"]) {
       expect(UI_KEYS).toContain(k);
     }
   });

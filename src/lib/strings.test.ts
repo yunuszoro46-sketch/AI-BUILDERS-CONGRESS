@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHIP_STATES, chipText } from "./strings";
+import { CHIP_STATES, chipText, UI_KEYS, uiText } from "./strings";
 
 // Exact chip text from docs/MASTER-PLAN-v3.md section 4 ("State machine contract").
 // The Bangla text is the initial approved product copy; independent Bangla usability
@@ -105,5 +105,21 @@ describe("chip wording", () => {
       expect(bn).not.toBeNull();
       expect(bn).not.toBe(en);
     }
+  });
+});
+
+describe("UI labels", () => {
+  it("no UI label uses the banned wording or claims safety, rescue or certainty (invariant 7)", () => {
+    const banned = /\b(sent|delivered|help is coming|safe route|real-time)\b/i;
+    for (const key of UI_KEYS) {
+      for (const lang of ["en", "bn"] as const) expect(uiText(key, lang) ?? "").not.toMatch(banned);
+    }
+  });
+
+  it("the responder screens exist as labels, and the SOS button label is gone", () => {
+    for (const key of ["nav_report", "nav_incidents", "ai_advisory", "human_review_required", "ai_unavailable", "priority_urgent", "priority_unknown", "type_unclassified", "report_submit"]) {
+      expect(uiText(key, "en")).toBeTruthy();
+    }
+    expect(uiText("sos", "en")).toBeNull();
   });
 });

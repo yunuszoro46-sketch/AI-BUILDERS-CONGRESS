@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import type {
   GeoJSONSource,
@@ -16,14 +17,17 @@ import {
   manualFix,
   type Fix,
 } from "@/lib/location";
+import { priorityColor, type IncidentWire } from "@/lib/incident-view";
 import { mapBuildDate, parseMapBuild } from "@/lib/map-build";
 import { MAPLIBRE_WORKER_URL } from "@/lib/maplibre-worker";
 import { uiText, type Lang } from "@/lib/strings";
 import { WARD } from "@/lib/ward";
+import { IncidentDetail } from "../incidents/IncidentDetail";
+import { useIncidents } from "../incidents/useIncidents";
 import { useGeolocation } from "./useGeolocation";
 
-// T04: the survivor map. Tiles, glyphs and style are local (public/map); nothing here touches the
-// network or the gateway. Invariant 3: the SOS path must work with no model, gateway or internet.
+// The ward map. Tiles, glyphs and style are local (public/map), so the base map needs no internet. Report markers
+// come from the gateway feed and are coloured by AI priority; they are unverified suggestions, never a safe-area claim.
 
 const LONG_PRESS_MS = 600;
 let protocolRegistered = false;
@@ -55,6 +59,17 @@ function meFeatures(fix: Fix | null) {
   return { type: "FeatureCollection" as const, features };
 }
 
+function incidentFeatures(list: IncidentWire[] | null) {
+  return {
+    type: "FeatureCollection" as const,
+    features: (list ?? []).map((i): GeoJSON.Feature => ({
+      type: "Feature",
+      properties: { id: i.id, color: priorityColor(i.assessment?.status === "ok" ? i.assessment.assessment.priority : null), hazard: i.kind === "hazard" ? 1 : 0 },
+      geometry: { type: "Point", coordinates: [i.lon, i.lat] },
+    })),
+  };
+}
+
 export default function MapView({ lang = "bn" }: { lang?: Lang }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -63,6 +78,10 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
   const [pin, setPin] = useState<Fix | null>(null);
   const [buildDate, setBuildDate] = useState<string | null>(null);
   const geo = useGeolocation();
+  const { incidents, stale } = useIncidents();
+  const [selected, setSelected] = useState<string | null>(null);
+  const incidentsRef = useRef<IncidentWire[] | null>(null);
+  incidentsRef.current = incidents;
   const t = (
     key: Parameters<typeof uiText>[0],
     vars?: Record<string, string | number>,
@@ -121,6 +140,24 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
           "circle-stroke-width": 2.5,
         },
       });
+      map.addSource("incidents", { type: "geojson", data: incidentFeatures(incidentsRef.current) });
+      map.addLayer({
+        id: "incident-markers",
+        type: "circle",
+        source: "incidents",
+        paint: {
+          "circle-radius": 9,
+          "circle-color": ["get", "color"],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": ["case", ["==", ["get", "hazard"], 1], 4, 2],
+        },
+      });
+      map.on("click", "incident-markers", (e) => {
+        const id = e.features?.[0]?.properties?.id;
+        if (typeof id === "string") setSelected(id);
+      });
+      map.on("mouseenter", "incident-markers", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "incident-markers", () => (map.getCanvas().style.cursor = ""));
       setLoaded(true);
     });
 
@@ -182,6 +219,13 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
     );
   }, [geo.fix, loaded]);
 
+  // Draw the report markers whenever the feed changes. A failed refresh keeps the markers it had.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("incidents") as GeoJSONSource | undefined)?.setData(incidentFeatures(incidents));
+  }, [incidents, loaded]);
+
   // Draw or remove the manual pin.
   useEffect(() => {
     const map = mapRef.current;
@@ -201,6 +245,8 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin]);
+
+  const current = incidents?.find((i) => i.id === selected) ?? null;
 
   // Banner text: one line, always honest about what the location is.
   let banner: { text: string; tone: "warn" | "info" } | null = null;
@@ -256,6 +302,11 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
             )}
           </div>
         )}
+        {stale && (
+          <div role="status" data-testid="feed-stale" className="absolute bottom-7 left-2 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900">
+            Reports could not be refreshed. Markers show the last list received.
+          </div>
+        )}
         {buildDate && (
           <div
             data-testid="map-built"
@@ -265,35 +316,29 @@ export default function MapView({ lang = "bn" }: { lang?: Lang }) {
           </div>
         )}
       </div>
+      {current && (
+        <div className="max-h-[55dvh] shrink-0 overflow-y-auto bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.15)]" data-testid="map-detail">
+          <IncidentDetail incident={current} onClose={() => setSelected(null)} />
+        </div>
+      )}
       <nav
         data-testid="bottom-bar"
-        className="grid shrink-0 grid-cols-3 gap-2 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgba(0,0,0,0.15)]"
+        className="grid shrink-0 grid-cols-2 gap-2 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgba(0,0,0,0.15)]"
       >
-        <a
-          href="/sos"
-          className="rounded-lg bg-red-700 py-4 text-center text-xl font-bold text-white active:bg-red-800"
-          data-testid="btn-sos"
-        >
-          {t("sos")}
-        </a>
-        <button
-          type="button"
-          disabled
-          className="rounded-lg bg-amber-500/50 py-4 text-lg font-semibold text-white"
+        <Link
+          href="/report"
+          className="rounded-lg bg-blue-700 py-4 text-center text-lg font-semibold text-white active:bg-blue-800"
           data-testid="btn-report"
-          title="T08"
         >
-          {t("report")}
-        </button>
-        <button
-          type="button"
-          disabled
-          className="rounded-lg bg-blue-700/50 py-4 text-lg font-semibold text-white"
-          data-testid="btn-route"
-          title="T10"
+          {t("nav_report")}
+        </Link>
+        <Link
+          href="/incidents"
+          className="rounded-lg bg-gray-800 py-4 text-center text-lg font-semibold text-white active:bg-gray-900"
+          data-testid="btn-incidents"
         >
-          {t("route")}
-        </button>
+          {t("nav_incidents")}
+        </Link>
       </nav>
       <style jsx global>{`
         .qs-pin {

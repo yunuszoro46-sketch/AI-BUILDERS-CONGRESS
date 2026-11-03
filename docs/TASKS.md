@@ -140,6 +140,7 @@ Direction: an AI-assisted incident-triage demonstration on the existing gateway,
 - [x] **AI-2 Provider boundary.** `src/lib/ai/`: interface, timeout and bounded retries, prompt builder, deterministic mock, off-by-default configuration. Built, 47 tests. **Real providers (Gemini, Groq) are NOT built.**
 - [x] **AI-3 Assess endpoint.** `POST /api/assess/:id` (PIN), schema version 5 `assessments` table, once per report version, demo throttle. Built, 45 tests. Text only.
 - [ ] **AI-3b Automatic assessment on report creation** (after the receipt is returned, never before). Needs a spike: `after()` outside a request in tests.
+- [x] **Slice 1 (3 Nov 2026, team lead brief)** PIN off the demo path; `POST /api/submit` (save, then mock assessment server-side), `GET /api/incidents`, `/report`, `/incidents` with detail panel, map markers by priority, SOS and Route buttons removed. Browser-checked on the production build. Covers the visible part of AI-4, AI-5 and AI-6; no briefing, no real provider.
 - [ ] **AI-4 Report screen** `/report` (form, saved state, assessment loading, result, fallback). UI team.
 - [ ] **AI-5 Incidents dashboard** `/incidents`: AI incident cards, evidence, missing information, related-report suggestions (never auto-merged). Needs `GET /api/assessments` (PIN).
 - [ ] **AI-6 Map** `/map`: markers by priority, "unverified" label, no safe-area claim; routing stays deterministic.
