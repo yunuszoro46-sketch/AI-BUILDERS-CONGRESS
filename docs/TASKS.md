@@ -70,8 +70,7 @@ The project is a laptop simulation (`/demo`), not real phones.
 - [ ] **T12 Strings, help, freshness polish.** All survivor-facing text through `strings.ts` (bn default, en toggle, works offline). `/help` static page: what each chip means and does not mean; an SOS waits on the phone until a gateway is in range; a dead phone loses it, tell a neighbour. Bangla names for facilities as HTML markers.
   Done when: toggle works in airplane mode; a Bangla speaker has signed off every string in `docs/test-log.md`.
 
-- [ ] **T13 Classifier (separate branch, separate owner).** `POST /api/classify` called by the gateway after the receipt is returned, never before. Groq (model pinned in `.env.example` comment), strict JSON schema `{type, severity, landmark, confidence}`, validated; invalid or confidence < 0.6 → `"unclassified"`; keyword fallback when no key; 3 s timeout, one retry, 20 req/min pacing. Result stored on the report row and shown on the dashboard with confidence.
-  Done when: key removed → every Tier 1 test still passes and dashboard shows "unclassified"; key present → a Bangla note gets a label within 5 s.
+- [ ] **T13 Classifier.** **Replaced by the AI-triage tasks AI-1 to AI-8 below (team lead, 3 Nov 2026).** The old `{type, severity, landmark, confidence}` contract and `POST /api/classify` are not built. Invariant 6 (low confidence or failure is `unclassified`) is kept and enforced by `applyConfidenceFloor()`.
 
 ## Added 3 Nov 2026 (plan §1a), after T13, in this order
 Tiers are dropped. Deadline 20 Nov (dates proposed in plan §1a, not final). Same rules: one task per session, test first, stop at Done-when.
@@ -88,8 +87,7 @@ Tiers are dropped. Deadline 20 Nov (dates proposed in plan §1a, not final). Sam
 - [ ] **T17 Locate beacon.** `POST /api/alert/:id` (PIN) writes `locate_requested_at` and an event row in one transaction; repeat changes nothing; `GET /api/status/:id` returns it; dashboard "Locate" button on an SOS. The phone, while open, plays a tone and shows "A responder asked this phone to make a sound." with a Stop button. `state.ts` not edited.
   Done when: wrong PIN gives 401; tone starts within one sync (5 s) with the app open; no UI text says "help is coming".
 
-- [ ] **T18 AI triage and brief.** On the gateway, after the receipt, never before: priority score with reasons, ranked dashboard list, bn and en situation brief linked to source rows, duplicate-SOS grouping, density of real reports by area. Every output labelled "AI suggestion". Builds on T13.
-  Done when: key removed → every earlier test still passes and the dashboard shows "unclassified"; key present → a ranked list and brief appear within 5 s.
+- [ ] **T18 AI triage and brief.** **Replaced by AI-5 (dashboard cards) and AI-7 (briefing) below (team lead, 3 Nov 2026).**
 
 - [ ] **T19 Local model fallback.** Small model on the gateway for when there is no internet or key; confidence shown; keyword fallback if it fails. Dependency and model choice need the team lead's approval before install.
   Done when: internet cut and key removed, a Bangla note still gets a label or "unclassified"; nothing on the SOS path waits for it.
@@ -135,6 +133,18 @@ Follow-ups from the T03 second review (2 Nov 2026, fresh session; verdict Approv
 - [ ] One-page summary results table filled from test-log.
 - [ ] README: three-command run, demo script, test results, limitations, OSM attribution, license, video link.
 - [ ] Submit Thu 13 Nov.
+
+## AI-first web triage (team lead, 3 Nov 2026; replaces T13 and T18)
+Direction: an AI-assisted incident-triage demonstration on the existing gateway, for a rescue coordinator reviewing scattered reports. AI does the ambiguous work (reading Bangla, English and mixed text, assessing, finding related reports, briefing); ordinary code keeps routes, state, validation, auth and idempotency. The AI never certifies safety, promises rescue or changes a report's state. Proposed doc changes: `docs/AMENDMENT-AI-TRIAGE.md`.
+- [x] **AI-1 Contract.** `src/lib/assessment.ts`: types, validator, safe fallback, confidence floor, unsafe-claim screen. Built, 86 tests.
+- [x] **AI-2 Provider boundary.** `src/lib/ai/`: interface, timeout and bounded retries, prompt builder, deterministic mock, off-by-default configuration. Built, 47 tests. **Real providers (Gemini, Groq) are NOT built.**
+- [x] **AI-3 Assess endpoint.** `POST /api/assess/:id` (PIN), schema version 5 `assessments` table, once per report version, demo throttle. Built, 45 tests. Text only.
+- [ ] **AI-3b Automatic assessment on report creation** (after the receipt is returned, never before). Needs a spike: `after()` outside a request in tests.
+- [ ] **AI-4 Report screen** `/report` (form, saved state, assessment loading, result, fallback). UI team.
+- [ ] **AI-5 Incidents dashboard** `/incidents`: AI incident cards, evidence, missing information, related-report suggestions (never auto-merged). Needs `GET /api/assessments` (PIN).
+- [ ] **AI-6 Map** `/map`: markers by priority, "unverified" label, no safe-area claim; routing stays deterministic.
+- [ ] **AI-7 Briefing** `/briefing`: source-linked summary cached by report-version hash, deterministic fallback.
+- [ ] **AI-8 Browser proof**, and **AI-9 Real provider** (Gemini first; key only in `.env.local`; separate bounded image upload endpoint later).
 
 ## Decided by the team lead, 3 Nov 2026
 - [ ] **D1 Permanent rejection.** A report POST answered 400 or 422 with the gateway's `{error, reason}` body is marked `requires_review` (derived `deliveryStatus()`, not a sixth state): kept, visible, left out of automatic sync, retried only by an explicit `retryAfterReview()`. Logic built in `queue.ts` and `sync.ts` with tests. Still needed: a screen that shows it and a Retry button (UI team), and label text for it in `strings.ts` (team lead, locked strings).

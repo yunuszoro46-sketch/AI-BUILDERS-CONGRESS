@@ -81,3 +81,13 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **D5 — Wait:** "defer T18's rule-based integration until T13's classifier contract is defined, unless T18 is needed for a demonstrable end-to-end flow." Not started.
 - **D6 — Keep blocked:** "hospital numbers, Bangla names, and open-space fencing status require your factual confirmation." Unchanged; still waiting on the team lead.
 - **D7 — Accept selectively:** "accept T01 and the backend-hardening work; do not accept T06, T07, T10, or T20 as product-complete while they are logic-only." Recorded in `docs/TASKS.md`: T01 ticked; the backend-hardening work (review follow-ups R4 to R13, request ids, `/api/health` and `/api/ready`, the concurrency and two-process tests, CI, strict edge ids, outage-vs-defect logging) marked accepted. T06, T07, T10 and T20 stay open. Nothing else is marked accepted.
+
+## 2026-11-03 — AI-first web triage replaces the offline-PWA focus and T13/T18
+
+- **Decision (team lead, 3 Nov 2026, chose "Replace the plan"):** the project direction is AI-assisted earthquake incident triage for a rescue coordinator, shown as a web-only demonstration on the existing gateway. T13 (classifier) and T18 (AI triage and brief) are replaced by the `IncidentAssessment` contract and tasks AI-1 to AI-9 in `docs/TASKS.md`. The proposed edits to `CLAUDE.md` and `docs/MASTER-PLAN-v3.md` are in `docs/AMENDMENT-AI-TRIAGE.md`; **those two locked documents have not been edited** (the team lead applies them).
+- **First slice (team lead):** text only (images later, as a separate bounded endpoint); push to `main` as before (not a branch); invariants 3, 6, 7, 8, 9 and the five-state model stay as they are.
+- **Built so far:** AI-1 contract and validator, AI-2 provider boundary with a deterministic **mock** only, AI-3 `POST /api/assess/:id`. **No real model (Gemini or Groq) is connected yet**; `AI_PROVIDER=gemini` answers `not_implemented` rather than falling back to the mock.
+- **Schema version 5** adds the `assessments` table (assessments live beside reports; reports stay immutable). Anyone with a local `gateway.db` must move it aside.
+- **Why:** the AI should do the ambiguous work (reading Bangla, English and mixed text, estimating priority with evidence and uncertainty) while ordinary code keeps validation, state, auth and idempotency, so a model mistake can never change an authoritative report.
+- **Decided by:** team lead (direction, replacement of T13/T18, text-first, push to main); the assessment fields, the 0.6 confidence floor, the 20 calls a minute demo throttle and the 3-attempt cap are mine, proposed in the amendment for confirmation.
+

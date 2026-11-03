@@ -2,7 +2,36 @@
 
 Updated after each backend slice. Read this first if you are picking up backend work.
 
-## Latest: permanent rejection (D1), 3 Nov 2026
+## Latest: AI triage slice 1 (contract, provider boundary, assess endpoint), 3 Nov 2026
+
+**Direction.** The team lead chose to replace the plan with AI-first web triage (`docs/DECISIONS.md`). `CLAUDE.md` and the plan are **not edited**; proposed changes are in `docs/AMENDMENT-AI-TRIAGE.md`.
+
+**Files added:** `src/lib/assessment.ts` (contract, validator, safe fallback, confidence floor, unsafe-claim screen), `src/lib/ai/provider.ts` (interface, `runAssessment`, `buildPrompt`), `src/lib/ai/mock.ts`, `src/lib/ai/index.ts` (`getProvider`), `src/lib/assessments.ts` (service, storage, throttle), `src/app/api/assess/[id]/route.ts`; tests beside each. **Changed:** `src/lib/db.ts` (schema version 5, `assessments` table), `.env.example` (`AI_PROVIDER=off`), `alert.test.ts` and `env-example.test.ts` (version assertion became a column check; new env line). Not touched: `state.ts`, `report`/`status`/`verify`/`alert` routes, `queue.ts`, `sync.ts`.
+
+**What is real and what is not**
+
+| | Status |
+|---|---|
+| Contract, validator, safe fallback, unsafe-claim screen | Built, 86 unit tests, 9 deliberate breakages each caught |
+| Provider boundary (timeout, bounded retries, prompt, off-by-default config) | Built, 48 tests, 12 breakages caught |
+| Deterministic mock provider (keyword rules, English and Bangla) | Built. **It is not an AI.** It exists so demos and tests repeat |
+| Storage and `POST /api/assess/:id` | Built, 45 tests, 10 breakages caught; exercised over real HTTP on the production build with the mock |
+| **Real model (Gemini, Groq)** | **Not built, not tested.** No key was used, no network call was made |
+| Images | Not built (text only, as decided) |
+| Screens (`/report`, `/incidents`, `/map`, `/briefing`) and browser verification | **Not built, not browser-tested** |
+| Automatic assessment when a report arrives | Not built (AI-3b) |
+
+**Contract (also in the amendment).** `POST /api/assess/:id`, header `X-Verifier-Pin`, body ignored, PIN checked before the id. 200 `{report_id, report_version, status: "ok"|"unavailable", assessment, provider, model, prompt_version, failure_reason, attempts, cached, created_at, assessed_at}`; 400 bad id; 401; 404; 429 `rate_limited`; 503. `AI_PROVIDER=off` (the default) gives 200 `unavailable` / `not_configured` with the safe fallback and stores nothing. A good assessment is made once per report version and then served from the database; an `unavailable` one is retried on a later call, at most 3 provider attempts in all, at most `AI_MAX_PER_MINUTE` (default 20) real calls a minute, and simultaneous requests for one report share one call (within one process).
+
+**Safety rules enforced in code.** Output with certainty about safety, rescue or trapped people is refused (English and Bangla patterns; a best-effort screen, not a proof) and replaced by the fallback; invented or self-referencing related report ids are refused; confidence under 0.6 is stored as `unclassified`/`unknown`; `requires_human_review` is always true (also a database CHECK); the prompt is built from an allow-list (no device id, name, blood group or age), rounds the location, caps text and neighbours, and passes the report text as a JSON string with an "untrusted data" instruction; provider errors never reach the client or logs beyond a stable code.
+
+**Verified.** Focused: `assessment.test.ts` 86, `ai/provider.test.ts` 48, `assessments.test.ts` 29, `assess.test.ts` 15. Real HTTP run on `npm run build && npm start`: first assessment, cached repeat, 401/401/400/404, injection text produces no unsafe phrase in any response, the throttle gave 429 after 3 calls, GET gives 405, the page source contains no key words, `AI_PROVIDER=off` stores nothing, `/api/ready` reports schema version 5. A bug found in that run (mock evidence started mid-word in Bangla) was fixed with a test that failed first.
+
+**Known limits.** The single-flight rule and the throttle are per process. Only text is assessed (the report note is at most 140 characters under the locked contract). The unsafe-claim screen is pattern-based. The mock's keyword rules are crude on purpose. No dashboard data endpoint yet (`GET /api/assessments`, AI-5). A teammate with an older `gateway.db` must move it aside.
+
+**Next smallest tasks.** AI-9: one real provider (Gemini, key in `.env.local` only) behind the same interface, with one live call recorded in `docs/test-log.md`; AI-3b: assess on report creation with `after()`; AI-5: `GET /api/assessments` (PIN) then the incident cards; screens for `/report`.
+
+## Earlier: permanent rejection (D1), 3 Nov 2026
 
 **Files changed:** `src/lib/queue.ts`, `src/lib/sync.ts`, `src/lib/queue.test.ts`, `src/lib/sync.test.ts`, plus docs (`DECISIONS.md`, `TASKS.md`, this file, `README.md`). Not touched: `src/lib/state.ts`, every route under `src/app/api`, `validate.ts`, `reports.ts`, the database.
 

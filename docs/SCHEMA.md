@@ -11,6 +11,7 @@ SQLite, one file at `DB_PATH` (absolute), WAL mode, `synchronous = FULL`, `forei
 | 2 | `report_events` (id, report_id, event, from_state, to_state, at, reason); CHECK on (kind, state); foreign keys on | T03 audit |
 | 3 | `reports.name`, `blood_group`, `age` (SOS only; CHECK that a hazard row cannot hold them) | T16 |
 | 4 | `reports.locate_requested_at`; `report_events.event` accepts `locate` | T17 |
+| 5 | `assessments` table: one AI assessment per (report, report version), beside the report, never inside it. CHECKs on incident type, priority, confidence 0..1, `requires_human_review = 1`, and a failure code on every `unavailable` row. Foreign key to `reports` | AI triage 3 |
 
 ## Rules (plan section 4, "Operations")
 

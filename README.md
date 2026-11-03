@@ -6,7 +6,9 @@ Offline-first earthquake SOS and hazard app for one Dhaka ward (AI Builders Cong
 >
 > Scope since 3 Nov 2026: the final demo is an interactive **laptop simulation** at `/demo` (phone frames beside the real dashboard, simulated radio), not real phones. It runs on the real gateway API and the real state machine. Real-phone testing is roadmap.
 
-*Last updated: 3 Nov 2026, after the team lead's decisions D1 to D7 and the permanent-rejection work. Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 3 Nov 2026, after the team lead chose the AI-first triage direction and AI slice 1 (contract, provider boundary with a mock, assess endpoint) was built. Update this file in the same commit as any task that changes what is done or what is next.*
+
+> **Direction change (3 Nov 2026, team lead: "Replace the plan").** The product is now AI-assisted incident triage for a rescue coordinator, shown as a web demo. T13 and T18 are replaced by tasks AI-1 to AI-9 in `docs/TASKS.md`. `CLAUDE.md` and the plan still describe the older offline-PWA framing until the team lead applies [docs/AMENDMENT-AI-TRIAGE.md](docs/AMENDMENT-AI-TRIAGE.md). **Built so far: the AI contract, a server-side provider boundary with a deterministic mock (not a real model), and `POST /api/assess/:id`. No real model is connected, there are no AI screens yet, and nothing AI-related has been browser-tested.**
 
 ## Contents
 
@@ -69,7 +71,7 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 |---|---|
 | Stage | Backend and data layer built; UI not started; Gate 1 browser check ("3 queued reports turn blue within 30 s") **not yet run** because the screens do not exist |
 | Accepted by the team lead | **T01** and the **backend-hardening work** (R4 to R13 and the hardening slices), recorded 3 Nov (D7). T02 to T05, T09, T16, T17 and T20 are built and await confirmation; T06, T07 and T10 are logic only; the rest are not started. Acceptance is the team lead's alone |
-| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **41 test files, 735 passed**, production build, service-worker check. GitHub Actions runs the same on every push; recent runs passed |
+| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **45 test files, 914 passed**, production build, service-worker check. GitHub Actions runs the same on every push; recent runs passed |
 | Verified how | Unit and API tests, curl against the production build, two real OS processes on one SQLite file, headless Chromium for the map. **Nothing has run on a real phone** |
 | Branch / CI | `main`. GitHub Actions runs `npm run check` on every push; the runs before this change passed |
 | Open decisions | 3 left (D3 deferred, D5 waiting, D6 facts), plus acceptance of T02 to T05, T09, T16, T17; see [section 5](#5-what-is-next) |
@@ -79,8 +81,9 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 ### Gateway API and database (strongest part)
 
 - `POST /api/report` stores a report once; a repeat of the same id returns the **original receipt byte for byte**, whatever the new body says. Bad input is 400 with a reason; storage trouble is 503, never 500.
+- `POST /api/assess/:id` (PIN): the AI assessment of one stored report (priority, incident type, confidence, evidence, missing information, related-report suggestions, always "human review required"). Made once per report, served from the database after, safe fallback when AI is off or fails. **Mock provider only; no real model yet.**
 - `GET /api/status/:id`, `GET /api/hazards` (one row per street, strongest state, with age), `GET /api/reports` (PIN), `POST /api/verify/:id` (PIN), `POST /api/alert/:id` (PIN, "make this phone ring"), `GET /api/health` (liveness, never touches the database), `GET /api/ready` (database, schema version and ward graph all fine).
-- SQLite in WAL mode, `synchronous = FULL`, foreign keys on, schema version 4. An older database file is **refused before any write** and must be moved aside. Every insert and state change writes an audit row (`report_events`) in the same transaction.
+- SQLite in WAL mode, `synchronous = FULL`, foreign keys on, schema version 5. An older database file is **refused before any write** and must be moved aside. Every insert and state change writes an audit row (`report_events`) in the same transaction.
 - A hazard must name a real street: `edge_id` is a canonical `min-max-key` id **that exists in `public/graph.json`**. Unknown, reversed or malformed ids are refused. If the graph cannot be read the gateway answers 503 instead of accepting unchecked.
 - Optional SOS-only profile (`name`, `blood_group`, `age`); a hazard carrying them is refused. `device_id` is never returned to the dashboard.
 - Verifier PIN: constant-time compare; a missing, short or placeholder PIN locks every PIN route (401). The PIN is checked before the id is even read.
@@ -107,7 +110,7 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 
 ### Testing and process
 
-- 735 passing tests. Tests were written first and then **checked by deliberately breaking the code**: well over 100 deliberate breakages across the project (counts per check are in `docs/test-log.md`); a breakage that did not turn a test red was treated as a missing test, and most were closed. A few minor survivors from the second T03 review are listed in the test log and still open.
+- 914 passing tests. Tests were written first and then **checked by deliberately breaking the code**: well over 100 deliberate breakages across the project (counts per check are in `docs/test-log.md`); a breakage that did not turn a test red was treated as a missing test, and most were closed. A few minor survivors from the second T03 review are listed in the test log and still open.
 - Two-process test: two Node processes against one SQLite file prove one row and one receipt for duplicates, correct handling of a held lock (waits, or 503 and the retry succeeds), and no half-written report after `kill -9`.
 - Hostile reviews of T03 (twice) and of the reliability sprint. Of the sprint's 8 findings, all are now dealt with: 6 fixed in the sprint, the 400-retried-forever problem fixed by D1, and the parallel `offline-queue.ts` deleted.
 
@@ -209,16 +212,18 @@ Full text and "Done when" for each: [docs/TASKS.md](docs/TASKS.md). Status words
 | T10 | Dijkstra and route screen | Logic built (`router.ts`); screen not started |
 | T11 | Verifier dashboard | Not started |
 | T12 | Bangla/English strings, help | Chips and some labels done; Bangla for labels and `/help` not started |
-| T13 | Classifier | Not started (separate branch and owner, needs a key) |
+| T13 | Classifier | **Replaced** by the AI-triage tasks below (team lead, 3 Nov) |
 | T14 | Exits as destinations | Not started (needs desk verification) |
 | T15 | Medical ID | Not started |
 | T16 | Profile in SOS | Built (gateway and phone side); dashboard column not started |
 | T17 | Locate beacon | Built (gateway and phone side); tone, message, Locate button not started |
-| T18 | AI triage and brief | Not started (waits on T13, decision D5) |
+| T18 | AI triage and brief | **Replaced** by AI-5 and AI-7 below |
 | T19 | Local model fallback | Cut from the demo path |
 | T20 | Demo data | Logic built (script and API); the SIMULATED label on the dashboard is not started |
 | T21 | `/demo` shell | Not started |
 | T22 | Scenario | Not started |
+
+**AI-triage tasks** (details in `docs/TASKS.md`): AI-1 contract **built**; AI-2 provider boundary + mock **built** (no real model); AI-3 `POST /api/assess/:id` **built**; AI-3b assess on report creation, AI-4 `/report`, AI-5 `/incidents`, AI-6 `/map`, AI-7 `/briefing`, AI-8 browser proof, AI-9 real provider: not started.
 
 Review follow-ups R4 to R13 from the T03 reviews are all fixed or done (R7 = outage-vs-defect log and counter), awaiting the team lead's confirmation. See `docs/TASKS.md`.
 
@@ -273,8 +278,9 @@ All JSON, never cached, every response has `X-Request-Id`. PIN routes need heade
 | `GET /api/reports` | PIN | `{as_of, reports: [...]}` newest first, no `device_id` | 401 |
 | `POST /api/verify/:id` | PIN | body `{state: "acknowledged"\|"confirmed"\|"cleared", reason?}` -> `{id, state, state_changed_at}`; repeats change nothing | 401; 400; 404; 409 illegal move; 422 wrong kind |
 | `POST /api/alert/:id` | PIN | `{id, locate_requested_at}` (SOS only; repeat returns the first time) | 401; 400; 404; 422 |
+| `POST /api/assess/:id` | PIN | `{report_id, report_version, status: "ok"\|"unavailable", assessment, provider, model, prompt_version, failure_reason, attempts, cached, created_at, assessed_at}`; body ignored; with `AI_PROVIDER=off` it answers `unavailable` / `not_configured` and stores nothing | 401; 400; 404; 429 `rate_limited`; 503 |
 | `GET /api/health` | none | `{status: "ok"}` (no database) | |
-| `GET /api/ready` | none | `{status: "ready", schema_version: 4}` | 503 `{status: "not_ready"}` |
+| `GET /api/ready` | none | `{status: "ready", schema_version: 5}` | 503 `{status: "not_ready"}` |
 
 ## 9. Run it, check it, rebuild data
 
