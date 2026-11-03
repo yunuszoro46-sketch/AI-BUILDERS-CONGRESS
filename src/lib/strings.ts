@@ -228,6 +228,29 @@ const UI: Record<string, UiEntry> = {
   lang_en: { en: "English", bn: null },
   lang_bn: { en: "Bangla", bn: null },
   location_denied: { en: "Location permission was refused. Long-press the map to place a pin.", bn: null },
+  // Earthquake feed page (W2, 3 Nov 2026). "Latest" and "updated", never "live" or "real-time".
+  nav_quakes: { en: "Earthquakes", bn: null },
+  qk_title: { en: "Recent earthquakes", bn: null },
+  qk_list: { en: "List", bn: null },
+  qk_map: { en: "Map", bn: null },
+  qk_source: { en: "Source: {source} · updated {time}", bn: null },
+  qk_scope: { en: "Magnitude 2.5 and above, last 7 days, worldwide", bn: null },
+  qk_filter: { en: "Minimum magnitude", bn: null },
+  qk_filter_all: { en: "All", bn: null },
+  qk_stale: { en: "No connection to the earthquake feed. Showing the copy from {time} ({age}).", bn: null },
+  qk_none_yet: { en: "No earthquake data on this device yet. Connect to the internet to load the latest list.", bn: null },
+  qk_none_match: { en: "No earthquakes of magnitude {mag} or above in this feed.", bn: null },
+  qk_loading: { en: "Loading the latest earthquakes…", bn: null },
+  qk_depth: { en: "Depth {km} km", bn: null },
+  qk_place_unknown: { en: "Location not given by the source", bn: null },
+  qk_open_source: { en: "Open on the USGS site", bn: null },
+  qk_distance: { en: "{km} km from you", bn: null },
+  qk_mag_legend: { en: "Circle size and colour show magnitude", bn: null },
+  qk_attribution: { en: "Earthquake data: USGS. Map outline: Natural Earth.", bn: null },
+  // Two labels the prompt's list did not include but its "Use my location" tap and the magnitude badge need.
+  qk_use_location: { en: "Use my location", bn: null },
+  qk_location_denied: { en: "Location permission was refused, so distances are not shown.", bn: null },
+  qk_mag_label: { en: "Magnitude {mag}", bn: null },
 };
 
 export const UI_KEYS = Object.keys(UI) as (keyof typeof UI)[];

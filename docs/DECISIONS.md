@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-04 — Add the "I'm trapped" signal (W8); no other Sismik extras
+
+- **Decision:** add task W8, an "I'm trapped" button on the emergency screen that flashes the screen and plays a tone while the app is open and saves a report through the existing queue. Felt reports, the 14-day history replay, the location risk profile and custom alerts are not added.
+- **Why:** the team lead shared the Sismik screenshots and picked only this feature. It fits the emergency screen (W4). It cannot work on a locked or dead phone, so the screen says so, and its text must not promise that anyone is coming (invariant 7). `state.ts` is untouched.
+- **Decided by:** team lead, in chat, 4 Nov 2026.
+
 ## 2026-11-03 — Demo ward is Shyamoli
 
 - **Decision:** the demo ward is a 1.5 x 1.7 km box over Shyamoli, Dhaka (west 90.3594, south 23.7614, east 90.3742, north 23.7768), recorded in `data/ward.json`. It is a neighbourhood box, not a City Corporation ward boundary.

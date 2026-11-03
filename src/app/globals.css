@@ -20,6 +20,16 @@
   --qs-p-low: #6cb6ff;
   --qs-p-unknown: #9aa8b5;
   --qs-p-ink: #0b1118;
+  /* Earthquake magnitude (W2): a purple sequential scale, bands below 3, 3-4, 4-5, 5-6, 6+. Each value is 3:1 or better
+     against both the land and sea colours below. Text on a magnitude colour uses --qs-p-ink. */
+  --qs-mag-1: #9a86e0;
+  --qs-mag-2: #ad97f0;
+  --qs-mag-3: #c1abff;
+  --qs-mag-4: #d6c6ff;
+  --qs-mag-5: #ece4ff;
+  --qs-map-land: #1c2733;
+  --qs-map-sea: #0f1720;
+  --qs-map-border: #3a4b5c;
   --qs-warn-bg: #2d2411;
   --qs-warn-ink: #f3d999;
   --qs-danger-bg: #3a1618;
@@ -47,6 +57,14 @@
     --qs-p-low: #175cd3;
     --qs-p-unknown: #475565;
     --qs-p-ink: #ffffff;
+    --qs-mag-1: #8a6fd1;
+    --qs-mag-2: #7650c4;
+    --qs-mag-3: #6236b0;
+    --qs-mag-4: #4e2194;
+    --qs-mag-5: #3a0f73;
+    --qs-map-land: #f4f1ea;
+    --qs-map-sea: #d7e3ee;
+    --qs-map-border: #b9c2cc;
     --qs-warn-bg: #fff4d6;
     --qs-warn-ink: #5c4300;
     --qs-danger-bg: #fde8e8;
@@ -73,6 +91,11 @@
   --color-p-low: var(--qs-p-low);
   --color-p-unknown: var(--qs-p-unknown);
   --color-p-ink: var(--qs-p-ink);
+  --color-mag-1: var(--qs-mag-1);
+  --color-mag-2: var(--qs-mag-2);
+  --color-mag-3: var(--qs-mag-3);
+  --color-mag-4: var(--qs-mag-4);
+  --color-mag-5: var(--qs-mag-5);
   --color-warn-bg: var(--qs-warn-bg);
   --color-warn-ink: var(--qs-warn-ink);
   --color-danger-bg: var(--qs-danger-bg);

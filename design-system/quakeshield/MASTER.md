@@ -38,6 +38,8 @@ Style: restrained dark operations UI. No gradients, no glass, no decorative anim
 | `--qs-p-medium` | #e8c34f | #7a5a00 | priority medium |
 | `--qs-p-low` | #6cb6ff | #175cd3 | priority low |
 | `--qs-p-unknown` | #9aa8b5 | #475565 | unknown / not assessed |
+| `--qs-mag-1` … `--qs-mag-5` / `bg-mag-1` … | #9a86e0 #ad97f0 #c1abff #d6c6ff #ece4ff | #8a6fd1 #7650c4 #6236b0 #4e2194 #3a0f73 | earthquake magnitude bands (below 3, 3-4, 4-5, 5-6, 6+); 3:1 or better against land and sea (checked 3 Nov 2026: dark 4.9:1 up, light 3.05:1 up). Text on a magnitude colour is `--qs-p-ink`, large and bold (the lightest light-mode badge is 3.98:1, so the badge number is 20 px bold) |
+| `--qs-map-land` / `--qs-map-sea` / `--qs-map-border` | #1c2733 / #0f1720 / #3a4b5c | #f4f1ea / #d7e3ee / #b9c2cc | world-outline basemap on `/quakes` |
 | `--qs-warn-*`, `--qs-danger-*` | see globals.css | | notices and errors (background + ink pairs) |
 
 Rules

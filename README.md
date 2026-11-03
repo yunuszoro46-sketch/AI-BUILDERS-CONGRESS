@@ -73,7 +73,7 @@ Words used here: a **chip** is the coloured status label on a report ("saved on 
 |---|---|
 | Stage | Backend and data layer built; UI not started; Gate 1 browser check ("3 queued reports turn blue within 30 s") **not yet run** because the screens do not exist |
 | Accepted by the team lead | **T01** and the **backend-hardening work** (R4 to R13 and the hardening slices), recorded 3 Nov (D7). T02 to T05, T09, T16, T17 and T20 are built and await confirmation; T06, T07 and T10 are logic only; the rest are not started. Acceptance is the team lead's alone |
-| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **45 test files, 914 passed**, production build, service-worker check. GitHub Actions runs the same on every push; recent runs passed |
+| Automated checks | `npm run check` exit 0: type check, lint (0 errors, 0 warnings), **56 test files, 1005 passed** (4 Nov, after W2), production build, service-worker check. GitHub Actions runs the same on every push; recent runs passed |
 | Verified how | Unit and API tests, curl against the production build, two real OS processes on one SQLite file, headless Chromium for the map. **Nothing has run on a real phone** |
 | Branch / CI | `main`. GitHub Actions runs `npm run check` on every push; the runs before this change passed |
 | Open decisions | 3 left (D3 deferred, D5 waiting, D6 facts), plus acceptance of T02 to T05, T09, T16, T17; see [section 5](#5-what-is-next) |
@@ -224,6 +224,10 @@ Full text and "Done when" for each: [docs/TASKS.md](docs/TASKS.md). Status words
 | T20 | Demo data | Logic built (script and API); the SIMULATED label on the dashboard is not started |
 | T21 | `/demo` shell | Not started |
 | T22 | Scenario | Not started |
+| W1 | Public web version: sign-off (plan v5) | **Accepted** (3 Nov) |
+| W2 | Earthquake feed, `GET /api/quakes`, `/quakes` list and map | **Built 4 Nov**, browser-checked on the production build against the real USGS feed; awaiting the team lead's confirmation in the browser. Open finding: reloading `/quakes` with the whole browser offline fails, because the service worker caches no pages (see `docs/test-log.md`) |
+| W3 to W7 | Quake detail and statistics, emergency screen, assembly areas, public tab bar, browser proof | Not started |
+| W8 | "I'm trapped" signal on the emergency screen (added 4 Nov) | Not started |
 
 **AI-triage tasks** (details in `docs/TASKS.md`): AI-1 contract **built**; AI-2 provider boundary + mock **built** (no real model); AI-3 `POST /api/assess/:id` **built**; AI-3b assess on report creation, AI-4 `/report`, AI-5 `/incidents`, AI-6 `/map`, AI-7 `/briefing`, AI-8 browser proof, AI-9 real provider: not started.
 
