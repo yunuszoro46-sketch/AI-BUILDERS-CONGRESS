@@ -4,7 +4,7 @@ Updated after each backend slice. Read this first if you are picking up backend 
 
 ## Latest: AI triage slice 1 (contract, provider boundary, assess endpoint), 3 Nov 2026
 
-**Direction.** The team lead chose to replace the plan with AI-first web triage (`docs/DECISIONS.md`). `CLAUDE.md` and the plan are **not edited**; proposed changes are in `docs/AMENDMENT-AI-TRIAGE.md`.
+**Direction.** The team lead chose AI-first web triage and wrote Master Plan v4 at the top of `docs/MASTER-PLAN-v3.md` (it wins over older text). `CLAUDE.md` is not yet edited. **Plan v4 reconciliation** is in `docs/AMENDMENT-AI-TRIAGE.md`: the assessment contract matches section 7 field for field. Gaps against section 4.1: optional images (planned), demo-data reset (missing), browser flow (no screens). One open question: plan v4 excludes verifier PIN authentication from the demo, yet `POST /api/assess/:id` and `/api/reports` require the PIN header; the options are in the amendment. The README still opens as the older offline-first SOS app and needs a rewrite to match plan v4.
 
 **Files added:** `src/lib/assessment.ts` (contract, validator, safe fallback, confidence floor, unsafe-claim screen), `src/lib/ai/provider.ts` (interface, `runAssessment`, `buildPrompt`), `src/lib/ai/mock.ts`, `src/lib/ai/index.ts` (`getProvider`), `src/lib/assessments.ts` (service, storage, throttle), `src/app/api/assess/[id]/route.ts`; tests beside each. **Changed:** `src/lib/db.ts` (schema version 5, `assessments` table), `.env.example` (`AI_PROVIDER=off`), `alert.test.ts` and `env-example.test.ts` (version assertion became a column check; new env line). Not touched: `state.ts`, `report`/`status`/`verify`/`alert` routes, `queue.ts`, `sync.ts`.
 
