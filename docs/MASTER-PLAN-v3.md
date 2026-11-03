@@ -1,3 +1,142 @@
+#  some updates in the plan
+# QuakeShield — Current Scope Override
+
+> **This section overrides all conflicting content below.**
+>
+> **Updated:** 3 November 2026
+
+## Current product
+
+QuakeShield is a web-only earthquake incident-triage demonstration.
+
+Its purpose is to help rescue coordinators understand and prioritise messy citizen reports by using AI to extract evidence, uncertainty, missing information, and possible related incidents.
+
+The current users are:
+
+- victims and witnesses, who submit reports;
+- rescue coordinators, who review and prioritise reports;
+- field responders, who perform human verification.
+
+The AI is advisory only. Human responders remain responsible for verification and decisions.
+
+---
+
+## Do not discard this completed work
+
+The following existing work is valuable and must be preserved unless a direct conflict is proven.
+
+### Backend reliability
+
+Keep:
+
+- SQLite database access;
+- WAL and concurrency protections;
+- database schema validation;
+- request IDs;
+- `/api/health`;
+- `/api/ready`;
+- API error contracts;
+- request validation;
+- idempotency;
+- two-process concurrency tests;
+- CI checks;
+- linting;
+- type checking;
+- production build checks;
+- logging and failure handling;
+- strict `400`, `401`, `404`, `409`, `422`, `500`, and `503` behavior where already implemented.
+
+### Existing report and hazard foundations
+
+Keep and build on:
+
+- report persistence;
+- report IDs;
+- report status tracking;
+- report delivery status;
+- hazard persistence;
+- hazard status handling;
+- human-confirmed hazard states;
+- report event history;
+- gateway synchronization behavior;
+- existing request and response wire formats unless an additive change is required;
+- graph-backed `edge_id` validation;
+- canonical `min-max-key` edge format;
+- `public/graph.json`;
+- deterministic graph routing;
+- route tests;
+- map data and existing map rendering;
+- existing demo seed/reset tooling where useful.
+
+### Existing quality work
+
+Keep:
+
+- `docs/HANDOFF.md`;
+- `docs/TASKS.md`;
+- `CLAUDE.md`;
+- existing architecture decisions;
+- existing tests;
+- existing test fixtures;
+- existing CI configuration;
+- existing documentation of API contracts;
+- the deleted `src/lib/offline-queue.ts` decision;
+- the canonical queue decision where still needed by existing backend behavior.
+
+Do not rewrite stable backend behavior only to make it look newer.
+
+---
+
+## What changes
+
+The existing backend becomes the deterministic foundation around a new AI assessment layer.
+
+The flow is:
+
+```text
+victim or witness submits report
+        ↓
+existing validation and persistence
+        ↓
+AI assessment is requested once
+        ↓
+assessment is validated and stored separately
+        ↓
+responder dashboard displays the assessment
+        ↓
+map, routing, status, and delivery continue to use deterministic code
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # QuakeShield Master Plan v3
 
 > Section 10 (16 Nov – 26 Dec) added 30 Oct. Claude Code: sections 3, 4 and 6 are the ones you need.
