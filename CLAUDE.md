@@ -47,7 +47,7 @@ Next.js 15 (App Router), TypeScript, Tailwind, better-sqlite3 (WAL mode), maplib
 
 ## Layout
 ```
-src/app/              page.tsx (opens /quakes), quakes/, emergency/, places/, report/, incidents/, mine/, api/*, sw.ts
+src/app/              page.tsx (opens /incidents), report/, incidents/, quakes/, map/, api/*, sw.ts (emergency/, places/, mine/ are roadmap)
 src/demo/             scenario.ts (typed demo steps), recorded AI fixtures
 src/lib/              db.ts (SQLite), state.ts (transitions), queue.ts (IndexedDB), sync.ts, router.ts, geo.ts, quakes.ts (earthquake feed), strings.ts
 public/map/           ward.pmtiles, style.json, glyphs/
