@@ -51,7 +51,7 @@ export type IncidentWire = {
   note: string | null;
   lang: "bn" | "en";
   state: string;
-  review_status: string;
+  incident_status: string;
   assessment: AssessmentWire | null;
   assessment_status: "pending" | "ok" | "unavailable";
   assessment_failure: string | null;

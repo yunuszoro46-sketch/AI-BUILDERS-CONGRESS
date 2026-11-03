@@ -136,23 +136,23 @@ describe("POST /api/submit", () => {
     expect(count("reports")).toBe(0);
   });
 
-  it("with no assessment the timeline still says so once, and a human is still asked to review", async () => {
+  it("with no assessment the report's history still says so once, and its incident stays open for a human", async () => {
     vi.stubEnv("AI_PROVIDER", "off");
     await POST(req(report));
     await drain();
     await POST(req(report)); // the same report again
     await drain();
-    const rows = getDb().prepare("select type, note from incident_events where incident_id = ? order by id").all(ID) as { type: string; note: string | null }[];
-    expect(rows.map((r) => r.type)).toEqual(["submitted", "assessment_unavailable", "review_pending"]);
+    const rows = getDb().prepare("select type, note from events where report_id = ? and incident_id is null order by id").all(ID) as { type: string; note: string | null }[];
+    expect(rows.map((r) => r.type)).toEqual(["report_received", "assessment_unavailable"]);
     expect(rows[1].note).toBe("not_configured");
-    expect((getDb().prepare("select review_status s from reports where id = ?").get(ID) as { s: string }).s).toBe("review_pending");
+    expect((getDb().prepare("select i.status s from report_links l join incidents i on i.id = l.incident_id where l.report_id = ?").get(ID) as { s: string }).s).toBe("open");
   });
 
-  it("with the mock the timeline reads submitted, assessment generated, review pending", async () => {
+  it("with the mock the history reads: report received, incident opened, assessment generated", async () => {
     await POST(req(report));
     await drain();
-    const types = (getDb().prepare("select type from incident_events where incident_id = ? order by id").all(ID) as { type: string }[]).map((r) => r.type);
-    expect(types).toEqual(["submitted", "assessment_generated", "review_pending"]);
+    const types = (getDb().prepare("select type from events where report_id = ? order by id").all(ID) as { type: string }[]).map((r) => r.type);
+    expect(types).toEqual(["report_received", "incident_opened", "assessment_generated"]);
   });
 
   it("other methods answer 405 with Allow and no-store", async () => {

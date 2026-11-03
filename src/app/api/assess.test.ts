@@ -82,7 +82,7 @@ describe("a successful assessment", () => {
   });
   it("the report itself is untouched", async () => {
     await post(sosReport(1, "fire next door"));
-    // Every report column except review_status (which an assessment advances to review pending) and the whole audit trail.
+    // Every report column and the whole audit trail (schema 7 has no review_status; nothing is filtered out).
     const snap = () => JSON.stringify((getDb().prepare("select * from reports").all() as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "review_status")))) + JSON.stringify(getDb().prepare("select * from report_events").all());
     const before = snap();
     await assess(ID(1));

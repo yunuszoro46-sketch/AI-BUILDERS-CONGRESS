@@ -10,7 +10,8 @@ import type Database from "better-sqlite3";
 import { unavailableAssessment, type AssessmentInput, type IncidentAssessment, type NearbyReport } from "./assessment";
 import type { AiAssessmentProvider, RunDeps } from "./ai/provider";
 import { runAssessment } from "./ai/provider";
-import { appendEvent } from "./review";
+import { SYSTEM } from "./access";
+import { recordReportEvent } from "./incidents";
 import { distanceM } from "./ward";
 
 export const REPORT_VERSION = 1; // reports are immutable today; an edit would bump this
@@ -210,9 +211,8 @@ async function doAssess(db: Database.Database, reportId: string, deps: AssessDep
   db.transaction(() => {
     save(db, stored);
     // The timeline records what the assessment attempt produced; the assessment itself stays in its own table.
-    if (stored.status === "ok") appendEvent(db, { incident_id: reportId, type: "assessment_generated", actor: "system", note: `${stored.provider} / ${stored.model}`, at });
-    else appendEvent(db, { incident_id: reportId, type: "assessment_unavailable", actor: "system", note: stored.failure_reason ?? "unavailable", at });
-    appendEvent(db, { incident_id: reportId, type: "review_pending", actor: "system", at });
+    if (stored.status === "ok") recordReportEvent(db, SYSTEM, reportId, "assessment_generated", `${stored.provider} / ${stored.model}`, at);
+    else recordReportEvent(db, SYSTEM, reportId, "assessment_unavailable", stored.failure_reason ?? "unavailable", at);
   })();
   return { kind: "stored", cached: false, stored: getAssessment(db, reportId) ?? stored };
 }

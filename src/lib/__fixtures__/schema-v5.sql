@@ -1,4 +1,4 @@
--- The schema at version 5 (commit 9b868b0), kept so the 5 -> 6 migration can be tested against a real old file.
+-- The schema at version 5 (commit 9b868b0), kept so the refusal of old files can be tested (db.schema7.test.ts, ADR 0005).
 
 create table reports (
   id               text primary key,

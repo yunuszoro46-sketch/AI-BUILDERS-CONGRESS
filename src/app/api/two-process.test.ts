@@ -103,8 +103,11 @@ function expectConsistent() {
   expect(q("select count(*) c from (select report_id from report_events where event = 'gateway_receipt' group by report_id having count(*) > 1)")).toBe(0);
   // Schema 6: the review timeline is written in the same transaction as the report, so a kill leaves every report with
   // exactly one submitted event and no event without a report.
-  expect(q("select count(*) c from reports r where (select count(*) from incident_events e where e.incident_id = r.id and e.type = 'submitted') != 1")).toBe(0);
-  expect(q("select count(*) c from incident_events e where not exists (select 1 from reports r where r.id = e.incident_id)")).toBe(0);
+  // schema 7: every report has exactly one "received" event, exactly one link, and its incident exists; no orphan events.
+  expect(q("select count(*) c from reports r where (select count(*) from events e where e.report_id = r.id and e.type = 'report_received') != 1")).toBe(0);
+  expect(q("select count(*) c from reports r where (select count(*) from report_links l join incidents i on i.id = l.incident_id where l.report_id = r.id) != 1")).toBe(0);
+  expect(q("select count(*) c from events e where e.report_id is not null and not exists (select 1 from reports r where r.id = e.report_id)")).toBe(0);
+  expect(q("select count(*) c from events e where e.incident_id is not null and not exists (select 1 from incidents i where i.id = e.incident_id)")).toBe(0);
 }
 
 beforeEach(() => {

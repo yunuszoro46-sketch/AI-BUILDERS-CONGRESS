@@ -84,7 +84,7 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 
 ## 2. Data model and lifecycles (schema 7)
 
-**Approved at Stage I:** schema 7 starts **fresh**. No real data exists (no deployment). A v6 file is refused as other old versions already are, and is kept aside, never deleted. Incident ids are new UUIDs, distinct from report ids. The `assessments` additions planned for AI-5 (`uncertainty`, `summary`) are part of the same schema 7.
+**Approved at Stage I:** schema 7 starts **fresh** (built in S2). Tables for S4–S6 (people counts, suggestions, teams, missions) are added to schema 7 in their own tickets with `create table if not exists`, while no real data exists. No real data exists (no deployment). A v6 file is refused as other old versions already are, and is kept aside, never deleted. Incident ids are new UUIDs, distinct from report ids. The `assessments` additions planned for AI-5 (`uncertainty`, `summary`) are part of the same schema 7.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
@@ -95,8 +95,8 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | `users` | id, username, role (`coordinator`, `field_responder`), organisation, team_id, password_hash, disabled | Seeded by a script; no admin UI in the slice |
 | `sessions` | token_hash, user_id, expires_at | |
 | `incidents` | id, status, priority (coordinator-set, null until set), created_at | |
-| `report_links` | report_id (unique), incident_id, linked_by, linked_at | Current link; every change is also in the timeline |
-| `incident_timeline` | id, incident_id, type, actor_kind, user_id, organisation, from, to, note, at | Append-only; replaces `incident_events` for incidents |
+| `report_links` | report_id (unique), incident_id, linked_at | Current link; who linked it is in `events` |
+| `events` (built S2; named `incident_timeline` in the draft) | id, incident_id?, report_id?, type, actor_kind, user_id, username, organisation, from, to, note, at | Append-only; one history for incidents and reports; report events follow their report through links |
 | `people_counts` | incident_id, condition (`possibly_trapped`, `injured`, `missing`, `needs_help`, `confirmed_alive`, `rescued`), min, max (null = unknown), source_kind, source_id, recorded_by | Never summed or subtracted |
 | `teams` | id, name, organisation, capabilities, simulated (always 1) | |
 | `missions` | id, incident_id, team_id, status, requested_by | |

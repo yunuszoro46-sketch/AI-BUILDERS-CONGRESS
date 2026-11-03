@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/db";
 import { badRequest, json, methodNotAllowed, notFound, optionsHandler, unavailable } from "@/lib/http";
-import { getIncident } from "@/lib/incidents";
+import { getIncident } from "@/lib/report-feed";
 import { isUuid } from "@/lib/validate";
 
 export const runtime = "nodejs";

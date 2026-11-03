@@ -1,6 +1,5 @@
 import path from "node:path";
 import Database from "better-sqlite3";
-import { backfillTimeline } from "./review";
 
 // One SQLite connection per process, opened lazily on the first request (never at import or
 // build time). The path comes from DB_PATH; tests use ":memory:".
@@ -10,25 +9,8 @@ import { backfillTimeline } from "./review";
 
 // Bump when the schema changes. A database file from an older version is refused, never
 // silently replaced or emptied (plan section 4, "Operations").
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
-// The review timeline (version 6). Append-only: the database itself refuses UPDATE and DELETE. Written with `if not exists`
-// so the 5 -> 6 migration can be repeated safely.
-const TIMELINE = `
-create table if not exists incident_events (
-  id          integer primary key autoincrement,
-  incident_id text not null references reports (id),
-  type        text not null check (type in ('submitted', 'assessment_generated', 'assessment_unavailable', 'review_pending', 'human_reviewed', 'note_added', 'action_noted', 'closed')),
-  actor       text not null check (length(actor) between 1 and 60),
-  note        text check (note is null or length(note) <= 1000),
-  created_at  text not null
-);
-create index if not exists incident_events_incident on incident_events (incident_id, id);
-create trigger if not exists incident_events_no_update before update on incident_events
-begin select raise(abort, 'incident_events is append-only'); end;
-create trigger if not exists incident_events_no_delete before delete on incident_events
-begin select raise(abort, 'incident_events is append-only'); end;
-`;
 
 // Accounts and sessions (plan v7, S1; ADR 0004). Additive and written with `if not exists`, so an existing version 6
 // file gains them on open without a version change; S2 folds them into the fresh schema 7 (ADR 0005).
@@ -51,6 +33,52 @@ create table if not exists sessions (
   expires_at text not null
 );
 create index if not exists sessions_user on sessions (user_id);
+`;
+
+// Incidents (schema 7, plan v7 S2; SPEC §2, ADR 0001). A report is evidence and never changes; an incident is the
+// real-world event one or more reports describe. Every report belongs to exactly one incident through report_links.
+// `events` is the one append-only history: an event belongs to an incident (opened, linked, verified, status, priority)
+// or to a report (received, AI result). A report's own events follow it when it is linked to another incident.
+const INCIDENTS = `
+create table incidents (
+  id          text primary key,
+  status      text not null check (status in ('open', 'verified', 'dismissed', 'in_response', 'resolved', 'closed', 'merged')),
+  priority    text check (priority is null or priority in ('urgent', 'high', 'medium', 'low')),
+  reopened    integer not null default 0 check (reopened in (0, 1)),
+  created_at  text not null,
+  updated_at  text not null
+);
+create table report_links (
+  report_id   text primary key references reports (id),
+  incident_id text not null references incidents (id),
+  linked_at   text not null
+);
+create index report_links_incident on report_links (incident_id);
+create table events (
+  id           integer primary key autoincrement,
+  incident_id  text references incidents (id),
+  report_id    text references reports (id),
+  type         text not null check (type in (
+                 'report_received', 'assessment_generated', 'assessment_unavailable',
+                 'incident_opened', 'report_linked_in', 'report_linked_out', 'merged', 'reopened',
+                 'verified', 'status_changed', 'priority_set')),
+  actor_kind   text not null check (actor_kind in ('coordinator', 'field_responder', 'system', 'citizen')),
+  user_id      text,
+  username     text,
+  organisation text,
+  from_value   text,
+  to_value     text,
+  note         text check (note is null or length(note) <= 1000),
+  at           text not null,
+  check (incident_id is not null or report_id is not null),
+  check ((actor_kind in ('coordinator', 'field_responder')) = (user_id is not null))
+);
+create index events_incident on events (incident_id, id);
+create index events_report on events (report_id, id);
+create trigger events_no_update before update on events
+begin select raise(abort, 'events is append-only'); end;
+create trigger events_no_delete before delete on events
+begin select raise(abort, 'events is append-only'); end;
 `;
 
 const SCHEMA = `
@@ -79,8 +107,6 @@ create table reports (
   cleared_reason   text,
   locate_requested_at text,
   receipt          text not null,
-  -- where the report is in human review (version 6); changed only through review.ts, in the same transaction as an event
-  review_status    text not null default 'submitted' check (review_status in ('submitted', 'assessment_generated', 'review_pending', 'human_reviewed', 'action_noted', 'closed')),
   -- profile fields exist on an sos only (T16)
   check (kind = 'sos' or (name is null and blood_group is null and age is null)),
   -- an sos can only be received or acknowledged; a hazard can only be received, confirmed or cleared
@@ -104,6 +130,10 @@ create table report_events (
   reason     text
 );
 create index report_events_report on report_events (report_id, id);
+create trigger report_events_no_update before update on report_events
+begin select raise(abort, 'report_events is append-only'); end;
+create trigger report_events_no_delete before delete on report_events
+begin select raise(abort, 'report_events is append-only'); end;
 
 -- AI assessments (version 5). One row per report version, stored BESIDE the report and never inside it: the raw
 -- report is immutable, an assessment is a suggestion with its own provenance. status 'unavailable' rows hold the safe
@@ -128,10 +158,13 @@ create table assessments (
   latency_ms                   integer not null,
   created_at                   text    not null,
   assessed_at                  text    not null,
+  -- schema 7, filled by S5 (AI-5); empty for assessments made before
+  uncertainty                  text    not null default '[]',
+  summary                      text    not null default '',
   primary key (report_id, report_version),
   check (status = 'ok' or failure_reason is not null)
 );
-` + TIMELINE + ACCESS;
+` + INCIDENTS + ACCESS;
 
 export class DbError extends Error {
   constructor(
@@ -162,15 +195,14 @@ export function checkJournalMode(mode: unknown, dbPath: string): void {
 
 // Read-only: decides what to do with the file before anything writes to it (R5). A file from another
 // schema version is refused here, so not even the journal mode in its header is changed.
-function schemaPlan(db: Database.Database): "ok" | "create" | "migrate" {
+function schemaPlan(db: Database.Database): "ok" | "create" {
   const version = db.pragma("user_version", { simple: true }) as number;
   if (version === SCHEMA_VERSION) return "ok";
-  if (version === 5) return "migrate"; // the only upgrade the gateway performs; every other version is refused
   const hasReports = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'reports'").get();
   if (version === 0 && !hasReports) return "create";
   throw new DbError(
     "QS_OLD_SCHEMA",
-    `database schema version ${version} does not match ${SCHEMA_VERSION}; move the file aside (only 5 -> 6 is upgraded in place; move any other file aside)`,
+    `database schema version ${version} does not match ${SCHEMA_VERSION}; move the file aside (schema 7 starts fresh, ADR 0005; the old file is not changed)`,
   );
 }
 
@@ -178,25 +210,6 @@ function createSchema(db: Database.Database): void {
   db.exec("begin");
   try {
     db.exec(SCHEMA);
-    db.pragma(`user_version = ${SCHEMA_VERSION}`);
-    db.exec("commit");
-  } catch (err) {
-    db.exec("rollback");
-    throw err;
-  }
-}
-
-// 5 -> 6, one transaction, safe to repeat: adds reports.review_status and the timeline, then builds the timeline of the
-// reports that already exist. If anything fails the file is left exactly as a working version 5 file.
-function migrate5to6(db: Database.Database): void {
-  db.exec("begin");
-  try {
-    const has = db.prepare("select 1 from pragma_table_info('reports') where name = 'review_status'").get();
-    if (!has) {
-      db.exec("alter table reports add column review_status text not null default 'submitted' check (review_status in ('submitted', 'assessment_generated', 'review_pending', 'human_reviewed', 'action_noted', 'closed'))");
-    }
-    db.exec(TIMELINE);
-    backfillTimeline(db);
     db.pragma(`user_version = ${SCHEMA_VERSION}`);
     db.exec("commit");
   } catch (err) {
@@ -228,7 +241,6 @@ export function getDb(): Database.Database {
     db.pragma("busy_timeout = 5000");
     db.pragma("foreign_keys = ON");
     if (plan === "create") createSchema(db);
-    if (plan === "migrate") migrate5to6(db);
     db.exec(ACCESS); // idempotent; see ACCESS above
   } catch (err) {
     db.close();

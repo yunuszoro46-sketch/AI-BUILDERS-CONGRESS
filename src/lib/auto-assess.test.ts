@@ -26,7 +26,8 @@ const fast = { timeoutMs: 30, maxAttempts: 2, sleep: async () => {} };
 const reportRow = (id = ID) => getDb().prepare("select * from reports where id = ?").get(id) as Record<string, unknown>;
 const strip = (r: Record<string, unknown>) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "review_status"));
 const rows = () => getDb().prepare("select * from assessments").all() as Record<string, unknown>[];
-const events = (id = ID) => (getDb().prepare("select type, note from incident_events where incident_id = ? order by id").all(id) as { type: string; note: string | null }[]);
+// The report's own history (schema 7: events that belong to the report, not to an incident).
+const events = (id = ID) => (getDb().prepare("select type, note from events where report_id = ? and incident_id is null order by id").all(id) as { type: string; note: string | null }[]);
 
 beforeEach(() => { closeDb(); resetAssessLimiter(); });
 afterEach(() => { closeDb(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -42,7 +43,7 @@ describe("autoAssess: success", () => {
     if (st.status !== "ok") return;
     expect(st.stored.report_version).toBe(1);
     expect(st.stored.assessment).toMatchObject({ priority: "high", evidence: ["wall cracked"], missing_information: ["How many floors?"], requires_human_review: true });
-    expect(events().map((e) => e.type)).toEqual(["submitted", "assessment_generated", "review_pending"]);
+    expect(events().map((e) => e.type)).toEqual(["report_received", "assessment_generated"]);
     // the save is untouched: same receipt, same report fields
     expect(save()).toBe(receipt);
   });
@@ -66,7 +67,7 @@ describe("autoAssess: every failure keeps the report and stores nothing unsafe",
     expect(st.failure_reason).toContain(reason);
     expect(st.assessment).toMatchObject({ incident_type: "unclassified", priority: "unknown", requires_human_review: true });
     expect(JSON.stringify(rows())).not.toMatch(/is safe/);
-    expect(events().map((e) => e.type)).toEqual(["submitted", "assessment_unavailable", "review_pending"]);
+    expect(events().map((e) => e.type)).toEqual(["report_received", "assessment_unavailable"]);
   });
 
   it("confidence below 0.6: stored as unclassified with unknown priority (the floor), never as a guess", async () => {
@@ -171,7 +172,7 @@ describe("report versions", () => {
     const v1 = getDb().prepare("select * from assessments where report_id = ? and report_version = 1").get(ID) as Record<string, unknown>;
     // Reports cannot be edited yet (REPORT_VERSION is 1), so a later version is written directly here to prove the
     // storage keeps history instead of overwriting it.
-    getDb().prepare("insert into assessments select report_id, 2 as report_version, status, incident_type, priority, confidence, evidence, missing_information, possible_related_report_ids, recommended_human_action, requires_human_review, provider, model, prompt_version, failure_reason, attempts_total, latency_ms, created_at, assessed_at from assessments where report_id = ?").run(ID);
+    getDb().prepare("insert into assessments select report_id, 2 as report_version, status, incident_type, priority, confidence, evidence, missing_information, possible_related_report_ids, recommended_human_action, requires_human_review, provider, model, prompt_version, failure_reason, attempts_total, latency_ms, created_at, assessed_at, uncertainty, summary from assessments where report_id = ?").run(ID);
     expect(rows()).toHaveLength(2);
     expect(getDb().prepare("select * from assessments where report_id = ? and report_version = 1").get(ID)).toEqual(v1);
     expect(() => getDb().prepare("insert into assessments select * from assessments where report_id = ? and report_version = 1").run(ID)).toThrow(/UNIQUE|PRIMARY/);

@@ -1,62 +1,251 @@
-// The responder feed (browser-demo slice). Server only. Every stored report with its AI assessment, if any, most urgent
-// first. Read only: it never calls a provider and never changes a report. The device id and the SOS profile fields
-// (name, blood group, age) are not selected, so they cannot leak.
+// S2 (plan v7): incidents. Server only. SPEC §2, ADR 0001, GLOSSARY "Incident", "Link", "Merged Incident".
+//
+// Owns: opening one incident per new report, linking and unlinking reports, the incident lifecycle (transition table
+// below), verification, the coordinator's priority, and the one append-only history (`events`) for incidents and
+// reports. Every write takes an Actor and checks it here (N1); every write appends history and changes nothing that
+// was already recorded (N2); every coordinator write states what it expects to find, and a stale request is a conflict.
+// Must not: change a report row, delete or rewrite an event, decide anything for a coordinator, or let AI output
+// write here (AI code never holds an Actor, N5). The report's delivery state stays with state.ts.
+// To extend: a new status needs a row in TRANSITIONS, the CHECK in db.ts and a test in incidents.test.ts.
 
+import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import { type StoredAssessment } from "./assessments";
-import { assessmentState } from "./auto-assess";
-import type { Priority } from "./assessment";
+import type { Actor } from "./access";
 
-export type Incident = {
-  id: string;
-  kind: "sos" | "hazard";
-  created_at: string;
-  received_at: string;
-  lat: number;
-  lon: number;
-  accuracy_m: number;
-  location_source: "gnss" | "manual";
-  people: string | null;
-  situation: string | null;
-  hazard_type: string | null;
-  edge_id: string | null;
-  note: string | null;
-  lang: "bn" | "en";
-  state: string;
-  review_status: string;
-  assessment: StoredAssessment | null;
-  // AI-3b: pending = saved, not attempted yet; unavailable = attempted, no usable result (assessment_failure says why).
-  assessment_status: "pending" | "ok" | "unavailable";
-  assessment_failure: string | null;
+export const INCIDENT_STATUSES = ["open", "verified", "dismissed", "in_response", "resolved", "closed", "merged"] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+export const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
+export type IncidentPriority = (typeof PRIORITIES)[number];
+export type EventType =
+  | "report_received" | "assessment_generated" | "assessment_unavailable"
+  | "incident_opened" | "report_linked_in" | "report_linked_out" | "merged" | "reopened"
+  | "verified" | "status_changed" | "priority_set";
+
+const NOTE_MAX = 1000;
+
+export class IncidentError extends Error {
+  constructor(
+    readonly code: "forbidden" | "not_found" | "conflict" | "invalid",
+    message: string,
+  ) {
+    super(message);
+    this.name = "IncidentError";
+  }
+}
+
+// What a coordinator may do by hand with setStatus. `verified` goes through verify() (it records what and how);
+// `in_response` is set by requesting a mission (S6); `open` and `merged` are set by the system only.
+const MANUAL: Record<string, readonly IncidentStatus[]> = {
+  dismissed: ["open", "verified"],
+  resolved: ["in_response"],
+  closed: ["resolved", "dismissed"],
+};
+const NEEDS_NOTE = new Set(["dismissed"]);
+// A report linked into one of these reopens it: a new report must never be lost inside a finished incident.
+const REOPEN_FROM = new Set<IncidentStatus>(["dismissed", "resolved", "closed"]);
+
+// ---- history --------------------------------------------------------------------------------------------------
+
+type EventInput = { incidentId?: string | null; reportId?: string | null; type: EventType; actor: Actor; from?: string | null; to?: string | null; note?: string | null; at: string };
+
+function who(actor: Actor) {
+  if (actor.kind === "coordinator" || actor.kind === "field_responder") return { user_id: actor.userId, username: actor.username, organisation: actor.organisation };
+  return { user_id: null, username: null, organisation: null };
+}
+
+function record(db: Database.Database, e: EventInput): void {
+  const w = who(e.actor);
+  db.prepare(
+    `insert into events (incident_id, report_id, type, actor_kind, user_id, username, organisation, from_value, to_value, note, at)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(e.incidentId ?? null, e.reportId ?? null, e.type, e.actor.kind, w.user_id, w.username, w.organisation, e.from ?? null, e.to ?? null, e.note ?? null, e.at);
+}
+
+// For the system writers (the report save, the after-save assessment): an event that belongs to the report and follows
+// it through links. Only SYSTEM or CITIZEN may write these; a person's action is always an incident event.
+export function recordReportEvent(db: Database.Database, actor: Actor, reportId: string, type: "report_received" | "assessment_generated" | "assessment_unavailable", note: string | null, at = new Date().toISOString()): void {
+  if (actor.kind !== "system" && actor.kind !== "citizen") throw new IncidentError("forbidden", "report events are written by the system");
+  record(db, { reportId, type, actor, note, at });
+}
+
+// ---- reads -----------------------------------------------------------------------------------------------------
+
+type IncidentRow = { id: string; status: IncidentStatus; priority: IncidentPriority | null; reopened: number; created_at: string; updated_at: string };
+const requireCoordinator = (actor: Actor | undefined) => {
+  if (!actor || actor.kind !== "coordinator") throw new IncidentError("forbidden", "only a coordinator may do this");
+  return actor;
+};
+function loadIncident(db: Database.Database, id: string): IncidentRow {
+  const row = db.prepare("select * from incidents where id = ?").get(id) as IncidentRow | undefined;
+  if (!row) throw new IncidentError("not_found", "no incident with that id");
+  return row;
+}
+
+export function incidentOf(db: Database.Database, reportId: string): string | null {
+  const row = db.prepare("select incident_id from report_links where report_id = ?").get(reportId) as { incident_id: string } | undefined;
+  return row ? row.incident_id : null;
+}
+
+const reportCount = (db: Database.Database, incidentId: string) => (db.prepare("select count(*) c from report_links where incident_id = ?").get(incidentId) as { c: number }).c;
+
+// ---- writes ----------------------------------------------------------------------------------------------------
+
+// Called by the report save, inside its transaction. Idempotent: a report that already has an incident keeps it.
+export function openIncidentForReport(db: Database.Database, actor: Actor, reportId: string, at: string): string {
+  if (actor.kind !== "system") throw new IncidentError("forbidden", "only the system opens an incident for a new report");
+  const existing = incidentOf(db, reportId);
+  if (existing) return existing;
+  const id = randomUUID();
+  db.prepare("insert into incidents (id, status, created_at, updated_at) values (?, 'open', ?, ?)").run(id, at, at);
+  db.prepare("insert into report_links (report_id, incident_id, linked_at) values (?, ?, ?)").run(reportId, id, at);
+  record(db, { incidentId: id, reportId, type: "incident_opened", actor, to: "open", at });
+  return id;
+}
+
+function setRow(db: Database.Database, id: string, status: IncidentStatus, at: string, reopened = 0) {
+  db.prepare("update incidents set status = ?, reopened = ?, updated_at = ? where id = ?").run(status, reopened, at, id);
+}
+
+// Moves a report into another incident. The report's history follows it; an incident left with no reports becomes
+// `merged` (kept, never deleted); a finished target reopens. `expectedFrom` is the incident the coordinator saw.
+export function link(db: Database.Database, actor: Actor, input: { reportId: string; incidentId: string; expectedFrom: string }): void {
+  const coord = requireCoordinator(actor);
+  db.transaction(() => {
+    const from = incidentOf(db, input.reportId);
+    if (!from) throw new IncidentError("not_found", "no report with that id");
+    const target = loadIncident(db, input.incidentId);
+    if (from !== input.expectedFrom) throw new IncidentError("conflict", "the report has moved since you looked; reload");
+    if (from === target.id) throw new IncidentError("conflict", "the report is already in that incident");
+    if (target.status === "merged") throw new IncidentError("conflict", "that incident was merged into another one");
+    // S6 adds: refuse when the source incident would be emptied while it still has missions or observations.
+    const at = new Date().toISOString();
+    db.prepare("update report_links set incident_id = ?, linked_at = ? where report_id = ?").run(target.id, at, input.reportId);
+    record(db, { incidentId: from, reportId: input.reportId, type: "report_linked_out", actor: coord, from, to: target.id, at });
+    record(db, { incidentId: target.id, reportId: input.reportId, type: "report_linked_in", actor: coord, from, to: target.id, at });
+    if (reportCount(db, from) === 0) {
+      const old = loadIncident(db, from);
+      setRow(db, from, "merged", at);
+      record(db, { incidentId: from, type: "merged", actor: { kind: "system" }, from: old.status, to: "merged", note: `all reports now in incident ${target.id}`, at });
+    }
+    if (REOPEN_FROM.has(target.status)) {
+      setRow(db, target.id, "open", at, 1);
+      record(db, { incidentId: target.id, reportId: input.reportId, type: "reopened", actor: { kind: "system" }, from: target.status, to: "open", note: "a new report was linked to it", at });
+    } else {
+      db.prepare("update incidents set updated_at = ? where id = ?").run(at, target.id);
+    }
+  })();
+}
+
+// Takes a report out of its incident into a NEW open incident. The old incident keeps its history and its other
+// reports. Refused for the only report (that would leave an empty incident behind for nothing).
+export function unlink(db: Database.Database, actor: Actor, input: { reportId: string; expectedIncident: string }): string {
+  const coord = requireCoordinator(actor);
+  return db.transaction((): string => {
+    const from = incidentOf(db, input.reportId);
+    if (!from) throw new IncidentError("not_found", "no report with that id");
+    if (from !== input.expectedIncident) throw new IncidentError("conflict", "the report has moved since you looked; reload");
+    if (reportCount(db, from) < 2) throw new IncidentError("conflict", "this is the incident's only report");
+    const at = new Date().toISOString();
+    const id = randomUUID();
+    db.prepare("insert into incidents (id, status, created_at, updated_at) values (?, 'open', ?, ?)").run(id, at, at);
+    db.prepare("update report_links set incident_id = ?, linked_at = ? where report_id = ?").run(id, at, input.reportId);
+    record(db, { incidentId: from, reportId: input.reportId, type: "report_linked_out", actor: coord, from, to: id, at });
+    record(db, { incidentId: id, reportId: input.reportId, type: "incident_opened", actor: coord, to: "open", note: `split from incident ${from}`, at });
+    record(db, { incidentId: id, reportId: input.reportId, type: "report_linked_in", actor: coord, from, to: id, at });
+    db.prepare("update incidents set updated_at = ? where id = ?").run(at, from);
+    return id;
+  })();
+}
+
+const cleanNote = (note: string | null | undefined): string => {
+  const n = (note ?? "").trim();
+  if ([...n].length > NOTE_MAX) throw new IncidentError("invalid", `note: at most ${NOTE_MAX} characters`);
+  return n;
 };
 
-const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3, unknown: 4 };
-// A report with no stored assessment sorts after every assessed one, including "unknown".
-const UNASSESSED = 5;
-
-const COLUMNS = `id, kind, created_at, received_at, lat, lon, accuracy_m, location_source, people, situation,
-  hazard_type, edge_id, note, lang, state, review_status`;
-type Base = Omit<Incident, "assessment" | "assessment_status" | "assessment_failure">;
-
-function withAssessment(db: Database.Database, r: Base): Incident {
-  const st = assessmentState(db, r.id);
-  return {
-    ...r,
-    assessment: st.status === "ok" || st.status === "unavailable" ? (st.stored ?? null) : null,
-    assessment_status: st.status === "ok" || st.status === "unavailable" ? st.status : "pending",
-    assessment_failure: st.status === "unavailable" ? st.failure_reason : null,
-  };
+export function verify(db: Database.Database, actor: Actor, input: { incidentId: string; expectedFrom: IncidentStatus; what: string; how: string }): void {
+  const coord = requireCoordinator(actor);
+  const what = cleanNote(input.what);
+  const how = cleanNote(input.how);
+  if (!what || !how) throw new IncidentError("invalid", "what was verified and how: both required");
+  db.transaction(() => {
+    const row = loadIncident(db, input.incidentId);
+    if (row.status !== input.expectedFrom) throw new IncidentError("conflict", `the incident is ${row.status} now; reload`);
+    if (row.status !== "open") throw new IncidentError("conflict", `an incident that is ${row.status} cannot be verified`);
+    const at = new Date().toISOString();
+    setRow(db, row.id, "verified", at);
+    record(db, { incidentId: row.id, type: "verified", actor: coord, from: "open", to: "verified", note: `${what} — how: ${how}`, at });
+  })();
 }
 
-export function getIncident(db: Database.Database, id: string): Incident | null {
-  const r = db.prepare(`select ${COLUMNS} from reports where id = ?`).get(id) as Base | undefined;
-  return r ? withAssessment(db, r) : null;
+export function setStatus(db: Database.Database, actor: Actor, input: { incidentId: string; to: IncidentStatus; expectedFrom: IncidentStatus; note: string | null }): void {
+  const coord = requireCoordinator(actor);
+  const allowedFrom = Object.hasOwn(MANUAL, input.to) ? MANUAL[input.to] : null;
+  if (!allowedFrom) throw new IncidentError("conflict", `${String(input.to)} is not set by hand`);
+  const note = cleanNote(input.note);
+  if (NEEDS_NOTE.has(input.to) && !note) throw new IncidentError("invalid", "a reason is required");
+  db.transaction(() => {
+    const row = loadIncident(db, input.incidentId);
+    if (row.status !== input.expectedFrom) throw new IncidentError("conflict", `the incident is ${row.status} now; reload`);
+    if (!allowedFrom.includes(row.status)) throw new IncidentError("conflict", `${row.status} → ${input.to} is not allowed`);
+    const at = new Date().toISOString();
+    setRow(db, row.id, input.to, at);
+    record(db, { incidentId: row.id, type: "status_changed", actor: coord, from: row.status, to: input.to, note: note || null, at });
+  })();
 }
 
-export function listIncidents(db: Database.Database): Incident[] {
-  const rows = db.prepare(`select ${COLUMNS} from reports order by received_at desc, rowid desc`).all() as Base[];
-  const incidents = rows.map((r) => withAssessment(db, r));
-  const rank = (i: Incident) => (i.assessment ? RANK[i.assessment.assessment.priority] : UNASSESSED);
-  // Array.prototype.sort is stable, so the newest-first order from SQL is kept inside one rank.
-  return incidents.sort((a, b) => rank(a) - rank(b));
+export function setPriority(db: Database.Database, actor: Actor, input: { incidentId: string; priority: IncidentPriority }): void {
+  const coord = requireCoordinator(actor);
+  if (!(PRIORITIES as readonly string[]).includes(input.priority)) throw new IncidentError("invalid", `priority: one of ${PRIORITIES.join(", ")}`);
+  db.transaction(() => {
+    const row = loadIncident(db, input.incidentId);
+    if (row.status === "merged") throw new IncidentError("conflict", "that incident was merged into another one");
+    if (row.priority === input.priority) return;
+    const at = new Date().toISOString();
+    db.prepare("update incidents set priority = ?, reopened = 0, updated_at = ? where id = ?").run(input.priority, at, row.id);
+    record(db, { incidentId: row.id, type: "priority_set", actor: coord, from: row.priority, to: input.priority, at });
+  })();
+}
+
+// ---- views (coordinator only) -----------------------------------------------------------------------------------
+
+export type TimelineEvent = { id: number; type: EventType; incident_id: string | null; report_id: string | null; actor_kind: Actor["kind"]; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string };
+export type IncidentSummary = { id: string; status: IncidentStatus; priority: IncidentPriority | null; reopened: boolean; created_at: string; updated_at: string; report_count: number };
+export type ListedIncident = IncidentSummary & { reports: { id: string; note: string | null; received_at: string }[] };
+export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en" };
+
+const summary = (r: IncidentRow, count: number): IncidentSummary => ({ id: r.id, status: r.status, priority: r.priority, reopened: r.reopened === 1, created_at: r.created_at, updated_at: r.updated_at, report_count: count });
+
+export function viewIncident(db: Database.Database, actor: Actor, incidentId: string) {
+  requireCoordinator(actor);
+  const row = loadIncident(db, incidentId);
+  const reports = db
+    .prepare(
+      `select r.id, r.kind, r.created_at, r.received_at, r.lat, r.lon, r.accuracy_m, r.note, r.situation, r.people, r.hazard_type, r.lang
+       from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid`,
+    )
+    .all(incidentId) as IncidentReport[];
+  // The incident's own events, plus every report event of the reports it holds now (they follow the report).
+  const timeline = db
+    .prepare(
+      `select id, type, incident_id, report_id, actor_kind, username, organisation, from_value, to_value, note, at from events
+       where incident_id = ?
+          or (incident_id is null and report_id in (select report_id from report_links where incident_id = ?))
+       order by id`,
+    )
+    .all(incidentId, incidentId) as TimelineEvent[];
+  return { incident: summary(row, reports.length), reports, timeline };
+}
+
+// The work list: every incident except merged ones. Reopened incidents first, then the most recently changed.
+export function listIncidents(db: Database.Database, actor: Actor): ListedIncident[] {
+  requireCoordinator(actor);
+  const rows = db
+    .prepare(
+      `select i.*, (select count(*) from report_links l where l.incident_id = i.id) as report_count from incidents i
+       where i.status != 'merged' order by i.reopened desc, i.updated_at desc, i.rowid desc`,
+    )
+    .all() as (IncidentRow & { report_count: number })[];
+  const reportsOf = db.prepare("select r.id, r.note, r.received_at from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid");
+  return rows.map((r) => ({ ...summary(r, r.report_count), reports: reportsOf.all(r.id) as ListedIncident["reports"] }));
 }

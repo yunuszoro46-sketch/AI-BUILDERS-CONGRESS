@@ -12,7 +12,7 @@ uses QuakeShield.
 > top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 4 Nov 2026, after S1 (accounts and sign-in). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 4 Nov 2026, after S2 (incidents and schema 7). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -32,10 +32,10 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Plan v7: disaster intelligence and rescue coordination** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles, security and the roadmap. |
-| Next task | **S2** fresh schema 7 and incidents (Sat 7 – Sun 8 Nov). S1 (accounts, sessions, `/login`) is built and waiting for browser confirmation. |
+| Next task | **S3** route dispositions and privacy (Tue 10 Nov). S1 and S2 (incidents, schema 7, `/ops`) are built and waiting for browser confirmation. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
-| Database | SQLite, WAL, schema version **6**. A version 5 file is upgraded in place; any other version is refused untouched. |
+| Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
 | Deadline | Submission **Thu 19 Nov 2026**. Demo freeze **Tue 17 Nov 18:00**; Wed 18 contingency only. Final onsite **Sat 26 Dec 2026**. |
 
 ## 2. How it works
@@ -131,7 +131,7 @@ The plan v7 slice, strictly in order, one ticket at a time; each ends with the o
 | --- | --- | --- |
 | S0 | Approval applied, docs committed | **done** 4 Nov |
 | S1 | Accounts, sessions, login, `Actor` kinds, simulated organisations | **built** 4 Nov, awaiting confirmation |
-| S2 | Fresh schema 7, incidents, links, lifecycles, timeline, verification | Sat 7 – Sun 8 Nov (Mon 9 buffer) |
+| S2 | Fresh schema 7, incidents, links, lifecycles, timeline, verification | **built** 4 Nov, awaiting confirmation |
 | S3 | Every route's disposition, `/api/ops/*`, citizen sees only own status | Tue 10 Nov |
 | S4 | People counts as sourced values, conflicts, coordinator priority | Wed 11 Nov |
 | S5 | AI: uncertainty, summary, hedge-aware mock, suggestions, eval set | Thu 12 Nov |

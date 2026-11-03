@@ -7,13 +7,22 @@
 // (assessments.ts guarantees once per report version), or store anything that failed validation.
 // To extend: a new failure kind goes through assessReport's result and lands here as "unavailable" with a code.
 
+// When no assessment could be stored at all (AI off, throttled, an error), the report's history says so, once.
+function noteAssessmentUnavailable(db: Database.Database, reportId: string, reason: string): void {
+  db.transaction(() => {
+    const seen = db.prepare("select 1 from events where report_id = ? and incident_id is null and type in ('assessment_generated', 'assessment_unavailable') limit 1").get(reportId);
+    if (!seen) recordReportEvent(db, SYSTEM, reportId, "assessment_unavailable", reason);
+  })();
+}
+
 import type Database from "better-sqlite3";
 import { getProvider } from "./ai";
 import { unavailableAssessment, type IncidentAssessment } from "./assessment";
 import * as assessments from "./assessments";
 import { getAssessment, MAX_TOTAL_ATTEMPTS, REPORT_VERSION, type AssessDeps, type AssessResult, type StoredAssessment } from "./assessments";
 import { errorCode } from "./http";
-import { noteAssessmentUnavailable } from "./review";
+import { SYSTEM } from "./access";
+import { recordReportEvent } from "./incidents";
 
 export const DEFAULT_SWEEP = 2; // other missed reports one run may complete, so a backlog heals without a burst
 
@@ -96,7 +105,7 @@ export function assessmentState(db: Database.Database, reportId: string): Assess
   if (stored?.status === "ok") return { status: "ok", stored };
   if (stored) return { status: "unavailable", failure_reason: stored.failure_reason ?? "unavailable", assessment: stored.assessment, stored };
   const ev = db
-    .prepare("select note from incident_events where incident_id = ? and type = 'assessment_unavailable' order by id desc limit 1")
+    .prepare("select note from events where report_id = ? and incident_id is null and type = 'assessment_unavailable' order by id desc limit 1")
     .get(reportId) as { note: string | null } | undefined;
   if (ev) return { status: "unavailable", failure_reason: ev.note ?? "unavailable", assessment: unavailableAssessment(), stored: null };
   return { status: "pending" };

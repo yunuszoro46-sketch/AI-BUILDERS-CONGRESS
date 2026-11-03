@@ -23,6 +23,16 @@ Open inputs: the second labeller for the eval set (needed before S5); owner avai
     - No data route uses the session yet (S2/S3); the PIN routes stay until S3.
 - [ ] **S2 Fresh schema 7 + `incidents` (Sat 7 – Sun 8 Nov; Mon 9 buffer).** Incidents, links, both transition tables, reopen and merged rules, append-only timeline, verification with person + organisation, coordinator priority.
   Done when: N1 matrix, N2 snapshots and every transition and 409 are tested; in the browser two reports about one building are linked, unlinked (new incident) and relinked, and the timeline shows names.
+  **Built 4 Nov 2026, awaiting browser confirmation.**
+  - Schema 7 is fresh (ADR 0005). `reports.review_status` and `incident_events` are gone. New: `incidents`, `report_links`, and one append-only `events` table; report events follow their report through links. `report_events` is now append-only too.
+  - `src/lib/incidents.ts`: open per report (same transaction as the save), link/unlink (unlink → new incident, emptied → `merged`, finished target → reopened and flagged), verify (what + how), dismiss/resolve/close, coordinator priority, view and list. Every write checks the `Actor` and every precondition (409).
+  - `/api/ops/incidents*` and `/api/ops/reports/:id/unlink` (session + Origin check), and a minimal `/ops` page (client-fetched shell).
+  - Retired early, because their tables are gone: T1 `review.ts` and the T2 `/api/incidents/:id/review` route, with their tests.
+  - Tests: `incidents.test.ts`, `api/ops.test.ts`, `db.schema7.test.ts`; the existing submit, assess, auto-assess and two-process tests updated to the new history.
+  - Still open:
+    - the "refuse a link that would orphan missions or observations" rule lands with missions in S6;
+    - the public `/api/incidents*` feed and the PIN routes stay until S3;
+    - local demo databases from schema 6 must be moved aside (kept, not deleted).
 - [ ] **S3 Route dispositions and privacy (Tue 10 Nov).** SPEC §3 for every route, `/api/ops/*`, status route gains `assessment_status`, `/report` polls it, route-inventory test.
   Done when: the route inventory passes (N3); an anonymous browser gets nothing by URL or API; `/report` still shows its progress.
 - [ ] **S4 People counts and conflicts (Wed 11 Nov).** Stored buckets as sourced values, side by side, conflicts, AI-suggested vs coordinator priority.

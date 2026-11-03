@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
-import { appendEvent } from "./review";
+import { CITIZEN, SYSTEM } from "./access";
+import { openIncidentForReport, recordReportEvent } from "./incidents";
 import { IllegalTransitionError, transition, type Event, type State } from "./state";
 import type { Report } from "./validate";
 
@@ -45,7 +46,9 @@ export function saveReport(db: Database.Database, r: Report): string {
       receipt,
     });
     insertEvent(db, r.id, "gateway_receipt", null, "received", received_at, null);
-    appendEvent(db, { incident_id: r.id, type: "submitted", actor: "system", at: received_at }); // same transaction
+    // Same transaction: the report's own history starts, and it opens its own incident (S2, ADR 0001).
+    recordReportEvent(db, CITIZEN, r.id, "report_received", null, received_at);
+    openIncidentForReport(db, SYSTEM, r.id, received_at);
     return receipt;
   });
   return run.immediate();

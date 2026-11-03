@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/db";
 import { json, methodNotAllowed, optionsHandler, unavailable } from "@/lib/http";
-import { listIncidents } from "@/lib/incidents";
+import { listIncidents } from "@/lib/report-feed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
