@@ -97,3 +97,9 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Decision:** the gateway upgrades a schema 5 file to 6 in place, and only that. Every other version is still refused untouched. Earlier the team lead left a general migration runner out on purpose (additive hardening only); this is one narrow, tested step, not a runner.
 - **Why:** the human-review workflow needs a review status and an append-only timeline, and a coordinator should not lose existing reports to add them. The step is one transaction, idempotent, and rolls back to a working version 5 file on any failure (`src/lib/db.migration.test.ts`).
 - **Decided by:** the team lead, 3 Nov 2026, approving the Step 0 gap list ("ok"). The review status lives beside `reports.state` (which `state.ts` owns and is untouched), not inside it.
+
+## 2026-11-03 — Public web version (online, offline as fallback)
+
+- **Decision (team lead, 3 Nov 2026, in chat):** a native app is not possible now, so QuakeShield is a fully web product. It may use the internet when available (live earthquake feeds), with offline as the fallback for saving and queueing reports. The audience is the public. The Sismik earthquake tracker is the design reference for layout and for four features: earthquake map + list, emergency screen, nearby assembly areas, earthquake detail + statistics.
+- **Not changed yet:** `CLAUDE.md`, the plan, the design system and the code. The proposed edits and six open questions (colours, light/dark, "I'm OK" wording, who confirms hazards, which feeds, plan v5) are in `docs/AMENDMENT-PUBLIC-WEB.md`. Tasks W1–W7 are in `docs/TASKS.md`.
+- **Kept:** the coordinator workspace, AI triage and review timeline stay in the repo; they are no longer the focus. Sismik is a reference for ideas only: no copied assets, branding or text.

@@ -154,3 +154,19 @@ Direction: an AI-assisted incident-triage demonstration on the existing gateway,
 
 ## Roadmap from the OpenRouteService review (3 Nov 2026), not scheduled, need team lead OK
 Avoid steps and fords; wheelchair profile (incline, kerb, width; Dhaka tag coverage unchecked); turn-by-turn steps; alternative routes; reachable-area maps. Rejected: hosted or self-hosted OpenRouteService (breaks invariant 3), suitability scores, green/quiet preferences, multi-stop planner, elevation. Source repo is GPL-3.0: ideas only, no code copied.
+
+## Public web version (team lead, 3 Nov 2026) — W1 to W7
+Web only, online with offline as fallback, for the public. Design reference: Sismik (layout and ideas only). Proposal and open questions: `docs/AMENDMENT-PUBLIC-WEB.md`. **Nothing below starts until the team lead signs off W1.**
+- [ ] **W1 Sign-off.** Team lead answers the six open questions in `docs/AMENDMENT-PUBLIC-WEB.md`; then `CLAUDE.md`, the plan (v5 section) and `design-system/quakeshield/MASTER.md` are updated to match.
+  Done when: the three files are edited and committed with the team lead's OK quoted in `docs/DECISIONS.md`.
+- [ ] **W2 Earthquake feed + map/list.** `src/lib/quakes.ts` (parse and validate the USGS GeoJSON feed, test first with a recorded fixture), `GET /api/quakes` (server fetch, 5 s timeout, last good copy kept, answers with `source` and `fetched_at`), `/quakes` with a map/list toggle, magnitude filter and source + age shown.
+  Done when: with the network on, the list shows the latest quakes with source and "updated HH:MM"; with the network off, it shows the last copy and its age, never "no earthquakes".
+- [ ] **W3 Earthquake detail + statistics.** `/quakes/[id]`: magnitude, depth, time, distance from you, source link. Statistics: counts by magnitude band and by day for the last 14 days, plain SVG.
+  Done when: detail and charts render from the fixture in tests and from the live feed in the browser.
+- [ ] **W4 Emergency screen.** `/emergency`: call 999 (`tel:`), "Open SMS with my location" (`sms:` link with GPS), quick status messages saved through the existing queue. Strings from `strings.ts` only.
+  Done when: works with the network off; no banned word appears (`ui-strings.test.ts`).
+- [ ] **W5 Assembly areas nearby.** `/places`: map and list of open spaces, hospitals and pharmacies from `public/facilities.json`, sorted by distance, with verified date. Blocked on real data by D6.
+  Done when: distances sort correctly in a unit test; works offline.
+- [ ] **W6 Public shell.** Bottom tab bar (Quakes, Places, Report, Emergency), `/` opens `/quakes`; `/incidents` stays reachable for coordinators.
+  Done when: every tab works at 390 px and 1280 px, keyboard and screen reader checked.
+- [ ] **W7 Browser proof.** Production build (`npm run build && npm start`), network on and off, screenshots into `docs/test-log.md`.
