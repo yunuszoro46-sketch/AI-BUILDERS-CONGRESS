@@ -1,18 +1,21 @@
 # QuakeShield
 
-AI-assisted earthquake incident triage for Dhaka: messy Bangla, English and mixed reports become structured, explainable,
-uncertainty-aware assessments that help human responders decide what to review first. AI is advisory; a human decides.
-Web only (no native app, no PWA install flow). One Next.js codebase: public report form at `/report`, responder workspace
-at `/incidents` (the product), API at `/api/*`, public earthquake pages at `/quakes` (supporting context).
-Current direction: plan v6 at the top of `docs/MASTER-PLAN-v3.md` (project owner, 4 Nov 2026). Plan v5 (public web) is history.
+Disaster intelligence and rescue coordination for an earthquake in Dhaka. Citizens report (anonymous); an authorised
+organisation's coordinators turn reports into incidents, verify them and request missions; field responders report
+progress. AI is advisory decision support and holds no authority. Web only (no native app, no PWA install flow).
+One Next.js codebase: `/report` (citizens), `/ops` (coordinators, the product), `/field` (field responders), API at
+`/api/*`, `/quakes` (supporting context). In the demo every organisation and team is simulated and labelled so.
+Current direction: plan v7 at the top of `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md` (project owner, 4 Nov 2026).
 Design reference: the Sismik earthquake tracker, for layout and ideas only. No copied assets, branding or text.
-Deadline extended to Thu 20 Nov 2026 (the team lead's 3 Nov decision; freeze and test dates are proposed in plan §1a, not final). Final onsite Sat 26 Dec 2026.
+Submission Thu 19 Nov 2026 (owner, 4 Nov). Demo freeze Tue 17 Nov 18:00; Wed 18 Nov contingency only. Final onsite Sat 26 Dec 2026.
 
 ## Read first, every session
 - `docs/MASTER-PLAN-v3.md` — the plan. Section 3 is the feature list, section 4 the locked contracts, section 6 the tests.
 - `docs/TASKS.md` — the ordered task list. Work one task at a time, top to bottom. Never skip ahead.
-- Plan v6 (top of the plan file) and the "AI triage first" block at the top of `docs/TASKS.md` win over all older text, including plan v5, plan §1a, §1b and the "Pivot overrides" block.
-- Scope freeze (plan v6): no real provider, `/briefing`, dispatch, safety prediction, early warning, SOS PIN, PWA install, chatbot or auto-merge until AI-8 is done.
+- `docs/SPEC.md` — the specification: non-negotiables N1–N6 (section 0), lifecycles, route dispositions, security, roadmap.
+- `GLOSSARY.md` — use its terms exactly (Report, Incident, Link, Mission, Possibly Trapped, ...). `docs/adr/` — decisions.
+- Plan v7 (top of the plan file), `docs/SPEC.md` and the "Plan v7" block at the top of `docs/TASKS.md` win over all older text, including plans v6, v5, §1a, §1b and the "Pivot overrides" block.
+- Scope (plan v7): only the S0–S10 slice before 19 Nov. Not before then: a real AI provider (also gated on counsel review of PDPA s.29), `/briefing`, automatic dispatch, safety prediction, early warning, PWA install, chatbot, auto-merge, admin UI, photos, anything on the platform list in SPEC §8.
 
 ## Invariants — never violate, never "improve"
 1. Only the Save action writes state `saved`. Only `sync()` writes `gateway`, and only when the response body has `node === "gateway"`.
@@ -23,11 +26,12 @@ Deadline extended to Thu 20 Nov 2026 (the team lead's 3 Nov decision; freeze and
 6. Classifier failure, timeout, or low confidence yields `"unclassified"`, never a guess shown as fact.
 7. No UI string says: sent, delivered, help is coming, safe route, real-time.
 8. Every hazard shows its state and age. "No reports" never means "clear".
-9. Only a verifier (PIN) can set `confirmed` or `cleared`. Automation can only raise a routing penalty. The public only reports.
+9. Only a signed-in coordinator can verify, set `confirmed` or `cleared`, link reports, set an incident's priority, or request and approve missions. Automation and AI can only suggest. The public only reports. (Amended from "verifier (PIN)" by the owner, 4 Nov 2026.)
 10. Earthquake data always shows its source and when it was fetched. No connection never means "no earthquakes".
 
 ## Locked contracts — do not change without asking
-- Report object, chip text, gateway states, endpoints, clock rules: `docs/MASTER-PLAN-v3.md` section 4.
+- Report object, chip text, gateway states, endpoints, clock rules: `docs/MASTER-PLAN-v3.md` section 4. Approved changes (4 Nov 2026): PIN routes retired, `/api/hazards` coordinator-only, `/api/status/:id` gains `assessment_status`, `/api/submit` returns only the receipt and that status (SPEC §3).
+- Every module write takes an `Actor` and checks it itself (N1). AI code may not import `db`, `incidents`, `missions` or `access` (N5).
 - `src/lib/state.ts` owns every state transition. Do not edit it without explicit approval in the chat.
 - Chip text is exact and lives in one strings file. Do not paraphrase it.
 
@@ -47,7 +51,7 @@ Next.js 15 (App Router), TypeScript, Tailwind, better-sqlite3 (WAL mode), maplib
 
 ## Layout
 ```
-src/app/              page.tsx (opens /incidents), report/, incidents/, quakes/, map/, api/*, sw.ts (emergency/, places/, mine/ are roadmap)
+src/app/              page.tsx, report/, ops/ (from incidents/), field/, quakes/, map/, api/* (api/ops/* signed in), sw.ts
 src/demo/             scenario.ts (typed demo steps), recorded AI fixtures
 src/lib/              db.ts (SQLite), state.ts (transitions), queue.ts (IndexedDB), sync.ts, router.ts, geo.ts, quakes.ts (earthquake feed), strings.ts
 public/map/           ward.pmtiles, style.json, glyphs/

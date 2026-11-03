@@ -5,7 +5,34 @@ One task per Claude Code session, in order. Tick the box only after the "Done wh
 Session opener, every time:
 > Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
 
-## AI triage first (plan v6, project owner, 4 Nov 2026) — this block wins over everything below
+## Plan v7 (owner, 4 Nov 2026) — this block wins over everything below
+Spec: `docs/SPEC.md`. One ticket at a time, in order; each stops at its "Done when" for the owner's browser
+confirmation on the production build. Submission **Thu 19 Nov 2026**; **freeze Tue 17 Nov 18:00**; Wed 18 contingency.
+The plan v6 block below is history; AI-4 (built, never confirmed) is absorbed into S3 and S7, AI-5 into S5, AI-6 into S8, AI-8 into S10.
+Open inputs: the second labeller for the eval set (needed before S5); owner availability on 7, 8, 14 and 15 Nov.
+
+- [x] **S0 Approval applied.** Plan v7, `CLAUDE.md` (invariant 9, scope), this block, ADRs accepted, `docs/DECISIONS.md`; docs committed (4 Nov 2026).
+- [ ] **S1 `access` (Fri 6 Nov).** Accounts (coordinator, field_responder), sessions, login page, `Actor` kinds incl. `SystemActor` and `AnonymousCitizen`, fictional simulated organisations, seeded users, `ALLOWED_ORIGINS`, login backoff.
+  Done when: tests for login ok / invalid / backoff, CSRF 403, token rotation, disabled user refused; in the browser a coordinator and a responder log in from two profiles and a wrong password is refused.
+- [ ] **S2 Fresh schema 7 + `incidents` (Sat 7 – Sun 8 Nov; Mon 9 buffer).** Incidents, links, both transition tables, reopen and merged rules, append-only timeline, verification with person + organisation, coordinator priority.
+  Done when: N1 matrix, N2 snapshots and every transition and 409 are tested; in the browser two reports about one building are linked, unlinked (new incident) and relinked, and the timeline shows names.
+- [ ] **S3 Route dispositions and privacy (Tue 10 Nov).** SPEC §3 for every route, `/api/ops/*`, status route gains `assessment_status`, `/report` polls it, route-inventory test.
+  Done when: the route inventory passes (N3); an anonymous browser gets nothing by URL or API; `/report` still shows its progress.
+- [ ] **S4 People counts and conflicts (Wed 11 Nov).** Stored buckets as sourced values, side by side, conflicts, AI-suggested vs coordinator priority.
+  Done when: tests prove no derived count is rendered and a conflict keeps the more urgent suggested priority; the panel shows "2–5 possibly trapped (report R1) · 1 (report R2) · conflict".
+- [ ] **S5 `intelligence` (Thu 12 Nov).** `uncertainty` + `summary`, hedge-aware mock, link and priority suggestions with accept/reject, N5 import rule, own-text evidence check, startup sweep, 30-item eval (frozen before mock changes).
+  Done when: hedge, import-scan, accept/reject and restart-sweep tests pass; `npm run eval` writes `docs/eval.md`; the browser shows "Why this assessment?" with one suggestion accepted and one rejected.
+- [ ] **S6 `missions` + `/field` (Fri 13 Nov).** Simulated teams, mission transition table, own-team rule, observations, rescued counts as sourced values, bare `/field` list.
+  Done when: N1 matrix (another team denied), stale 409 and "completion never resolves" are tested; in the browser the coordinator requests a SIMULATED team, the responder sets on_site and reports "2 rescued", and the panel shows the sources side by side.
+- [ ] **S7 Citizen flow (Sat 14 Nov).** SOS one-tap + detailed, location consent, the 999 line, offline queue to `/api/report`, display mapping, retryable 429.
+  Done when: mapping and receipt tests pass and a queued report gets an assessment; with the network cut the screen says "Saved on this phone…" and "Received…" only after reconnecting.
+- [ ] **S8 `/ops` command view (Sun 15 – Mon 16 Nov).** Map-first view evolved from `/incidents`: list, map, panel (people, conflicts, Why, suggestions, missions, timeline), layers.
+  Done when: the whole story runs from one screen at 1280 px, keyboard reachable, AI elements labelled AI, every human decision shows name and organisation, no A–D letters.
+- [ ] **S10 Proof and freeze (Tue 17 Nov).** Scripted end-to-end run with two browser profiles, simulated AI failure, N1–N6 checks, screenshots in `docs/test-log.md`, README.
+  Done when: the run is recorded and `npm run check` is green by 18:00.
+- Cut line if late: S9 grid (not scheduled) → S5 suggestions → S6 observation text → S7 one-tap SOS. Never cut S1, S2, S3, S6 lifecycle, S7 N4 wording, S10.
+
+## AI triage first (plan v6, 4 Nov 2026) — superseded by plan v7 above
 Order: AI-3b (accepted 4 Nov) → AI-4 → AI-5 → AI-6 → AI-8. Then, as an isolated task, a real provider. W4–W8 are parked
 as roadmap; `/quakes` and `/quakes/[id]` (W2, W3) stay as supporting context and must not regress.
 - [x] **AI-3b Automatic assessment after the save.** Accepted by the project owner 4 Nov 2026 (commit 5bde32b).

@@ -1,3 +1,35 @@
+# QuakeShield Master Plan v7 — Disaster intelligence and rescue coordination
+
+> **This section overrides all conflicting content below**, including plan v6 (AI triage first), v5 and v4.
+> **Approved:** the project owner, 4 Nov 2026 ("go ahead" after Stage I). The full specification is
+> [docs/SPEC.md](SPEC.md); vocabulary in [GLOSSARY.md](../GLOSSARY.md); decisions in [docs/adr/](adr/);
+> research in [docs/research/](research/); review in [docs/REVIEW-2026-11-04.md](REVIEW-2026-11-04.md).
+
+## Product
+A web platform for an earthquake in Dhaka. Citizens report emergencies (anonymous, works with a queued offline save).
+An authorised organisation's coordinators turn reports into incidents, verify them, and request missions from rescue
+teams. Field responders report progress. AI is advisory decision support with no authority.
+QuakeShield is a tool an authorised organisation operates; in the demo every organisation and team is simulated and
+labelled so. It does not claim any agency uses it.
+
+## The submission slice (Thu 19 Nov 2026)
+A citizen submits a report → it reaches the coordinator's command view → AI organises it (assessment, uncertainty,
+suggestions) → the coordinator links, verifies and sets priority → requests a simulated team → the field responder
+reports progress → a complete, attributed record. Tickets S0–S10 in `docs/TASKS.md`; freeze Tue 17 Nov 18:00.
+
+## Non-negotiables
+N1 module-level permission checks; N2 reports and history never altered; N3 citizens see only their own report's
+status; N4 a queued report is never shown as received; N5 AI holds no authority (enforced by imports); N6 the slice is
+separate from the platform. Details and proofs: SPEC §0.
+
+## Not changed
+Invariants 1–8 and 10, the report object, chip texts, `state.ts`, and the reliability behaviour already built.
+Changed with the owner's approval: invariant 9 (signed-in coordinator instead of PIN), the PIN routes retired,
+`/api/hazards` coordinator-only, `/api/status/:id` gains `assessment_status`, `/api/submit` returns only the receipt and
+that status, missions start as "requested", schema 7 starts fresh (ADR 0005).
+
+---
+
 # QuakeShield Master Plan v6 — AI incident triage first
 
 > **This section overrides all conflicting content below**, including plan v5 (public web) and plan v4.

@@ -1,13 +1,18 @@
 # QuakeShield
 
-**AI-assisted earthquake incident triage for Dhaka** (AI Builders Congress, Climate Shield challenge).
+**Disaster intelligence and rescue coordination for an earthquake in Dhaka** (AI Builders Congress, Climate Shield challenge).
 
-After an earthquake, reports arrive in messy Bangla, English and mixed language: incomplete, emotional, inconsistent.
-QuakeShield turns each report into a structured, explainable, uncertainty-aware assessment. A responder can then decide
-what to review first. **The AI is advisory. A trained human decides.** QuakeShield never confirms safety, diagnoses
-injuries, dispatches anyone or merges reports by itself.
+Citizens report emergencies in Bangla, English or both. QuakeShield organises those reports into **incidents** with an
+uncertainty-aware AI assessment. A coordinator of an authorised organisation verifies them and requests missions from
+rescue teams, field responders report progress, and every step is recorded with who did it. **The AI is advisory and
+holds no authority.** In the demonstration every organisation and team is **simulated and labelled so**; no agency
+uses QuakeShield.
 
-*Last updated: 4 Nov 2026, after AI-4. Update this file in the same commit as any task that changes what is done or what is next.*
+> **Current direction: plan v7** (owner, 4 Nov 2026). Specification: [docs/SPEC.md](docs/SPEC.md). Roadmap S0–S10:
+> top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
+> Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
+
+*Last updated: 4 Nov 2026, after S0 (plan v7 approved). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -26,12 +31,12 @@ injuries, dispatches anyone or merges reports by itself.
 
 | Item | Status |
 | --- | --- |
-| Direction | **Plan v6: AI incident triage is the product** (project owner, 4 Nov 2026). See the top of [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md) and the top block of [docs/TASKS.md](docs/TASKS.md). The public earthquake pages are supporting context. |
-| Next task | **AI-5 Incident intelligence** (see [section 5](#5-what-needs-to-be-done)). AI-4 is built and waiting for browser confirmation. |
+| Direction | **Plan v7: disaster intelligence and rescue coordination** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles, security and the roadmap. |
+| Next task | **S1 `access`**: accounts, sessions, login, role-based `Actor` (Fri 6 Nov). S0 (docs) is done. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **6**. A version 5 file is upgraded in place; any other version is refused untouched. |
-| Deadline | Submission **Thu 20 Nov 2026**. Final onsite **Sat 26 Dec 2026**. No dated milestones are set under plan v6. |
+| Deadline | Submission **Thu 19 Nov 2026**. Demo freeze **Tue 17 Nov 18:00**; Wed 18 contingency only. Final onsite **Sat 26 Dec 2026**. |
 
 ## 2. How it works
 
@@ -118,43 +123,40 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 
 ## 5. What needs to be done
 
-Work strictly in this order, one task at a time ([docs/TASKS.md](docs/TASKS.md) has each task's "Done when").
+The plan v7 slice, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Full
+"Done when" for each: the top block of [docs/TASKS.md](docs/TASKS.md). Details: [docs/SPEC.md](docs/SPEC.md) §8.
 
-1. **Confirm AI-4** in the browser (owner).
-2. **AI-5 Incident intelligence** (the biggest slice):
-   - Add `uncertainty: string[]` and `summary: string` to the **one** `IncidentAssessment` contract. This touches the validator, the unsafe screen, prompt version `triage-v2` and a schema 7 in-place migration.
-   - Make the mock **hedge-aware**. Today "maybe people trapped, not sure" and "আগুন লাগছে কিনা জানি না" come out urgent at 0.8 confidence. Hedge words should lower confidence and be listed as uncertainty, and evidence should keep the whole clause.
-   - Add a **"Why this assessment?"** panel: evidence, what is uncertain, what is missing, the next human check.
-   - **Related-report suggestions** should show distance, time apart, the shared type or wording and "review before linking". Never auto-merge.
-   - **T3:** protect the review routes with `COORDINATOR_PASSPHRASE`, set on the server and stored in an httpOnly sameSite cookie. Public reporters never see a login. Tests cover 401 and 403.
-   - **T4:** review controls and a timeline in the detail panel, with AI and human content visibly separate.
-3. **AI-6 Map for triage:**
-   - Priority markers carry letters, not colour alone.
-   - "Unverified" and "human-reviewed" labels.
-   - Selecting on the map and in the list stays in sync.
-   - No safe-area claims.
-4. **AI-8 Judge-ready browser proof:**
-   - A messy Bangla/mixed report is saved, then assessed.
-   - The proof shows evidence, uncertainty, missing information, a related suggestion, the map and a human review.
-   - It also shows a **simulated** AI failure falling back.
-   - Screenshots go into `docs/test-log.md`.
-5. **Only after AI-8:** a real provider (Gemini first) as an isolated task, behind the existing provider boundary.
-   - The key stays server-side only; fall back to the mock on any failure.
-   - Record eval numbers for mock and Gemini side by side in `docs/eval.md`.
+| # | Ticket | Day |
+| --- | --- | --- |
+| S0 | Approval applied, docs committed | **done** 4 Nov |
+| S1 | Accounts, sessions, login, `Actor` kinds, simulated organisations | Fri 6 Nov |
+| S2 | Fresh schema 7, incidents, links, lifecycles, timeline, verification | Sat 7 – Sun 8 Nov (Mon 9 buffer) |
+| S3 | Every route's disposition, `/api/ops/*`, citizen sees only own status | Tue 10 Nov |
+| S4 | People counts as sourced values, conflicts, coordinator priority | Wed 11 Nov |
+| S5 | AI: uncertainty, summary, hedge-aware mock, suggestions, eval set | Thu 12 Nov |
+| S6 | Missions with simulated teams, `/field` page | Fri 13 Nov |
+| S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | Sat 14 Nov |
+| S8 | `/ops` map-first command view | Sun 15 – Mon 16 Nov |
+| S10 | End-to-end proof, freeze at 18:00 | Tue 17 Nov |
 
-**Housekeeping (approved or open, small):**
+**Open inputs:**
 
-- **Remove the PWA from the active demo (approved, not done).** That means the manifest link, `sw.ts`, the Serwist wrapper and dependencies, `scripts/check-sw.mjs` in the build, and the related tests. Do it as its own commit.
-- Label the phone-era modules (`auth.ts` PIN routes, `queue.ts`, `sync.ts`, `router.ts`, `simulated.ts`, `useGeolocation.ts`) as future capability in their header comments.
-- **Decision needed:** `docs/MASTER-PLAN-v3.md` gained 471 lines by mistake in commit `95cbb85`. Keep them or revert them.
-- `docs/eval.md` is out of date; refresh it in AI-5/AI-8.
-- Bangla for UI labels: only the five state chips have approved Bangla. Every other label has `bn: null` in `src/lib/strings.ts`.
-- `GET /api/incidents`, `GET /api/incidents/:id` and `POST /api/submit` are public with no auth. That is fine for a laptop demo; decide before any public deployment.
+- a second person to label the 30-report evaluation set (needed before S5);
+- the owner's availability on 7, 8, 14 and 15 Nov.
 
-**Scope freeze (plan v6), not now:**
+**Not before 19 Nov** (the platform list in SPEC §8):
 
-- **Out of scope:** real Gemini before AI-8, a local model, `/briefing`, automatic dispatch, building-safety prediction, early warning, sensors, an SOS PIN, a native app, a PWA install flow, mesh/LoRa/SMS claims, a medical ID, a chatbot, auto-merging and a landing page.
-- **Parked as roadmap:** W4–W8 (emergency screen, places, public tab bar, "I'm trapped").
+- a real AI provider, also gated on counsel review of PDPA s.29;
+- photos;
+- retention and anonymisation;
+- register export;
+- the offline field queue;
+- the admin UI;
+- the Dhaka-wide map;
+- PostgreSQL + PostGIS;
+- drones and mesh networks.
+
+**Legal questions for counsel** are listed in SPEC §4.
 
 ## 6. Known limitations
 

@@ -134,3 +134,25 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Decision (project owner, 4 Nov 2026, in chat, answering four questions on the final master build prompt):** "Adopt, update docs first"; "Extend the one contract" (`uncertainty` and `summary` join `IncidentAssessment`, no second contract); "Yes, hedge-aware mock"; AI-3b "Accepted, go on to AI-4".
 - **Effect:** plan v6 at the top of `docs/MASTER-PLAN-v3.md` replaces plan v5 as the direction. `CLAUDE.md` intro and read-first lines point to plan v6. `docs/TASKS.md` has a new top block: AI-4, AI-5, AI-6, AI-8, then a real provider. W4–W8 are parked; W2 and W3 stay as supporting context.
 - **Not changed:** the invariants, the report object, chip texts, `state.ts`, endpoints, and every reliability behaviour already built.
+
+## 2026-11-04 — Plan v7: disaster intelligence and rescue coordination (Master Engineering Directive)
+
+- **Decision (project owner, in chat, 4 Nov 2026):** after stages A–H, the owner answered every discovery round ("yes", "yes all", "yes", "yes"), made four Stage I decisions, and approved the direction with "go ahead".
+- **Stage I decisions:**
+  - submission **Thu 19 Nov 2026**;
+  - **fresh schema 7** (ADR 0005);
+  - **all six** contract and invariant changes ("Approve all six"):
+    - PIN routes retired;
+    - `/api/hazards` coordinator-only;
+    - `/api/status/:id` gains `assessment_status` and `/api/submit` returns only the receipt and that status;
+    - invariant 9 names a signed-in coordinator;
+    - the plan v6 scope freeze is lifted for the slice;
+    - missions start as "requested";
+  - the official incident priority is **coordinator-set**, with the AI's priority shown as a suggestion.
+- **Owner's non-negotiables N1–N6** are in `docs/SPEC.md` §0.
+- **Effect:**
+  - plan v7 at the top of `docs/MASTER-PLAN-v3.md`;
+  - `CLAUDE.md` intro, deadline, read-first, invariant 9, locked-contract notes and layout updated;
+  - a new top block in `docs/TASKS.md` (S0–S10);
+  - ADRs 0001–0005 accepted.
+- **Evidence:** `docs/AUDIT-2026-11-04.md`, `docs/research/2026-11-04-dhaka-emergency-response.md`, `docs/REVIEW-2026-11-04.md` (37 findings with dispositions).
