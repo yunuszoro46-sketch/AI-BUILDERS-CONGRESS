@@ -1,3 +1,37 @@
+# QuakeShield Master Plan v5 — Public web version
+
+> **This section overrides all conflicting content below**, including the "Current Scope Override" and Master Plan v4.
+> **Approved:** team lead, 3 November 2026. Details: `docs/AMENDMENT-PUBLIC-WEB.md`. Tasks: W1–W7 in `docs/TASKS.md`.
+
+## Product
+A public earthquake website for Dhaka. Web only: a native app is not possible now.
+It uses the internet when available and falls back to offline for the emergency screen and for saving and queueing reports.
+Design reference: the Sismik earthquake tracker, for layout and ideas only (no copied assets, branding or text).
+
+## Audience
+The public. The coordinator workspace (`/incidents`, AI triage, review timeline) stays built and reachable, but is no longer the focus.
+Only a verifier can confirm or clear a hazard; the public only reports.
+
+## Features (in task order)
+1. **W2 Earthquake map + list** — USGS GeoJSON feed via `GET /api/quakes` (EMSC second; other sources roadmap). Source and fetch time always shown; offline shows the last copy and its age.
+2. **W3 Earthquake detail + statistics** — magnitude, depth, time, distance from you; counts by magnitude band and by day for 14 days.
+3. **W4 Emergency screen** — call 999, "Open SMS with my location", quick status messages saved through the existing queue. Works fully offline.
+4. **W5 Assembly areas nearby** — open spaces, hospitals and pharmacies from `public/facilities.json`, by distance, with verified date. Real data blocked by D6.
+5. **W6 Public shell** — bottom tabs (Quakes, Places, Report, Emergency); `/` opens `/quakes`.
+6. **W7 Browser proof** — production build, network on and off.
+
+## Rules added or changed
+- Invariant 3 now covers the emergency screen and saving a report; live earthquake data may need the internet.
+- New invariant 10: earthquake data always shows its source and when it was fetched; no connection never means "no earthquakes".
+- Wording: "latest" / "updated HH:MM", never "real-time"; "I'm OK" / "আমি ঠিক আছি", never "safe".
+- Colour: magnitude uses circle size, the number and its own purple scale; red, orange and yellow stay priority only; no green. Public pages are light by default.
+- No new dependency: built-in `fetch` for feeds, plain SVG for charts.
+
+## Not changed
+Report object, chip texts, the five gateway states, `state.ts`, endpoints and clock rules in section 4 below.
+
+---
+
 # QuakeShield — Current Scope Override
 
 > **This section overrides all conflicting content below.**

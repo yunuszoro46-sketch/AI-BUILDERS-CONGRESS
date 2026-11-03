@@ -5,7 +5,17 @@ Page-specific differences are in `pages/` and override this file only where they
 Hand-authored in the ui-ux-pro-max Master + Overrides format (its `search.py` was not available in this environment, so no
 generated database output is quoted here).
 
-## Product and tone
+## Public web version (plan v5, approved 3 Nov 2026) — wins over the rest of this file
+- Audience is the public. Layout reference: the Sismik earthquake tracker (bottom tab bar, map/list toggle, nearby-places list
+  with distances, stacked detail cards). Ideas only: no copied assets, branding or text.
+- **Public pages are light by default** and follow the system setting. The coordinator workspace keeps the dark default.
+- **Magnitude** uses circle size, the number on the marker and its own purple sequential scale (tokens to add in W2:
+  `--qs-mag-1` lightest to `--qs-mag-5` darkest, each 3:1 or better on the map). Red, orange and yellow still mean priority only.
+- Assembly areas, hospitals and pharmacies use the blue action colour and an icon, never green.
+- Pill shapes are allowed for the map/list toggle and the bottom tab bar, as well as filter chips.
+- Still banned: full red panels, green "all clear" states, marketing hero text inside the app.
+
+## Product and tone (coordinator workspace)
 AI-assisted earthquake incident triage for rescue coordinators. A serious, calm, high-signal operations tool. The AI
 is advisory; a human verifies. Not a marketing site, not a mobile SOS app, not a generic admin dashboard.
 Pattern: **map-first command workspace** (large map, a queue beside it, one selected-incident panel).
