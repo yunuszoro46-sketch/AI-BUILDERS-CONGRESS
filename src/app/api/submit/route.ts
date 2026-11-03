@@ -1,20 +1,19 @@
-import { getProvider } from "@/lib/ai";
-import { unavailableWire, resultWire } from "@/lib/assess-wire";
-import { assessReport } from "@/lib/assessments";
+import { runAfterResponse } from "@/lib/after-response";
+import { stateWire } from "@/lib/assess-wire";
+import { assessmentState, autoAssess, autoDepsFromEnv } from "@/lib/auto-assess";
 import { getDb } from "@/lib/db";
 import { isKnownEdge } from "@/lib/graph-edges";
 import { badRequest, json, methodNotAllowed, optionsHandler, readJsonBody, unavailable } from "@/lib/http";
 import { findReceipt, saveReport } from "@/lib/reports";
-import { noteAssessmentUnavailable } from "@/lib/review";
 import { validateReport } from "@/lib/validate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// The browser demo's one entry (no PIN). Same save as POST /api/report, then the assessment runs on the server in the
-// same request. The save is committed first and never depends on the assessment: if the assessment is off, throttled,
-// fails or throws, the report is still saved and the answer says "unavailable". A repeat of the same id is the same
-// POST: one row, the original receipt, and the stored assessment (never a second AI call).
+// The browser demo's one entry (no PIN). Same save as POST /api/report, then the answer goes out at once with the
+// receipt and the assessment's current state ("pending" for a new report). The assessment runs on the server AFTER the
+// response (AI-3b, src/lib/auto-assess.ts), so the save never waits on or depends on the AI. A repeat of the same id is
+// the same POST: one row, the original receipt, the stored assessment, and at most a retry within the attempt cap.
 export async function POST(req: Request) {
   try {
     const body = await readJsonBody(req);
@@ -30,22 +29,12 @@ export async function POST(req: Request) {
       receiptText = saveReport(db, checked.report);
     }
     const id = checked.report.id;
-    let assessment;
-    try {
-      const choice = getProvider(process.env);
-      const perMinute = Number(process.env.AI_MAX_PER_MINUTE);
-      const result = await assessReport(db, id, {
-        provider: choice.provider,
-        reason: choice.reason,
-        maxPerMinute: Number.isInteger(perMinute) && perMinute > 0 ? perMinute : undefined,
-      });
-      assessment = resultWire(id, result);
-      if (assessment.status === "unavailable" && result.kind !== "stored" && result.kind !== "limit_reached") noteAssessmentUnavailable(db, id, assessment.failure_reason ?? "unavailable");
-    } catch {
-      assessment = unavailableWire(id, "assessment_error");
-      try { noteAssessmentUnavailable(db, id, "assessment_error"); } catch { /* the save already succeeded; the timeline note is best effort here */ }
+    const state = assessmentState(db, id);
+    if (state.status !== "ok") {
+      const deps = autoDepsFromEnv(process.env);
+      runAfterResponse(() => autoAssess(getDb(), id, deps));
     }
-    return json({ receipt: JSON.parse(receiptText), assessment });
+    return json({ receipt: JSON.parse(receiptText), assessment: stateWire(id, state) });
   } catch (err) {
     return unavailable("/api/submit", err);
   }

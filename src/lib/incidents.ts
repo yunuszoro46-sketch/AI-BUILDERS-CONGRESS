@@ -3,7 +3,8 @@
 // (name, blood group, age) are not selected, so they cannot leak.
 
 import type Database from "better-sqlite3";
-import { getAssessment, type StoredAssessment } from "./assessments";
+import { type StoredAssessment } from "./assessments";
+import { assessmentState } from "./auto-assess";
 import type { Priority } from "./assessment";
 
 export type Incident = {
@@ -24,21 +25,37 @@ export type Incident = {
   state: string;
   review_status: string;
   assessment: StoredAssessment | null;
+  // AI-3b: pending = saved, not attempted yet; unavailable = attempted, no usable result (assessment_failure says why).
+  assessment_status: "pending" | "ok" | "unavailable";
+  assessment_failure: string | null;
 };
 
 const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3, unknown: 4 };
 // A report with no stored assessment sorts after every assessed one, including "unknown".
 const UNASSESSED = 5;
 
+const COLUMNS = `id, kind, created_at, received_at, lat, lon, accuracy_m, location_source, people, situation,
+  hazard_type, edge_id, note, lang, state, review_status`;
+type Base = Omit<Incident, "assessment" | "assessment_status" | "assessment_failure">;
+
+function withAssessment(db: Database.Database, r: Base): Incident {
+  const st = assessmentState(db, r.id);
+  return {
+    ...r,
+    assessment: st.status === "ok" || st.status === "unavailable" ? (st.stored ?? null) : null,
+    assessment_status: st.status === "ok" || st.status === "unavailable" ? st.status : "pending",
+    assessment_failure: st.status === "unavailable" ? st.failure_reason : null,
+  };
+}
+
+export function getIncident(db: Database.Database, id: string): Incident | null {
+  const r = db.prepare(`select ${COLUMNS} from reports where id = ?`).get(id) as Base | undefined;
+  return r ? withAssessment(db, r) : null;
+}
+
 export function listIncidents(db: Database.Database): Incident[] {
-  const rows = db
-    .prepare(
-      `select id, kind, created_at, received_at, lat, lon, accuracy_m, location_source, people, situation,
-         hazard_type, edge_id, note, lang, state, review_status
-       from reports order by received_at desc, rowid desc`,
-    )
-    .all() as Omit<Incident, "assessment">[];
-  const incidents = rows.map((r) => ({ ...r, assessment: getAssessment(db, r.id) }));
+  const rows = db.prepare(`select ${COLUMNS} from reports order by received_at desc, rowid desc`).all() as Base[];
+  const incidents = rows.map((r) => withAssessment(db, r));
   const rank = (i: Incident) => (i.assessment ? RANK[i.assessment.assessment.priority] : UNASSESSED);
   // Array.prototype.sort is stable, so the newest-first order from SQL is kept inside one rank.
   return incidents.sort((a, b) => rank(a) - rank(b));

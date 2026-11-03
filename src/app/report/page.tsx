@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chipText, uiText } from "@/lib/strings";
 
 const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: () => <div className="h-full w-full bg-canvas" /> });
@@ -26,6 +26,51 @@ function deviceId(): string {
 }
 
 type Done = { id: string; receivedAt: string };
+type AiView = "pending" | "ok" | "unclassified" | "unavailable" | "slow" | "check_failed";
+type AiWire = { status: "pending" | "ok" | "unavailable"; assessment?: { incident_type: string } };
+
+const aiView = (status: string | undefined, type: string | undefined): AiView =>
+  status === "ok" ? (type === "unclassified" ? "unclassified" : "ok") : status === "unavailable" ? "unavailable" : "pending";
+
+// AI-3b: after the save, the assessment runs on the server. This asks GET /api/incidents/:id every 1.5 s for up to
+// 45 s and only reports progress. The public never sees the AI's classification here; responders do.
+function useAssessmentProgress(id: string | null, first: AiView): AiView {
+  const [view, setView] = useState<AiView>(first);
+  useEffect(() => {
+    setView(first);
+    if (!id || first !== "pending") return;
+    let live = true;
+    let failures = 0;
+    const started = Date.now();
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/incidents/${id}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const j = (await res.json()) as { incident: { assessment_status: string; assessment: { assessment: { incident_type: string } } | null } };
+        failures = 0;
+        const next = aiView(j.incident.assessment_status, j.incident.assessment?.assessment.incident_type);
+        if (!live) return;
+        if (next !== "pending") {
+          setView(next);
+          clearInterval(timer);
+        } else if (Date.now() - started > 45_000) {
+          setView("slow");
+          clearInterval(timer);
+        }
+      } catch {
+        if (live && ++failures >= 3) {
+          setView("check_failed");
+          clearInterval(timer);
+        }
+      }
+    }, 1500);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [id, first]);
+  return view;
+}
 type Where = { lat: number; lon: number; gnss: boolean; accuracy: number | null };
 
 export default function ReportPage() {
@@ -37,6 +82,8 @@ export default function ReportPage() {
   const [phase, setPhase] = useState<"idle" | "saving" | "assessing">("idle");
   const [errors, setErrors] = useState<{ where?: string; what?: string; submit?: string; locate?: string }>({});
   const [done, setDone] = useState<Done | null>(null);
+  const [firstAi, setFirstAi] = useState<AiView>("pending");
+  const ai = useAssessmentProgress(done?.id ?? null, firstAi);
   // Invariant 4: the id is made once, when the report is first submitted, and reused by every retry of it.
   const pending = useRef<{ id: string; created_at: string } | null>(null);
   const busy = phase !== "idle";
@@ -91,7 +138,8 @@ export default function ReportPage() {
       } else if (!res.ok) {
         setErrors({ submit: t("report_failed") });
       } else {
-        const j = (await res.json()) as { receipt: { id: string; received_at: string } };
+        const j = (await res.json()) as { receipt: { id: string; received_at: string }; assessment?: AiWire };
+        setFirstAi(aiView(j.assessment?.status, j.assessment?.assessment?.incident_type));
         setDone({ id: j.receipt.id, receivedAt: j.receipt.received_at });
         pending.current = null;
       }
@@ -117,6 +165,13 @@ export default function ReportPage() {
           <h2 className="text-xl font-bold">{t("rp_done_title")}</h2>
           <p className="rounded-md bg-raised p-3 text-sm" data-testid="receipt">{chipText("gateway", "en", done.receivedAt)}</p>
           <p className="text-sm">{t("report_id_label")}: <strong className="tabular break-all" data-testid="done-id">{done.id}</strong></p>
+          <div role="status" aria-live="polite" data-testid="ai-progress" data-state={ai} className={`rounded-md p-3 text-sm ${ai === "unavailable" || ai === "check_failed" ? "bg-warn-bg text-warn-ink" : "bg-raised"}`}>
+            <p className="flex items-center gap-2 font-medium">
+              {ai === "pending" && <span aria-hidden="true" className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
+              {t(`rp_ai_${ai}`)}
+            </p>
+            <p className="mt-1">{t("rp_ai_advisory")}</p>
+          </div>
           <p className="text-sm text-ink-muted">{t("rp_done_next")}</p>
           <div className="flex flex-wrap gap-3 text-sm">
             <Link className="rounded-md bg-action px-4 py-2 font-semibold text-action-ink" href={`/incidents#${done.id}`} data-testid="see-incidents">{t("rp_open_incident")}</Link>

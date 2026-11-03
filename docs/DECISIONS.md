@@ -121,3 +121,10 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Decision (the user, 4 Nov 2026, in chat: "Month feed, trim to 14 days"):** the W2 feed (`2.5_week`) covered only 7 days, but W3 asks for 14 days of statistics. The server now fetches `2.5_month` and keeps only the 14 days before the feed's own `metadata.generated` time (the fetch time if missing). The list, the map and the statistics all cover the same 14 days.
 - **Cost:** the `/api/quakes` answer is about twice as large. The parser and the wire format are unchanged.
 - **Statistics window:** Asia/Dhaka calendar days ending on the day the copy was fetched, never the device clock, so an old copy does not show empty recent days.
+
+## 2026-11-04 — AI-3b: assessment after the response, with next/server after()
+
+- **Decision:** `POST /api/submit` no longer waits for the AI. It saves, answers with the receipt and `assessment.status: "pending"`, and runs the assessment after the response with `after()` from `next/server`. This keeps the user's Slice 1 choice ("server-side, inside the report submit flow") and the TASKS rule "after the receipt is returned, never before".
+- **Why not the alternatives:** waiting in the request makes a reporter's confirmation depend on the AI (up to two 8 s attempts with a real provider); a client-triggered second request depends on the tab staying open; a new job queue is more than this needs.
+- **Reliability:** the task never throws; failures are recorded on the timeline with a code. A crash or throttle can leave a report unassessed, so every run also completes up to 2 other missed reports (newest first, attempt cap and throttle still apply). Once-per-version, the 3-attempt cap and the in-process one-at-a-time rule are unchanged (`assessments.ts`). Checked on `next start`. Tests replace the runner through one seam and await every task.
+- **Changed contract:** the first `/api/submit` answer for a new report has `assessment: {report_id, report_version, status: "pending"}` instead of a finished assessment. A repeat returns the stored assessment. `GET /api/incidents/:id` is new and read only.

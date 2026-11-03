@@ -82,7 +82,8 @@ export function IncidentDetail({ incident: i, all, onSelect, onBack }: { inciden
       </header>
 
       {a?.status === "unavailable" && <p className="rounded-md bg-warn-bg p-3 text-sm text-warn-ink" data-testid="assessment-unavailable">{t("ai_unavailable", { reason: a.failure_reason ?? "unknown" })}</p>}
-      {!a && <p className="rounded-md bg-raised p-3 text-sm" data-testid="assessment-none">{t("ai_not_run")}</p>}
+      {!a && i.assessment_status === "unavailable" && <p className="rounded-md bg-warn-bg p-3 text-sm text-warn-ink" data-testid="assessment-unavailable">{t("ai_unavailable", { reason: i.assessment_failure ?? "unknown" })}</p>}
+      {!a && i.assessment_status === "pending" && <p role="status" className="rounded-md bg-raised p-3 text-sm" data-testid="assessment-pending">{t("ai_pending")}</p>}
 
       {/* 2. what happened */}
       <Section title={t("sec_what")} id="sec-what">

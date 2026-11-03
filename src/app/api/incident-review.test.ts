@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setAfterRunnerForTests } from "@/lib/after-response";
 import { resetAssessLimiter } from "@/lib/assessments";
 import { closeDb, getDb } from "@/lib/db";
 import { GET as list } from "./incidents/route";
@@ -13,13 +14,21 @@ const report = { id: ID, kind: "sos", device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c
 const ctx = (id = ID) => ({ params: Promise.resolve({ id }) });
 const act = (body: unknown, id = ID) => POST(new Request("http://x/api/incidents/" + id + "/review", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), ctx(id));
 
+// AI-3b: the assessment runs after /api/submit answers. Here every scheduled task is held and awaited by settle().
+let tasks: (() => Promise<unknown>)[] = [];
+let restoreRunner = () => {};
+const settle = async () => { while (tasks.length) { const t = tasks; tasks = []; await Promise.all(t.map((f) => f())); } };
+
 beforeEach(async () => {
   vi.stubEnv("AI_PROVIDER", "mock");
   closeDb();
   resetAssessLimiter();
+  tasks = [];
+  restoreRunner = setAfterRunnerForTests((f) => { tasks.push(f); });
   await submit(new Request("http://x/api/submit", { method: "POST", body: JSON.stringify(report) }));
+  await settle();
 });
-afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
+afterEach(async () => { await settle(); restoreRunner(); closeDb(); vi.unstubAllEnvs(); });
 
 describe("GET /api/incidents/:id/review", () => {
   it("returns the status and the timeline, oldest first", async () => {

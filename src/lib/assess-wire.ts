@@ -3,6 +3,7 @@
 
 import { unavailableAssessment } from "./assessment";
 import { REPORT_VERSION, type AssessResult, type StoredAssessment } from "./assessments";
+import type { AssessmentState } from "./auto-assess";
 
 export const storedWire = (s: StoredAssessment, cached: boolean) => ({
   report_id: s.report_id,
@@ -47,5 +48,18 @@ export function resultWire(reportId: string, r: AssessResult) {
       return unavailableWire(reportId, "rate_limited");
     case "not_found":
       return unavailableWire(reportId, "not_found");
+  }
+}
+
+// AI-3b: what POST /api/submit says about a report's assessment at the moment it answers. "pending" carries no
+// assessment at all, so nothing can be mistaken for a result.
+export function stateWire(reportId: string, st: AssessmentState) {
+  switch (st.status) {
+    case "ok":
+      return storedWire(st.stored, true);
+    case "unavailable":
+      return st.stored ? storedWire(st.stored, true) : unavailableWire(reportId, st.failure_reason);
+    default:
+      return { report_id: reportId, report_version: REPORT_VERSION, status: "pending" as const };
   }
 }
