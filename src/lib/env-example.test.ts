@@ -27,6 +27,10 @@ describe(".env.example", () => {
     expect(assignments.get("DB_PATH")?.startsWith("/")).toBe(true);
   });
 
+  it("AI_PROVIDER is off by default, so a fresh install makes no AI calls and shows no pretend assessment", () => {
+    expect(assignments.get("AI_PROVIDER")).toBe("off");
+  });
+
   it("GROQ_API_KEY is empty (a real key must never be committed)", () => {
     expect(assignments.get("GROQ_API_KEY")).toBe("");
   });

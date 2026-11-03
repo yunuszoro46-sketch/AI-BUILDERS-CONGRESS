@@ -9,7 +9,7 @@ import Database from "better-sqlite3";
 
 // Bump when the schema changes. A database file from an older version is refused, never
 // silently replaced or emptied (plan section 4, "Operations").
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const SCHEMA = `
 create table reports (
@@ -60,6 +60,33 @@ create table report_events (
   reason     text
 );
 create index report_events_report on report_events (report_id, id);
+
+-- AI assessments (version 5). One row per report version, stored BESIDE the report and never inside it: the raw
+-- report is immutable, an assessment is a suggestion with its own provenance. status 'unavailable' rows hold the safe
+-- fallback and a failure code; they are replaced when a later attempt succeeds. requires_human_review is always 1.
+create table assessments (
+  report_id                    text    not null references reports (id),
+  report_version               integer not null default 1,
+  status                       text    not null check (status in ('ok', 'unavailable')),
+  incident_type                text    not null check (incident_type in ('building_damage', 'road_blockage', 'fire', 'injury', 'possible_trapped_people', 'utility_damage', 'other', 'unclassified')),
+  priority                     text    not null check (priority in ('urgent', 'high', 'medium', 'low', 'unknown')),
+  confidence                   real    not null check (confidence between 0 and 1),
+  evidence                     text    not null,
+  missing_information          text    not null,
+  possible_related_report_ids  text    not null,
+  recommended_human_action     text    not null,
+  requires_human_review        integer not null check (requires_human_review = 1),
+  provider                     text    not null,
+  model                        text    not null,
+  prompt_version               text    not null,
+  failure_reason               text,
+  attempts_total               integer not null check (attempts_total >= 1),
+  latency_ms                   integer not null,
+  created_at                   text    not null,
+  assessed_at                  text    not null,
+  primary key (report_id, report_version),
+  check (status = 'ok' or failure_reason is not null)
+);
 `;
 
 export class DbError extends Error {

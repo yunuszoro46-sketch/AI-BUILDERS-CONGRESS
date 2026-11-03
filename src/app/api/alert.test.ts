@@ -118,8 +118,10 @@ describe("POST /api/alert/:id", () => {
   });
 });
 
-describe("schema version 4", () => {
-  it("a fresh database is version 4", () => {
-    expect(getDb().pragma("user_version", { simple: true })).toBe(4);
+describe("schema (version 4 added the locate column; later versions keep it)", () => {
+  it("a fresh database has locate_requested_at and a version of at least 4", () => {
+    const cols = (getDb().prepare("pragma table_info(reports)").all() as { name: string }[]).map((c) => c.name);
+    expect(cols).toContain("locate_requested_at");
+    expect(getDb().pragma("user_version", { simple: true })).toBeGreaterThanOrEqual(4);
   });
 });
