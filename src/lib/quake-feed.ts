@@ -6,7 +6,10 @@
 // To extend: add a second source by calling it from get() and merging into the same QuakeFeed shape.
 
 import { errorCode } from "./http";
-import { parseUsgsFeed, USGS_FEED_URL, type QuakeFeed } from "./quakes";
+import { parseUsgsFeed, trimToDays, USGS_FEED_URL, type QuakeFeed } from "./quakes";
+
+// W3: the list, the map and the statistics all cover the same 14 days.
+export const FEED_DAYS = 14;
 
 export type QuakeFeedResult = { feed: QuakeFeed | null; stale: boolean };
 
@@ -44,7 +47,9 @@ export function createQuakeFeed(options: Options = {}): { get(): Promise<QuakeFe
       if (!res.ok) throw new UpstreamError(`HTTP_${res.status}`);
       const parsed = parseUsgsFeed(await res.json());
       if (!parsed) throw new UpstreamError("BAD_FEED");
-      lastGood = { source: "USGS", source_url: USGS_FEED_URL, fetched_at: now().toISOString(), quakes: parsed.quakes };
+      const fetchedAt = now();
+      const quakes = trimToDays(parsed.quakes, parsed.generatedMs ?? fetchedAt.getTime(), FEED_DAYS);
+      lastGood = { source: "USGS", source_url: USGS_FEED_URL, fetched_at: fetchedAt.toISOString(), quakes };
       lastFailed = false;
     } catch (err) {
       lastFailed = true;

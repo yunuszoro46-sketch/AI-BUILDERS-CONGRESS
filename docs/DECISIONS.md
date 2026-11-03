@@ -115,3 +115,9 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
 - **Decision:** the team lead approved `docs/AMENDMENT-PUBLIC-WEB.md` in chat ("approve"), accepting every proposal: magnitude on its own purple scale with blue assembly markers; public pages light by default; "I'm OK" / "আমি ঠিক আছি" instead of "safe"; only a verifier confirms hazards, the public only reports; USGS first, EMSC second; a Master Plan v5 section at the top of the plan file.
 - **Applied:** `CLAUDE.md` (intro, read-first, invariant 3 reworded, new invariant 10, working rule, layout, a "Public web version" section), plan v5 at the top of `docs/MASTER-PLAN-v3.md`, a plan v5 block at the top of `design-system/quakeshield/MASTER.md`. W1 ticked in `docs/TASKS.md`.
 - **Not changed:** `state.ts`, the report contract, chip texts, endpoints. The "I'm OK" string is added to `strings.ts` in W4, with a test.
+
+## 2026-11-04 — W3: 14 days of earthquake data from the USGS month feed
+
+- **Decision (the user, 4 Nov 2026, in chat: "Month feed, trim to 14 days"):** the W2 feed (`2.5_week`) covered only 7 days, but W3 asks for 14 days of statistics. The server now fetches `2.5_month` and keeps only the 14 days before the feed's own `metadata.generated` time (the fetch time if missing). The list, the map and the statistics all cover the same 14 days.
+- **Cost:** the `/api/quakes` answer is about twice as large. The parser and the wire format are unchanged.
+- **Statistics window:** Asia/Dhaka calendar days ending on the day the copy was fetched, never the device clock, so an old copy does not show empty recent days.

@@ -1,11 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import { ageText } from "@/lib/incident-view";
 import { MAG_FILTERS, hhmmDhaka, magToken } from "@/lib/quake-view";
 import { distanceKm, filterByMinMag, type Quake } from "@/lib/quakes";
 import { uiText } from "@/lib/strings";
+import QuakeStatsView from "./QuakeStatsView";
+import { useLocate, useNow, type Me } from "./useLocate";
 import { useQuakes } from "./useQuakes";
 
 // The public earthquake page: the latest earthquakes from USGS as a list or a map, with a minimum-magnitude filter.
@@ -23,18 +26,6 @@ const QuakeMap = dynamic(() => import("./QuakeMap"), {
   ),
 });
 
-type Me = { lat: number; lon: number };
-type Where = { status: "idle" } | { status: "locating" } | { status: "denied" } | { status: "fix"; me: Me };
-
-function useNow(everyMs = 30_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(id);
-  }, [everyMs]);
-  return now;
-}
-
 const pill = (active: boolean) =>
   `min-h-11 rounded-full px-4 text-sm font-medium ${active ? "bg-action text-action-ink" : "text-ink hover:bg-raised"}`;
 const chip = (active: boolean) =>
@@ -45,26 +36,12 @@ const chip = (active: boolean) =>
 export default function QuakesView() {
   const { feed, stale, loading } = useQuakes();
   const now = useNow();
-  const [view, setView] = useState<"list" | "map">("list");
+  const [view, setView] = useState<"list" | "map" | "stats">("list");
   const [minMag, setMinMag] = useState<number | null>(null);
-  const [where, setWhere] = useState<Where>({ status: "idle" });
+  const { where, locate } = useLocate();
 
   const shown = useMemo(() => (feed ? filterByMinMag(feed.quakes, minMag) : []), [feed, minMag]);
   const me = where.status === "fix" ? where.me : null;
-
-  // Asked only after a tap. The list never waits on it.
-  const locate = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setWhere({ status: "denied" });
-      return;
-    }
-    setWhere({ status: "locating" });
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setWhere({ status: "fix", me: { lat: pos.coords.latitude, lon: pos.coords.longitude } }),
-      () => setWhere({ status: "denied" }),
-      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 20_000 },
-    );
-  };
 
   const updated = feed ? hhmmDhaka(feed.fetched_at) : null;
 
@@ -81,6 +58,9 @@ export default function QuakesView() {
               <button type="button" aria-pressed={view === "map"} className={pill(view === "map")} onClick={() => setView("map")} data-testid="view-map">
                 {t("qk_map")}
               </button>
+              <button type="button" aria-pressed={view === "stats"} className={pill(view === "stats")} onClick={() => setView("stats")} data-testid="view-stats">
+                {t("qk_stats")}
+              </button>
             </div>
           </div>
           {feed && (
@@ -88,6 +68,7 @@ export default function QuakesView() {
               {t("qk_source", { source: feed.source, time: updated ?? "?" })}
             </p>
           )}
+          {view !== "stats" && (
           <div role="group" aria-label={t("qk_filter")} className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-ink-muted">{t("qk_filter")}</span>
             {MAG_FILTERS.map((m) => (
@@ -96,6 +77,7 @@ export default function QuakesView() {
               </button>
             ))}
           </div>
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <p className="text-xs text-ink-muted">{t("qk_scope")}</p>
             {view === "list" && where.status !== "fix" && (
@@ -130,7 +112,7 @@ export default function QuakesView() {
         </p>
       )}
 
-      {feed && shown.length === 0 && (
+      {view !== "stats" && feed && shown.length === 0 && (
         <p role="status" data-testid="qk-none-match" className="mx-auto w-full max-w-5xl p-4 text-ink">
           {t("qk_none_match", { mag: minMag ?? 0 })}
         </p>
@@ -143,6 +125,8 @@ export default function QuakesView() {
           ))}
         </ul>
       )}
+
+      {view === "stats" && feed && <QuakeStatsView feed={feed} />}
 
       {view === "map" && (
         <div className="relative min-h-[420px] flex-1" data-testid="qk-map-wrap">
@@ -168,7 +152,11 @@ function QuakeRow({ q, now, me }: { q: Quake; now: number; me: Me | null }) {
         {q.mag.toFixed(1)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="break-words font-medium">{q.place ?? t("qk_place_unknown")}</p>
+        <p className="break-words font-medium">
+          <Link href={`/quakes/${encodeURIComponent(q.id)}`} className="underline-offset-2 hover:underline" data-testid="qk-detail-link">
+            {q.place ?? t("qk_place_unknown")}
+          </Link>
+        </p>
         <p className="text-sm text-ink-muted">{parts.filter(Boolean).join(" · ")}</p>
         {q.url && (
           <a href={q.url} target="_blank" rel="noopener noreferrer" className="text-sm text-focus underline">

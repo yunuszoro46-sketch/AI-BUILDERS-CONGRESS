@@ -1,4 +1,4 @@
-// W2: the USGS earthquake feed, parsed and checked before anything reaches a screen.
+// W2/W3: the USGS earthquake feed (month feed since W3, trimmed to 14 days), parsed and checked before anything reaches a screen.
 //
 // Owns: the Quake and QuakeFeed types, parsing and validating the USGS GeoJSON summary feed, the five magnitude
 // bands, the minimum-magnitude filter, and great-circle distance.
@@ -6,7 +6,7 @@
 // invent a value. A field the source does not give stays null; an event that fails a check is dropped and counted.
 // To extend: add a field to Quake and to the mapping in parseUsgsFeed, then add a case to quakes.test.ts.
 
-export const USGS_FEED_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson";
+export const USGS_FEED_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson";
 const USGS_LINK_PREFIX = "https://earthquake.usgs.gov/";
 const MAX_QUAKES = 2000;
 const MAX_ID = 64;
@@ -60,7 +60,8 @@ function toQuake(feature: unknown): Quake | null {
 }
 
 // Never throws. null means the body is not a USGS FeatureCollection at all (the caller treats that as a failed fetch).
-export function parseUsgsFeed(body: unknown): { quakes: Quake[]; skipped: number } | null {
+// generatedMs is the feed's own metadata.generated time (null if missing or unreadable); W3 trims the window from it.
+export function parseUsgsFeed(body: unknown): { quakes: Quake[]; skipped: number; generatedMs: number | null } | null {
   if (!isRecord(body) || body.type !== "FeatureCollection" || !Array.isArray(body.features)) return null;
   const seen = new Set<string>();
   const quakes: Quake[] = [];
@@ -75,7 +76,16 @@ export function parseUsgsFeed(body: unknown): { quakes: Quake[]; skipped: number
     quakes.push(q);
   }
   quakes.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
-  return { quakes: quakes.slice(0, MAX_QUAKES), skipped };
+  const generated = isRecord(body.metadata) ? body.metadata.generated : undefined;
+  const generatedMs = isFiniteNumber(generated) && Math.abs(generated) <= MAX_TIME_MS ? generated : null;
+  return { quakes: quakes.slice(0, MAX_QUAKES), skipped, generatedMs };
+}
+
+// W3: the server fetches the month feed and keeps the last `days` days before `endMs` (the feed's generated time, or
+// the fetch time). Same order, nothing invented.
+export function trimToDays(quakes: readonly Quake[], endMs: number, days: number): Quake[] {
+  const from = endMs - days * 86_400_000;
+  return quakes.filter((q) => Date.parse(q.time) >= from);
 }
 
 // What /api/quakes answers, and what the page keeps on the device: the feed plus whether the gateway's copy is out of date.

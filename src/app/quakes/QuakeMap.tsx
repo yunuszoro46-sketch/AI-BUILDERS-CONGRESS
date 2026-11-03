@@ -62,14 +62,15 @@ const LEGEND = [
   { band: 5, label: "6+" },
 ] as const;
 
-export default function QuakeMap({ quakes }: { quakes: readonly Quake[] }) {
+// `focus` (W3 detail page): centre on one earthquake and give the map its own label.
+export default function QuakeMap({ quakes, focus, label }: { quakes: readonly Quake[]; focus?: { lat: number; lon: number }; label?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [loaded, setLoaded] = useState(false);
   // The map is rebuilt when the system switches between light and dark, so the circle colours follow.
   const [dark, setDark] = useState(prefersDark);
-  const live = useRef({ quakes });
-  live.current = { quakes };
+  const live = useRef({ quakes, focus });
+  live.current = { quakes, focus };
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
@@ -128,8 +129,8 @@ export default function QuakeMap({ quakes }: { quakes: readonly Quake[] }) {
     const map = new maplibregl.Map({
       container: containerRef.current,
       style,
-      center: [90.4, 23.8],
-      zoom: 3,
+      center: live.current.focus ? [live.current.focus.lon, live.current.focus.lat] : [90.4, 23.8],
+      zoom: live.current.focus ? 4 : 3,
       minZoom: 1,
       maxZoom: 8,
       attributionControl: false,
@@ -167,7 +168,7 @@ export default function QuakeMap({ quakes }: { quakes: readonly Quake[] }) {
         ref={containerRef}
         style={{ position: "absolute", inset: 0 }}
         role="application"
-        aria-label="Earthquake map. The list view has the same earthquakes and works with the keyboard."
+        aria-label={label ?? "Earthquake map. The list view has the same earthquakes and works with the keyboard."}
         data-testid="quake-map"
         data-map-loaded={loaded ? "1" : "0"}
       />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sample from "./__fixtures__/usgs-feed-sample.json";
-import { MAG_FILTERS, hhmmDhaka, magToken } from "./quake-view";
+import { MAG_FILTERS, dayLabel, dhakaDateTime, hhmmDhaka, magToken, utcDateTime } from "./quake-view";
 import { parseQuakeFeedWire, parseUsgsFeed, USGS_FEED_URL } from "./quakes";
 
 // W2: what the /quakes page trusts. A copy read from this device's storage or from /api/quakes is checked again before
@@ -67,5 +67,22 @@ describe("magToken and MAG_FILTERS", () => {
   });
   it("the filter chips are All, 3+, 4+, 5+, 6+", () => {
     expect(MAG_FILTERS).toEqual([null, 3, 4, 5, 6]);
+  });
+});
+
+// W3: the detail page's time and day labels. Dhaka time first, UTC alongside, never a guess.
+
+describe("W3 date labels", () => {
+  it("origin time in Dhaka and in UTC", () => {
+    expect(dhakaDateTime("2026-11-03T18:05:00.000Z")).toBe("4 Nov 2026, 00:05");
+    expect(utcDateTime("2026-11-03T18:05:00.000Z")).toBe("3 Nov 2026, 18:05");
+  });
+  it("an unreadable time is null", () => {
+    expect(dhakaDateTime("never")).toBeNull();
+    expect(utcDateTime("never")).toBeNull();
+  });
+  it("a chart day label from YYYY-MM-DD", () => {
+    expect(dayLabel("2026-11-04")).toBe("4 Nov");
+    expect(dayLabel("bad")).toBeNull();
   });
 });

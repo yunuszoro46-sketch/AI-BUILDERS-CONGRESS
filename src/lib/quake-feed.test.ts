@@ -22,6 +22,18 @@ describe("createQuakeFeed", () => {
     expect(r.feed!.quakes).toHaveLength(3);
   });
 
+  it("W3: keeps only the last 14 days before the feed was generated (the month feed is trimmed on the server)", async () => {
+    const body = structuredClone(sample);
+    const old = structuredClone(body.features[0]);
+    old.id = "old15d";
+    old.properties.time = body.metadata.generated - 15 * 86_400_000;
+    body.features.push(old);
+    const feed = createQuakeFeed({ fetchImpl: vi.fn(async () => new Response(JSON.stringify(body))), now: clock().now });
+    const r = await feed.get();
+    expect(r.feed!.quakes.map((q) => q.id)).not.toContain("old15d");
+    expect(r.feed!.quakes).toHaveLength(3);
+  });
+
   it("never fetched and the fetch fails: no feed, stale, no throw", async () => {
     const feed = createQuakeFeed({ fetchImpl: vi.fn(async () => { throw new TypeError("fetch failed"); }), now: clock().now });
     expect(await feed.get()).toEqual({ feed: null, stale: true });
