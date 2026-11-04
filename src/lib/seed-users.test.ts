@@ -23,6 +23,14 @@ describe("seedUsers", () => {
     expect(login(getDb(), { username: "field.heron", password: env.SEED_RESPONDER_PASSWORD, ip: "x" }).kind).toBe("ok");
   });
 
+  it("S6: the responders' teams exist as simulated teams", () => {
+    seedUsers(getDb(), env);
+    expect(getDb().prepare("select name, simulated from teams order by name").all()).toEqual([
+      { name: "Rescue Unit Heron (simulated)", simulated: 1 },
+      { name: "Rescue Unit Kestrel (simulated)", simulated: 1 },
+    ]);
+  });
+
   it("running it again changes nothing", () => {
     seedUsers(getDb(), env);
     expect(seedUsers(getDb(), env)).toEqual({ created: [], skipped: ["coord.amina", "field.kestrel", "field.heron"] });

@@ -4,6 +4,7 @@
 
 import type Database from "better-sqlite3";
 import { createUser, type NewUser } from "./access";
+import { ensureTeam } from "./missions";
 
 export const DEMO_ORGANISATION = "Riverside Emergency Coordination (simulated)";
 
@@ -20,6 +21,9 @@ export function seedUsers(db: Database.Database, env: Record<string, string | un
   const created: string[] = [];
   const skipped: string[] = [];
   db.transaction(() => {
+    // S6: the responders' teams, simulated (the database only accepts simulated teams).
+    ensureTeam(db, { name: "Rescue Unit Kestrel (simulated)", organisation: DEMO_ORGANISATION, capabilities: "collapsed-structure search and rescue (simulated)" });
+    ensureTeam(db, { name: "Rescue Unit Heron (simulated)", organisation: DEMO_ORGANISATION, capabilities: "first aid and light rescue (simulated)" });
     for (const u of users) {
       if (db.prepare("select 1 from users where username = ?").get(u.username)) skipped.push(u.username);
       else {

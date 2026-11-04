@@ -69,11 +69,13 @@ export default function LoginPage() {
             {who.team && <p className="text-sm">{t("lg_team", { team: who.team })}</p>}
             <p className="rounded-md bg-warn-bg p-2 text-sm text-warn-ink">{t("lg_simulated")}</p>
             {who.kind === "coordinator" ? (
-              <Link href="/incidents" className="inline-block rounded-md bg-action px-4 py-2 font-semibold text-action-ink" data-testid="open-workspace">
+              <Link href="/ops" className="inline-block rounded-md bg-action px-4 py-2 font-semibold text-action-ink" data-testid="open-workspace">
                 {t("lg_open_workspace")}
               </Link>
             ) : (
-              <p className="text-sm text-ink-muted">{t("lg_field_later")}</p>
+              <Link href="/field" className="inline-block rounded-md bg-action px-4 py-2 font-semibold text-action-ink" data-testid="open-field">
+                {t("lg_open_field")}
+              </Link>
             )}
             <button type="button" onClick={signOut} className="block min-h-11 rounded-md border border-line-strong px-4 py-2 text-sm hover:bg-raised" data-testid="sign-out">
               {t("lg_sign_out")}

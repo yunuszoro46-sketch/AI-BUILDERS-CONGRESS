@@ -17,11 +17,14 @@ type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "
 type Listed = { id: string; status: Status; priority: string | null; ai_suggested_priority: string | null; reopened: boolean; updated_at: string; report_count: number; reports: { id: string; note: string | null; received_at: string }[] };
 type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number; summary: string; evidence: string[]; uncertainty: string[]; missing_information: string[]; recommended_human_action: string; provider: string; model: string; prompt_version?: string } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
 type Ev = { id: number; type: string; actor_kind: string; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string; report_id: string | null };
-type Source = { sourceId: string; min: number | null; max: number | null; at: string };
+type Source = { kind: "report" | "mission"; sourceId: string; min: number | null; max: number | null; at: string; team?: string; mission_status?: string };
+type MissionUpdate = { from_status: string | null; to_status: string; rescued: number | null; note: string | null; username: string; organisation: string; at: string };
+type Mission = { id: string; team: string; status: string; brief: string; updates: MissionUpdate[] };
+type Team = { name: string; active_missions: number };
 type Verified = { min: number; max: number | null; username: string; organisation: string; at: string; note: string | null };
-type People = { condition: "possibly_trapped" | "injured" | "needs_help"; sources: Source[]; conflict: boolean; verified: Verified | null }[];
+type People = { condition: "possibly_trapped" | "injured" | "needs_help" | "rescued"; sources: Source[]; conflict: boolean; verified: Verified | null }[];
 type Sugg = { id: number; kind: "link" | "priority"; report_id: string; target_report_id: string | null; target_incident_id: string | null; value: string | null; decision: "accepted" | "rejected" | null; decided_username: string | null; decided_organisation: string | null; moot: boolean };
-type View = { suggestions: Sugg[]; people: People; incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
+type View = { missions: Mission[]; suggestions: Sugg[]; people: People; incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
 
 const btn = "min-h-11 rounded-md border border-line-strong px-3 text-sm hover:bg-raised disabled:opacity-60";
 const primary = "min-h-11 rounded-md bg-action px-3 text-sm font-semibold text-action-ink disabled:opacity-60";
@@ -47,6 +50,7 @@ export default function OpsPage() {
   const [view, setView] = useState<View | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [teams, setTeams] = useState<Team[]>([]);
   const now = Date.now();
 
   const loadList = useCallback(async () => {
@@ -63,15 +67,24 @@ export default function OpsPage() {
 
   useEffect(() => {
     void loadList();
-    const timer = setInterval(loadList, 5000);
+    // The open incident refreshes too, so a team's progress shows without a click.
+    const timer = setInterval(() => {
+      void loadList();
+      if (selected) void loadView(selected);
+    }, 5000);
     return () => clearInterval(timer);
-  }, [loadList]);
+  }, [loadList, loadView, selected]);
   useEffect(() => {
     if (selected) void loadView(selected);
   }, [selected, loadView]);
+  useEffect(() => {
+    fetch("/api/ops/teams", { cache: "no-store" })
+      .then(async (r) => r.ok && setTeams(((await r.json()) as { teams: Team[] }).teams))
+      .catch(() => {});
+  }, [view]);
 
-  async function act(url: string, body: unknown) {
-    if (busy) return;
+  async function act(url: string, body: unknown): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     setMsg(null);
     const r = await send(url, body);
@@ -81,6 +94,7 @@ export default function OpsPage() {
     await loadList();
     if (selected) await loadView(selected);
     setBusy(false);
+    return r.ok;
   }
 
   if (gate !== "ok") {
@@ -186,6 +200,53 @@ export default function OpsPage() {
                 </section>
               )}
 
+              <section aria-labelledby="ops-missions-h" data-testid="ops-missions">
+                <h3 id="ops-missions-h" className="font-semibold">{t("op_missions")}</h3>
+                {view.missions.length === 0 && <p className="text-sm text-ink-muted">{t("op_missions_none")}</p>}
+                <ul className="mt-2 space-y-2">
+                  {view.missions.map((m) => {
+                    const final = m.status === "completed" || m.status === "aborted";
+                    return (
+                      <li key={m.id} className="rounded-md border border-line bg-surface p-2 text-sm" data-testid="ops-mission">
+                        <p className="font-medium">{t("op_mission_line", { team: m.team, status: t(`ms_${m.status}`) })}</p>
+                        <p className="text-ink-muted">{m.brief}</p>
+                        <ol className="mt-1 space-y-0.5 text-xs" data-testid="ops-mission-history">
+                          {m.updates.map((u, i) => (
+                            <li key={i}>
+                              {t(`ms_${u.to_status}`)} · {u.username}, {u.organisation} · {ageText(u.at, now)}
+                              {u.rescued !== null && ` · ${t("op_rescued", { count: u.rescued, id: short(m.id), team: m.team })}`}
+                              {u.note && u.to_status !== "requested" && <span className="block text-ink-muted">{u.note}</span>}
+                            </li>
+                          ))}
+                        </ol>
+                        {!final && (
+                          <div className="mt-1 flex flex-wrap items-end gap-2">
+                            {m.status === "completion_reported" && (
+                              <button type="button" className={primary} disabled={busy} onClick={() => act(`/api/ops/missions/${m.id}/updates`, { to: "completed", expected_from: m.status })} data-testid="ops-mission-approve">{t("op_approve")}</button>
+                            )}
+                            <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void act(`/api/ops/missions/${m.id}/updates`, { to: "aborted", expected_from: m.status, note: f.get("note") }); }}>
+                              <label className="text-xs">{t("op_abort_reason")}<input name="note" required className={field} data-testid="ops-mission-abort-reason" /></label>
+                              <button type="submit" className={btn} disabled={busy} data-testid="ops-mission-abort">{t("op_abort")}</button>
+                            </form>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {(view.incident.status === "open" || view.incident.status === "verified" || view.incident.status === "in_response") && teams.length > 0 && (
+                  <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget; void act(`/api/ops/incidents/${view.incident.id}/missions`, { team: f.get("team"), brief: f.get("brief") }).then((ok) => ok && form.reset()); }} aria-label={t("op_request_team")}>
+                    <label className="text-sm">{t("op_request_team_label")}
+                      <select name="team" className={field} data-testid="ops-mission-team">
+                        {teams.map((tm) => <option key={tm.name} value={tm.name}>{tm.name} ({tm.active_missions})</option>)}
+                      </select>
+                    </label>
+                    <label className="text-sm">{t("op_request_brief")}<input name="brief" required maxLength={500} className={field} data-testid="ops-mission-brief" /></label>
+                    <button type="submit" className={btn} disabled={busy} data-testid="ops-mission-request">{t("op_request_save")}</button>
+                  </form>
+                )}
+              </section>
+
               <section aria-labelledby="ops-people-h" data-testid="ops-people">
                 <h3 id="ops-people-h" className="font-semibold">{t("op_people")}</h3>
                 <p className="text-xs text-ink-muted">{t("op_people_note")}</p>
@@ -197,10 +258,10 @@ export default function OpsPage() {
                         {t(`op_cond_${p.condition}`)}
                         {p.conflict && <span className="ml-2 rounded-sm bg-warn-bg px-1 text-xs text-warn-ink" data-testid="ops-conflict">{t("op_conflict_flag")}</span>}
                       </p>
-                      <p>{p.sources.map((s) => (s.min === null ? t("op_reported_unknown", { id: short(s.sourceId) }) : t("op_reported", { count: rangeLabel(s.min, s.max), id: short(s.sourceId) }))).join(" · ")}</p>
-                      <p className={p.verified ? "font-medium" : "text-ink-muted"}>
+                      <p>{p.sources.map((s) => (s.kind === "mission" ? `${t("op_rescued", { count: rangeLabel(s.min, s.max), id: short(s.sourceId), team: s.team ?? "" })} · ${t(s.mission_status === "completed" ? "op_rescued_approved" : s.mission_status === "aborted" ? "op_rescued_aborted" : "op_rescued_pending")}` : s.min === null ? t("op_reported_unknown", { id: short(s.sourceId) }) : t("op_reported", { count: rangeLabel(s.min, s.max), id: short(s.sourceId) }))).join(" · ")}</p>
+                      {p.condition !== "rescued" && <p className={p.verified ? "font-medium" : "text-ink-muted"}>
                         {p.verified ? t("op_verified_count", { count: rangeLabel(p.verified.min, p.verified.max), user: p.verified.username, org: p.verified.organisation, age: ageText(p.verified.at, now) }) : t("op_not_verified")}
-                      </p>
+                      </p>}
                       {p.verified?.note && <p className="text-ink-muted">{p.verified.note}</p>}
                     </li>
                   ))}

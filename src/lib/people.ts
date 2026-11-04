@@ -4,17 +4,24 @@
 // the per-condition view a coordinator reads. Counts from different sources are NEVER added, subtracted or merged: each
 // value is shown with its source, and an official count is only ever one a coordinator verified.
 // Must not: produce a total, pick a winner between reports, or let an AI value stand for a verified one.
-// To extend: a new source kind (S6: field observation, mission update) is a new PeopleSource.kind; the view does not change.
+// To extend: a new source kind is a new PeopleSource.kind. Only report sources are compared for conflicts.
 
 import type { Priority } from "./assessment";
 
+// Conditions a report or a coordinator's verified count can describe.
 export const CONDITIONS = ["possibly_trapped", "injured", "needs_help"] as const;
 export type Condition = (typeof CONDITIONS)[number];
+// What the view shows: those, plus people a mission reported rescued (S6), always its own line.
+export const VIEW_CONDITIONS = [...CONDITIONS, "rescued"] as const;
+export type ViewCondition = (typeof VIEW_CONDITIONS)[number];
 export type Range = { min: number | null; max: number | null }; // min null = unknown; max null with a min = "or more"
 
-export type PeopleSource = Range & { kind: "report"; sourceId: string; condition: Condition; at: string };
+// A report's own count, or (S6) a mission's rescued count with its team. Never added to each other.
+// A mission's rescued count carries the mission's status, so the screen can say whether a coordinator approved it, it
+// still awaits approval, or the mission was aborted.
+export type PeopleSource = Range & ({ kind: "report"; condition: Condition } | { kind: "mission"; condition: "rescued"; team: string; mission_status: string }) & { sourceId: string; at: string };
 export type VerifiedCount = Range & { condition: Condition; username: string; organisation: string; at: string; note: string | null };
-export type ConditionView = { condition: Condition; sources: PeopleSource[]; conflict: boolean; verified: VerifiedCount | null };
+export type ConditionView = { condition: ViewCondition; sources: PeopleSource[]; conflict: boolean; verified: VerifiedCount | null };
 
 // The report form's people bucket.
 export function rangeOf(people: string | null): Range {
@@ -47,11 +54,13 @@ export function rangesOverlap(a: Range, b: Range): boolean {
 
 export function peopleView(sources: readonly PeopleSource[], verified: readonly VerifiedCount[]): ConditionView[] {
   const out: ConditionView[] = [];
-  for (const condition of CONDITIONS) {
+  for (const condition of VIEW_CONDITIONS) {
     const own = sources.filter((s) => s.condition === condition).sort((a, b) => a.at.localeCompare(b.at));
     const checks = verified.filter((v) => v.condition === condition).sort((a, b) => a.at.localeCompare(b.at));
     if (own.length === 0 && checks.length === 0) continue;
-    const conflict = own.some((a, i) => own.slice(i + 1).some((b) => !rangesOverlap(a, b)));
+    // Only reports can conflict with each other; two missions rescuing different people is not a disagreement.
+    const reported = own.filter((s) => s.kind === "report");
+    const conflict = reported.some((a, i) => reported.slice(i + 1).some((b) => !rangesOverlap(a, b)));
     out.push({ condition, sources: own, conflict, verified: checks.at(-1) ?? null });
   }
   return out;

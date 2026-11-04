@@ -77,7 +77,7 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | --- | --- | --- |
 | `intake` (*built*, extended) | `submit(AnonymousCitizen, report) → {receipt, assessment_status}` | validation, idempotent save, opening the report's incident in the same transaction, scheduling the assessment (from **both** `/api/submit` and `/api/report`) |
 | `incidents` (new) | `link(actor, reportId, incidentId, expectedFrom)`, `unlink(actor, reportId, expectedIncident)`, `setStatus(actor, id, to, expectedFrom, note)`, `verify(actor, id, what, how)`, `setPriority(actor, id, priority)`, `decideSuggestion(actor, suggestionId, accept\|reject)`, `view(actor, id)`, `list(actor, filter)` | transition table (§2), reopen rules, refusing links that would orphan missions, people aggregation with conflicts, append-only timeline |
-| `missions` (new) | `request(actor, incidentId, teamId, brief)`, `update(actor, missionId, change, expectedFrom)`, `observe(actor, incidentId, text)`, `listFor(actor)` | mission transition table, own-team rule, field counts as sourced values, incident moves to `in_response` as a recorded event by the same actor |
+| `missions` (new) | `request(actor, incidentId, teamId, brief)`, `update(actor, missionId, change, expectedFrom)`, `listFor(actor)`; built S6: observations are the note on a mission update, not a separate `observe` | mission transition table, own-team rule, field counts as sourced values, incident moves to `in_response` as a recorded event by the same actor |
 | `access` (new) | `login(username, password, ip) → session \| backoff \| invalid`, `actorFrom(request) → Actor \| null`, `logout(session)` | scrypt, token hashing, cookie flags, `ALLOWED_ORIGINS` check, backoff, re-reading the user on every request |
 | `intelligence` (*built*, extended) | `assess(reportId)`, `suggestLinks(reportId)`, `sweep()` | provider seam (mock now), validation, unsafe screen, floor, hedges, "evidence quotes only its own report" check, retries, throttle |
 | `geo` (new, first to cut) | `grid(area, at) → Cell[]` | cell mapping; "no information" is never "clear" |
@@ -98,9 +98,9 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | `report_links` | report_id (unique), incident_id, linked_at | Current link; who linked it is in `events` |
 | `events` (built S2; named `incident_timeline` in the draft) | id, incident_id?, report_id?, type, actor_kind, user_id, username, organisation, from, to, note, at | Append-only; one history for incidents and reports; report events follow their report through links |
 | `people_counts` | incident_id, condition (`possibly_trapped`, `injured`, `missing`, `needs_help`, `confirmed_alive`, `rescued`), min, max (null = unknown), source_kind, source_id, recorded_by | Never summed or subtracted |
-| `teams` | id, name, organisation, capabilities, simulated (always 1) | |
-| `missions` | id, incident_id, team_id, status, requested_by | |
-| `mission_updates` | mission_id, from, to, rescued, note, by, at | Append-only |
+| `teams` (built S6) | name (key), organisation, capabilities, simulated (always 1, enforced) | |
+| `missions` (built S6) | id, incident_id, team, status, brief, requested by (user, name, organisation), created/updated | Only `status` changes (trigger); never deleted |
+| `mission_updates` (built S6) | mission_id, from, to, rescued, note, user, name, organisation, at | Append-only. Observations are notes here (no separate table) |
 
 **Incident transitions:**
 
@@ -110,14 +110,14 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | `open` → `verified` | Coordinator | Records what was verified and how, with name and organisation |
 | `open`/`verified` → `dismissed` | Coordinator | Reason required |
 | `open`/`verified` → `in_response` | Coordinator, by requesting a mission | A mission may be requested on an unverified incident; delaying rescue for verification is wrong |
-| `in_response` → `resolved` | Coordinator | Never by mission completion |
+| `in_response` → `resolved` | Coordinator | Never by mission completion. Refused (409) while any of its missions is not `completed` or `aborted` (S6 review) |
 | `resolved`/`dismissed` → `closed` | Coordinator | |
 | `dismissed`/`resolved`/`closed` → `open` | SystemActor, when a report is linked | Flagged "reopened by new report"; sorts first |
 | any → `merged` | SystemActor, when its last report is linked away | Only allowed if it has no missions and no observations; otherwise the link answers 409 |
 
 **Unlink** gives the report a **new** incident (`open`). **Link** and **unlink** require `expected*` preconditions, otherwise 409.
 
-**Mission transitions:** `requested` → `acknowledged` → `en_route` → `on_site` → `completion_reported` (field responder of that team, or a coordinator) → `completed` (coordinator approves) or `aborted` (coordinator, at any point before `completed`). Every change carries `expectedFrom`, otherwise 409.
+**Mission transitions:** `requested` → `acknowledged` → `en_route` → `on_site` → `completion_reported` (field responder of that team, or a coordinator) → `completed` (coordinator approves) or `aborted` (coordinator, at any point before `completed`). Every change carries `expectedFrom`, otherwise 409. A completion report carries the rescued count (a whole number, 0 allowed); no other step carries one. A finished mission no longer shows the team the incident's reports.
 
 ## 3. API and every existing route's disposition (S3)
 

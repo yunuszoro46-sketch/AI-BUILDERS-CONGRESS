@@ -59,7 +59,34 @@ below is replaced by these tickets:
   - **Known limits:**
     - The own-text rule constrains evidence only, not the other fields; the human reviewer stays the safeguard.
     - Accepting a link moves the *other* report into this incident; the UI says so.
-- [ ] **S6 Missions + `/field` (Sun 8 – Mon 9 Nov).** As the old S6 below; mission and observation counts feed S4's sources.
+- [x] **S6 Missions + `/field` (built 4 Nov).** As the old S6 below.
+  **Built, awaiting browser confirmation.**
+  - **Data:** `src/lib/missions.ts`; `teams` (database enforces `simulated = 1`), `missions` (only the status changes; never deleted), `mission_updates` (append-only, who and when).
+  - **Lifecycle:** requested → acknowledged → en_route → on_site → completion_reported → completed, or aborted with a reason. Every step states its expected status (409 if stale).
+  - **Who does what:**
+    - Field steps: the assigned team's responders, checked server-side; a coordinator may record them under their own name.
+    - Coordinator only: requesting, approving completion and aborting.
+  - **Incident:** requesting a mission moves it to `in_response` (recorded); completing a mission never resolves it. A link that would empty an incident with a mission is refused.
+  - **Rescued counts** are their own "Rescued (reported by a team)" line, never added to reports.
+  - **Routes:**
+    - `POST /api/ops/incidents/:id/missions`;
+    - `POST /api/ops/missions/:id/updates`;
+    - `GET /api/ops/missions` (a responder sees only their team's);
+    - `GET /api/ops/teams`.
+  - **Screens:** a Missions section on `/ops`; a mobile-first `/field`.
+  - **Notes:** observations are recorded as notes on mission updates (the cut line's smallest form). `npm run users` also seeds the two simulated teams.
+  - **Tests:** `missions.test.ts` (30), `api/missions.test.ts` (4 suites over HTTP).
+  - **Browser** (production build; three profiles; 1280 and 390 px): the full workflow; Heron's direct API calls got 403; the incident stayed in_response; rescued shown beside reported.
+  - **Changed by the independent review:**
+    - A rescued count shows its mission's status: awaiting approval, approved, or from an aborted mission. It never says "Not verified".
+    - An incident cannot be resolved while one of its missions is still active (409); complete or abort it first.
+    - A completion report must say how many were rescued (0 allowed).
+    - A finished mission keeps its history but no longer shows the team the incident's reports.
+    - `/field`: shows the incident status and each report's situation; a card changed elsewhere pauses its button for 3 s with a notice; the note resets after saving; loading and "could not refresh" states.
+    - `/ops`: the open incident refreshes every 5 s; the request form resets.
+    - Mission writes take the write lock up front (`.immediate()`); a missing actor is 403, never a crash; the database protects the requester's name and organisation too; a mission step bumps the incident's `updated_at`.
+  - **Known debt:** a responder probing another team's mission id gets 403 rather than 404 (ids are random UUIDs, low risk); no automated test of the `/field` HTML shell; no two-process mission test.
+  - **Owner decision needed:** an incident whose only missions were aborted stays `in_response`; there is no transition back to `open`/`verified`. A coordinator can still resolve it.
 - [ ] **S7 Citizen flow (Tue 10 Nov).** As the old S7 below; chip wording ("verifier") to be approved here.
 - [ ] **S8 Map + rescue operations board, 250 m grid (Wed 11 – Thu 12 Nov).** The old S8, plus the grid, now required, with its legend.
 - [ ] **S9 AI v2 (Fri 13 – Sat 14 Nov).** Coordinator-requested deeper analysis; disaster-level and rescue-coordination intelligence (advisory); real provider for synthetic, labelled data only, with mock fallback, caching and rate limits; flood and cyclone examples. Needs an API key, or it ships on the mock.

@@ -140,6 +140,57 @@ create trigger if not exists suggestions_no_delete before delete on suggestions
 begin select raise(abort, 'suggestions is append-only'); end;
 `;
 
+// Teams and missions (schema 7, S6; SPEC §2). Additive like PEOPLE. Every team is simulated in the demo (the CHECK says
+// so). A mission row holds its current status, which only moves forward through missions.ts; its history is
+// mission_updates (append-only, who and when). Missions are never deleted.
+const MISSIONS = `
+create table if not exists teams (
+  name          text primary key check (length(name) between 1 and 120),
+  organisation  text not null,
+  capabilities  text not null default '',
+  simulated     integer not null default 1 check (simulated = 1)
+);
+create table if not exists missions (
+  id                      text primary key,
+  incident_id             text not null references incidents (id),
+  team                    text not null references teams (name),
+  status                  text not null check (status in ('requested', 'acknowledged', 'en_route', 'on_site', 'completion_reported', 'completed', 'aborted')),
+  brief                   text not null check (length(brief) between 1 and 500),
+  requested_user_id       text not null,
+  requested_username      text not null,
+  requested_organisation  text not null,
+  created_at              text not null,
+  updated_at              text not null
+);
+create index if not exists missions_incident on missions (incident_id);
+create index if not exists missions_team on missions (team, status);
+drop trigger if exists missions_only_status;
+create trigger missions_only_status before update on missions
+when new.id is not old.id or new.incident_id is not old.incident_id or new.team is not old.team or new.brief is not old.brief
+  or new.requested_user_id is not old.requested_user_id or new.requested_username is not old.requested_username
+  or new.requested_organisation is not old.requested_organisation or new.created_at is not old.created_at
+begin select raise(abort, 'only a mission''s status changes; missions are never rewritten'); end;
+create trigger if not exists missions_no_delete before delete on missions
+begin select raise(abort, 'missions are never deleted (append-only history)'); end;
+create table if not exists mission_updates (
+  id            integer primary key autoincrement,
+  mission_id    text not null references missions (id),
+  from_status   text,
+  to_status     text not null,
+  rescued       integer check (rescued is null or (rescued >= 0 and rescued <= 10000)),
+  note          text check (note is null or length(note) <= 1000),
+  user_id       text not null,
+  username      text not null,
+  organisation  text not null,
+  at            text not null
+);
+create index if not exists mission_updates_mission on mission_updates (mission_id, id);
+create trigger if not exists mission_updates_no_update before update on mission_updates
+begin select raise(abort, 'mission_updates is append-only'); end;
+create trigger if not exists mission_updates_no_delete before delete on mission_updates
+begin select raise(abort, 'mission_updates is append-only'); end;
+`;
+
 const SCHEMA = `
 create table reports (
   id               text primary key,
@@ -223,7 +274,7 @@ create table assessments (
   primary key (report_id, report_version),
   check (status = 'ok' or failure_reason is not null)
 );
-` + INCIDENTS + ACCESS + PEOPLE + SUGGESTIONS;
+` + INCIDENTS + ACCESS + PEOPLE + SUGGESTIONS + MISSIONS;
 
 export class DbError extends Error {
   constructor(
@@ -303,6 +354,7 @@ export function getDb(): Database.Database {
     db.exec(ACCESS); // idempotent; see ACCESS above
     db.exec(PEOPLE); // idempotent; see PEOPLE above
     db.exec(SUGGESTIONS); // idempotent; see SUGGESTIONS above
+    db.exec(MISSIONS); // idempotent; see MISSIONS above
   } catch (err) {
     db.close();
     throw err;

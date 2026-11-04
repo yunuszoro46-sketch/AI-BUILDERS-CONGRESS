@@ -130,10 +130,13 @@ export function link(db: Database.Database, actor: Actor, input: { reportId: str
     if (from !== input.expectedFrom) throw new IncidentError("conflict", "the report has moved since you looked; reload");
     if (from === target.id) throw new IncidentError("conflict", "the report is already in that incident");
     if (target.status === "merged") throw new IncidentError("conflict", "that incident was merged into another one");
-    // An incident about to be emptied must not take an official count with it into "merged", where nobody looks (S4).
-    // S6 adds the same refusal for missions and observations.
+    // An incident about to be emptied must not take an official count (S4) or a mission (S6) with it into "merged",
+    // where nobody looks.
     if (reportCount(db, from) === 1 && db.prepare("select 1 from people_counts where incident_id = ? limit 1").get(from)) {
       throw new IncidentError("conflict", "that report's incident has a verified count; record it on the other incident first, or keep them separate");
+    }
+    if (reportCount(db, from) === 1 && db.prepare("select 1 from missions where incident_id = ? limit 1").get(from)) {
+      throw new IncidentError("conflict", "that report's incident has a mission; keep them separate");
     }
     const at = new Date().toISOString();
     db.prepare("update report_links set incident_id = ?, linked_at = ? where report_id = ?").run(target.id, at, input.reportId);
@@ -205,6 +208,10 @@ export function setStatus(db: Database.Database, actor: Actor, input: { incident
     const row = loadIncident(db, input.incidentId);
     if (row.status !== input.expectedFrom) throw new IncidentError("conflict", `the incident is ${row.status} now; reload`);
     if (!allowedFrom.includes(row.status)) throw new IncidentError("conflict", `${row.status} → ${input.to} is not allowed`);
+    // S6: never leave a team working on a resolved incident. Complete or abort its missions first.
+    if (input.to === "resolved" && db.prepare("select 1 from missions where incident_id = ? and status not in ('completed', 'aborted') limit 1").get(row.id)) {
+      throw new IncidentError("conflict", "a mission is still active; complete or abort it first");
+    }
     const at = new Date().toISOString();
     setRow(db, row.id, input.to, at);
     record(db, { incidentId: row.id, type: "status_changed", actor: coord, from: row.status, to: input.to, note: note || null, at });
@@ -222,6 +229,17 @@ export function setPriority(db: Database.Database, actor: Actor, input: { incide
     db.prepare("update incidents set priority = ?, reopened = 0, updated_at = ? where id = ?").run(input.priority, at, row.id);
     record(db, { incidentId: row.id, type: "priority_set", actor: coord, from: row.priority, to: input.priority, at });
   })();
+}
+
+// S6: requesting a mission puts an open or verified incident in response, recorded under the same coordinator. Called by
+// missions.ts inside its transaction. An incident already in response stays as it is.
+export function markInResponse(db: Database.Database, actor: Actor, incidentId: string, at: string): void {
+  const coord = requireCoordinator(actor);
+  const row = loadIncident(db, incidentId);
+  if (row.status === "in_response") return;
+  if (row.status !== "open" && row.status !== "verified") throw new IncidentError("conflict", `a team cannot be requested for an incident that is ${row.status}`);
+  setRow(db, row.id, "in_response", at);
+  record(db, { incidentId: row.id, type: "status_changed", actor: coord, from: row.status, to: "in_response", note: "a team was requested", at });
 }
 
 // S4: a coordinator records the official count for one condition. It never replaces or edits what reports said: those
@@ -333,19 +351,43 @@ function aiSuggested(db: Database.Database, incidentId: string): IncidentPriorit
 
 const summary = (db: Database.Database, r: IncidentRow, count: number): IncidentSummary => ({ id: r.id, status: r.status, priority: r.priority, ai_suggested_priority: aiSuggested(db, r.id), reopened: r.reopened === 1, created_at: r.created_at, updated_at: r.updated_at, report_count: count });
 
+export type IncidentMission = {
+  id: string; team: string; status: string; brief: string; simulated: true; requested_username: string; requested_organisation: string; created_at: string; updated_at: string;
+  updates: { from_status: string | null; to_status: string; rescued: number | null; note: string | null; username: string; organisation: string; at: string }[];
+};
+
+// One mission's history, oldest first. Shared with missions.ts.
+export function missionUpdates(db: Database.Database, missionId: string): IncidentMission["updates"] {
+  return db.prepare("select from_status, to_status, rescued, note, username, organisation, at from mission_updates where mission_id = ? order by id").all(missionId) as IncidentMission["updates"];
+}
+
+// The incident's missions with their history (S6). Read here so the incident view needs no import of missions.ts.
+export function missionsOfIncident(db: Database.Database, incidentId: string): IncidentMission[] {
+  const missions = db
+    .prepare("select id, team, status, brief, requested_username, requested_organisation, created_at, updated_at from missions where incident_id = ? order by created_at, rowid")
+    .all(incidentId) as Omit<IncidentMission, "updates" | "simulated">[];
+  return missions.map((m) => ({ ...m, simulated: true, updates: missionUpdates(db, m.id) }));
+}
+
 type PeopleRow = { condition: Condition; min: number; max: number | null; note: string | null; username: string; organisation: string; at: string; id: number };
 
 // People counts for one incident: each report's own count (read from the report, so it cannot drift), and the
 // coordinator-verified counts. Never totalled (people.ts).
-function peopleOf(reports: IncidentReport[], verified: PeopleRow[]): ConditionView[] {
+function peopleOf(reports: IncidentReport[], verified: PeopleRow[], missions: IncidentMission[]): ConditionView[] {
   const sources: PeopleSource[] = reports
     .filter((r) => r.kind === "sos")
-    .map((r) => ({ kind: "report", sourceId: r.id, condition: conditionOf(r.situation), ...rangeOf(r.people), at: r.received_at }));
+    .map((r): PeopleSource => ({ kind: "report", sourceId: r.id, condition: conditionOf(r.situation), ...rangeOf(r.people), at: r.received_at }));
+  // S6: a team's reported rescue is its own source, from the mission's completion report; never added to the reports.
+  for (const m of missions) {
+    for (const u of m.updates) {
+      if (u.rescued !== null) sources.push({ kind: "mission", condition: "rescued", team: m.team, mission_status: m.status, sourceId: m.id, min: u.rescued, max: u.rescued, at: u.at });
+    }
+  }
   const checks: VerifiedCount[] = verified.map((v) => ({ condition: v.condition, min: v.min, max: v.max, username: v.username, organisation: v.organisation, at: v.at, note: v.note }));
   return peopleView(sources, checks);
 }
 
-export function viewIncident(db: Database.Database, actor: Actor, incidentId: string): { incident: IncidentSummary; reports: IncidentReport[]; people: ConditionView[]; suggestions: Suggestion[]; timeline: TimelineEvent[] } {
+export function viewIncident(db: Database.Database, actor: Actor, incidentId: string): { incident: IncidentSummary; reports: IncidentReport[]; people: ConditionView[]; suggestions: Suggestion[]; missions: IncidentMission[]; timeline: TimelineEvent[] } {
   requireCoordinator(actor);
   const row = loadIncident(db, incidentId);
   const reports = db
@@ -379,7 +421,8 @@ export function viewIncident(db: Database.Database, actor: Actor, incidentId: st
   // By time; at the same millisecond, stored events first, then the side tables, each in its own insertion order (the
   // id sequences are unrelated, so a stored event is never ordered against a side-table row by id).
   const merged = [...timeline, ...counted, ...decided].sort((a, b) => a.at.localeCompare(b.at) || Number(a.id < 0) - Number(b.id < 0) || Math.abs(a.id) - Math.abs(b.id));
-  return { incident: summary(db, row, reports.length), reports, people: peopleOf(reports, verified), suggestions, timeline: merged };
+  const missions = missionsOfIncident(db, incidentId);
+  return { incident: summary(db, row, reports.length), reports, people: peopleOf(reports, verified, missions), suggestions, missions, timeline: merged };
 }
 
 // The work list: every incident except merged ones. Reopened incidents first, then by the coordinator's priority, else

@@ -25,7 +25,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         : { status: "pending" };
       return { ...r, ai };
     });
-    return json({ incident: v.incident, reports, people: v.people, suggestions: v.suggestions, timeline: v.timeline });
+    return json({ incident: v.incident, reports, people: v.people, suggestions: v.suggestions, missions: v.missions, timeline: v.timeline });
   });
 }
 export const POST = methodNotAllowed("GET");
