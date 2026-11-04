@@ -1,7 +1,7 @@
 # QuakeShield specification (draft for owner approval)
 
 Status: **approved** by the owner ("go ahead"), revision 3, 4 Nov 2026. Nothing here is built unless marked *built*.
-Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr/](adr/). Current code: [AUDIT-2026-11-04.md](AUDIT-2026-11-04.md).
+Product: [PRODUCT-DIRECTION-v2.md](PRODUCT-DIRECTION-v2.md). Plan: Master Plan v8 (top of [MASTER-PLAN-v3.md](MASTER-PLAN-v3.md)). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr/](adr/). Current code: [AUDIT-2026-11-04.md](AUDIT-2026-11-04.md).
 Research: [research/](research/). Review: [REVIEW-2026-11-04.md](REVIEW-2026-11-04.md) (37 findings and their dispositions).
 
 ## Settled decisions
@@ -38,7 +38,7 @@ Stage B, round 4 (research-dependent):
 
 Stage I decisions (owner, 4 Nov):
 
-- **Submission:** Thu 19 Nov 2026.
+- **Submission:** Fri 20 Nov 2026 (owner, 4 Nov; replaced "Thu 19 Nov").
 - **Database:** fresh schema 7 (ADR 0005).
 - **Contracts:** all six contract and invariant changes in §3 and REVIEW finding 15 approved.
 - **Incident priority:** the official priority is coordinator-set; AI priority is shown as "AI suggested" and sorts the queue until a coordinator sets one.
@@ -192,50 +192,28 @@ Questions for counsel: whether s.24(1)(ঙ) covers a non-medical responder tool;
 
 Directive scenarios 1–18 are all in the slice, except 13's offline part (the field page is online-only).
 
-## 8. Roadmap (proposed; moves into `docs/TASKS.md` after Stage I)
+## 8. Roadmap
 
-Submission is **Thu 19 Nov 2026** (owner, Stage I). Strictly **serial**: one ticket at a time, each ending with the owner's browser confirmation the same day (weekends included; owner to confirm availability). **Demo freeze: Tue 17 Nov 18:00.** Wed 18 Nov is contingency only (fixes, video, README). Thu 19 Nov: submit.
+Superseded on 4 Nov 2026 by **Master Plan v8 §4** (top of [MASTER-PLAN-v3.md](MASTER-PLAN-v3.md)) and the "Plan v8"
+block in [TASKS.md](TASKS.md):
 
-| # | Ticket | Depends | Day | Success criterion (test + demo outcome) |
-| --- | --- | --- | --- | --- |
-| S0 | Stage I approval applied: plan v7, `CLAUDE.md` (invariant 9, scope freeze), TASKS, ADRs accepted; docs committed | — | Thu 5 | Docs committed; README shows plan v7 |
-| S1 | `access`: accounts, sessions, login page, `Actor` kinds, fictional simulated organisations, seeded users, `ALLOWED_ORIGINS`, backoff | S0 | Fri 6 | Tests: login ok/invalid/backoff, CSRF 403, token rotation, disabled user refused. Demo: coordinator and responder log in from two profiles; a wrong password is refused |
-| S2 | Fresh schema 7; `incidents` with both transition tables, links, reopen and merged rules, timeline, verification with person + organisation, coordinator priority | S1 | Sat 7 – Sun 8 | Tests: N1 matrix, N2 snapshots, every transition and 409. Demo: two reports about one building are linked, unlinked (new incident) and relinked, and the timeline shows names |
-| — | Buffer | S2 | Mon 9 | — |
-| S3 | Route dispositions (§3), `/api/ops/*`, status route gains `assessment_status`, `/report` switched to it, route-inventory test | S2 | Tue 10 | Test: route inventory passes (N3). Demo: an anonymous browser gets nothing by URL or API; `/report` still shows its progress |
-| S4 | People counts from stored buckets, sources side by side, conflicts, AI-suggested vs coordinator priority | S2 | Wed 11 | Tests: no derived count ever rendered; a conflict keeps the more urgent *suggested* priority. Demo: "2–5 possibly trapped (report R1) · 1 (report R2) · conflict" |
-| S5 | `intelligence`: `uncertainty` + `summary`, hedge-aware mock, link and priority suggestions (no reasons text), accept/reject, N5 import rule, own-text evidence check, startup sweep, 30-item eval | S2, S4 | Thu 12 | Tests: hedges lower confidence; import scan; accept/reject recorded under the coordinator; restart sweep. Demo: "Why this assessment?"; one suggestion accepted, one rejected |
-| S6 | `missions`: simulated teams, mission transition table, own-team rule, observations, rescued counts as sourced values; `/field` as a bare list with status buttons | S1, S2, S4 | Fri 13 | Tests: N1 matrix (another team denied), 409 on stale, completion never resolves. Demo: coordinator requests SIMULATED team "Rescue Unit Kestrel"; the responder sets on_site and reports "2 rescued"; the panel shows sources side by side |
-| S7 | Citizen flow: SOS one-tap + detailed, location consent, 999 line, offline queue → `/api/report`, display mapping, 429 retry | S3 | Sat 14 | Tests: mapping strings, receipt only on `node === "gateway"`, queued report gets an assessment. Demo with the network cut: "Saved on this phone…", then "Received…" only after reconnecting |
-| S8 | `/ops` map-first view (evolves `/incidents`, absorbs AI-6): list, map, panel (people, conflicts, Why, suggestions, missions, timeline), layers | S2–S7 | Sun 15 – Mon 16 | Demo: the whole story from one screen at 1280 px, keyboard reachable; no A–D letters; AI elements labelled AI; every human decision shows name and organisation |
-| S10 | Proof: the scripted end-to-end run with two profiles, simulated AI failure, N1–N6 browser checks, screenshots, README | all | Tue 17 | `docs/test-log.md` with screenshots; `npm run check` green; **freeze 18:00** |
-| — | Contingency, video; submission | S10 | Wed 18; submit Thu 19 | No new features |
+- submission **Fri 20 Nov 2026**;
+- freeze Tue 17 Nov 18:00;
+- Wed 18 – Thu 19 Nov stabilization only.
 
-**Cut line if a ticket overruns, in this order:**
+The v7 roadmap is kept in git history (commit ad8a3f3).
 
-1. S9 grid (already out of the dated plan; built only if a day is gained).
-2. The suggestions part of S5 (keep the assessment).
-3. Observations text in S6.
-4. SOS one-tap in S7 (keep the detailed form with the queue).
+## 9. People counts (S4)
 
-**Never cut:** S1, S2, S3, S6's lifecycle, S7's N4 wording and S10.
-
-**Platform (after the deadline, undated):**
-
-- grid (S9) if not built;
-- report update with a per-report secret;
-- 60-item eval;
-- link reasons;
-- retention and anonymisation;
-- register export;
-- backups;
-- offline field queue;
-- photos;
-- individual survivor records (minimised);
-- admin UI;
-- AI-9 (gated on counsel);
-- AI team recommendation;
-- Dhaka-wide map;
-- PostgreSQL + PostGIS;
-- multi-agency integration;
-- P4 research.
+- **Sources:** counts are stored or derived per source:
+  - a report's own people bucket and situation;
+  - a coordinator's verified count;
+  - later (S6), field observations and mission updates.
+- **Display:**
+  - Values from different sources are never added, subtracted or merged. Each source's value is shown with its source.
+  - Two report values for the same condition whose ranges do not overlap form a **conflict**, which is flagged.
+  - A coordinator's verified count is shown as verified, with name, organisation and time. The reported values stay visible beside it.
+- **Mapping from a report:**
+  - The people bucket becomes a range: `1` → 1; `2-5` → 2–5; `6+` → 6 or more; none → unknown.
+  - The situation becomes a condition: `trapped` → possibly trapped; `injured` and `medical` → injured; anything else → needs help.
+- **AI-suggested priority:** the most urgent AI priority among the incident's reports with a usable assessment, so a conflict keeps the more urgent one. It is shown as "AI suggested" and sorts the work list until a coordinator sets the official priority.

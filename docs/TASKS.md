@@ -5,7 +5,22 @@ One task per Claude Code session, in order. Tick the box only after the "Done wh
 Session opener, every time:
 > Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
 
-## Plan v7 (owner, 4 Nov 2026) — this block wins over everything below
+## Plan v8 (owner, 4 Nov 2026) — this block wins over everything below
+Product: `docs/PRODUCT-DIRECTION-v2.md`. Plan: Master Plan v8 (top of `docs/MASTER-PLAN-v3.md`). Submission **Fri 20 Nov 2026**;
+feature freeze **Tue 17 Nov 18:00**; Wed 18 – Thu 19 Nov stabilization only. S0–S3 below are done; the old S4–S10 text
+below is replaced by these tickets:
+
+- [ ] **S4 People counts and conflicts (Thu 5 Nov).** Per-source counts (reports now; coordinator-verified count), conflicts flagged, never added; AI-suggested vs coordinator priority (SPEC §9).
+  Done when: tests prove no sum or difference is ever produced, non-overlapping report ranges are a conflict, only a coordinator records a verified count (N1) and history is kept (N2), and the work list sorts by coordinator priority, else AI-suggested; in the browser `/ops` shows "2–5 possibly trapped (report …) · 1 (report …) · conflict" and a verified count with name and organisation.
+- [ ] **S5 Individual incident intelligence (Fri 6 – Sat 7 Nov).** As the old S5 below. Needs the second labeller first.
+- [ ] **S6 Missions + `/field` (Sun 8 – Mon 9 Nov).** As the old S6 below; mission and observation counts feed S4's sources.
+- [ ] **S7 Citizen flow (Tue 10 Nov).** As the old S7 below; chip wording ("verifier") to be approved here.
+- [ ] **S8 Map + rescue operations board, 250 m grid (Wed 11 – Thu 12 Nov).** The old S8, plus the grid, now required, with its legend.
+- [ ] **S9 AI v2 (Fri 13 – Sat 14 Nov).** Coordinator-requested deeper analysis; disaster-level and rescue-coordination intelligence (advisory); real provider for synthetic, labelled data only, with mock fallback, caching and rate limits; flood and cyclone examples. Needs an API key, or it ships on the mock.
+- [ ] **S10 Shyamoli demo scenario (Sun 15 Nov).** Replay/reset through the real workflows, simulated labels, a live public report possible.
+- [ ] **S11 Proof and freeze (Mon 16 – Tue 17 Nov).** End-to-end run, independent review, freeze 18:00.
+
+## Plan v7 (owner, 4 Nov 2026) — superseded by Plan v8 above; S0–S3 records kept
 Spec: `docs/SPEC.md`. One ticket at a time, in order; each stops at its "Done when" for the owner's browser
 confirmation on the production build. Submission **Thu 19 Nov 2026**; **freeze Tue 17 Nov 18:00**; Wed 18 contingency.
 The plan v6 block below is history; AI-4 (built, never confirmed) is absorbed into S3 and S7, AI-5 into S5, AI-6 into S8, AI-8 into S10.

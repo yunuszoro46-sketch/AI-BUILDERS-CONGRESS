@@ -156,3 +156,15 @@ Quoted from the team lead, 3 Nov 2026, with what was done about each.
   - a new top block in `docs/TASKS.md` (S0–S10);
   - ADRs 0001–0005 accepted.
 - **Evidence:** `docs/AUDIT-2026-11-04.md`, `docs/research/2026-11-04-dhaka-emergency-response.md`, `docs/REVIEW-2026-11-04.md` (37 findings with dispositions).
+
+## 2026-11-04 — Product Direction v2 and Master Plan v8
+
+- **Decision (project owner, in chat, 4 Nov 2026, "S4 Authorization: Reconcile, Build, Verify"):** Product Direction v2 is approved and recorded in `docs/PRODUCT-DIRECTION-v2.md`, and it wins over conflicting v7 product assumptions. Master Plan v8 (top of `docs/MASTER-PLAN-v3.md`) supersedes v7 as the execution plan; v7 is kept as history.
+- **Changed from v7:**
+  - multi-hazard positioning (earthquake full; flood and cyclone examples);
+  - three AI capabilities, with coordinator-requested deeper analysis;
+  - a real provider allowed for synthetic, labelled demo data only (real citizen data stays gated on legal review);
+  - the 250 m grid is now required;
+  - a Shyamoli demo scenario with replay/reset.
+  - **Deadline: Fri 20 Nov 2026**, replacing "Thu 19 Nov".
+- **Kept:** every v7 engineering decision (N1–N6, ADRs 0001–0005, schema 7, transition tables, route dispositions, security). Missions still start as `requested` (Stage I); screens may say "Team requested".

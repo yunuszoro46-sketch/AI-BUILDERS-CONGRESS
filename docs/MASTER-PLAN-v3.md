@@ -1,6 +1,79 @@
-# QuakeShield Master Plan v7 — Disaster intelligence and rescue coordination
+# QuakeShield Master Plan v8 — active execution plan
 
-> **This section overrides all conflicting content below**, including plan v6 (AI triage first), v5 and v4.
+> **Master Plan v8 supersedes Master Plan v7 as the active execution plan. Master Plan v7 is retained below as
+> historical planning context.** Approved: project owner, 4 Nov 2026 ("S4 Authorization").
+> **What** we build: [docs/PRODUCT-DIRECTION-v2.md](PRODUCT-DIRECTION-v2.md). Engineering detail: [docs/SPEC.md](SPEC.md).
+> Tickets: top block of [docs/TASKS.md](TASKS.md). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr/](adr/).
+
+## 1. Status (verified 4 Nov 2026, commit ad8a3f3)
+- **Done:** S0 (plan, spec, ADRs), S1 (accounts, sessions), S2 (incidents, schema 7), S3 (route dispositions,
+  cleanup). 1037 tests; typecheck, lint, build and production browser checks green. S1–S3 await the owner's browser
+  confirmation.
+- **Kept from v7 unchanged:** N1–N6, the architecture (`intake`, `incidents`, `missions`, `access`, `intelligence`,
+  `geo`; every write takes an Actor), schema 7, the transition tables, the route dispositions, security and offline
+  rules, ADRs 0001–0005, the evidence tags [LAW] / [PRACTICE] / [CHOICE].
+
+## 2. What v2 changes compared with v7
+| Topic | v7 | v8 (from Product Direction v2) |
+|---|---|---|
+| Positioning | Disaster intelligence and rescue coordination, earthquake only | AI-Powered Disaster Intelligence; multi-hazard; earthquake fully, flood and cyclone as examples |
+| AI | Per-report assessment and suggestions; real provider after the deadline, gated on counsel | Three capabilities (incident, disaster-level, rescue coordination); automatic basic + coordinator-requested deeper analysis; **real provider for synthetic demo data only**, mock fallback; real citizen data still gated on legal review [LAW: PDPA s.29] |
+| Grid | 250 m grid, first to cut | **Required**, legend "No reports does not mean no survivors" |
+| Demo | Seed script + scripted proof | Shyamoli scenario with replay/reset through the real workflows, simulated labels, live public report |
+| Deadline | Thu 19 Nov | **Fri 20 Nov 2026** |
+| Mission wording | First status `requested` | Kept (Stage I decision, research: never imply a real agency assigned anyone); screens may say "Team requested" |
+
+## 3. Out of scope before 20 Nov
+Automatic team recommendation or dispatch, building-safety prediction, early warning, drones, mesh or local networks,
+advanced offline navigation, PWA install, individual survivor records, a custom scenario generator, a chatbot, real
+citizen data to an external AI, photos, the Dhaka-wide map, PostgreSQL.
+
+## 4. Milestones (serial; each ends with the owner's browser confirmation)
+| # | Ticket | Depends | Planned |
+|---|---|---|---|
+| S4 | People counts as sourced values, conflicts, coordinator-verified count, AI-suggested vs coordinator priority | S2 | Thu 5 Nov |
+| S5 | Individual incident intelligence: `uncertainty` + `summary`, hedge-aware mock, link and priority suggestions with accept/reject, AI import boundary, startup sweep, 30-report eval set | S4; **second labeller** | Fri 6 – Sat 7 |
+| S6 | Missions with simulated teams, `/field` | S4 | Sun 8 – Mon 9 |
+| S7 | Citizen flow: SOS one-tap, consent, 999 line, offline queue with honest wording | S3 | Tue 10 |
+| S8 | Integrated map + rescue operations board (action-first `/ops`), 250 m grid layer | S4–S7 | Wed 11 – Thu 12 |
+| S9 | AI v2: coordinator-requested deeper analysis, disaster-level and rescue-coordination intelligence (advisory), real provider for synthetic data with mock fallback, caching, rate limits; flood and cyclone example reports | S5, S8; **API key** | Fri 13 – Sat 14 |
+| S10 | Shyamoli demo scenario: replay/reset through real workflows, simulated labels | S6–S9 | Sun 15 |
+| S11 | End-to-end proof, independent review, freeze **Tue 17 Nov 18:00** | all | Mon 16 – Tue 17 |
+| — | Stabilization only (no features) | S11 | Wed 18 – Thu 19 |
+| — | **Submit** | | **Fri 20 Nov** |
+
+**Cut line if late, in order:**
+
+1. The flood and cyclone examples are trimmed to one each.
+2. Disaster-level intelligence falls back to a deterministic summary, with the mock only.
+3. The real provider is dropped and the mock stays.
+4. The SOS one-tap in S7 is dropped.
+
+**Never cut:** S4, S6's lifecycle, S8's board and grid, S10, S11, the N1–N6 proofs, and the stabilization days.
+
+## 5. External dependencies
+- **A second human labeller** for the eval set (needed before S5).
+- **A real AI provider API key** in `.env.local` (needed before S9). Without it, S9 ships on the mock.
+- **The owner's daily browser confirmation.**
+- **Counsel** for the PDPA questions (only blocks real citizen data, which is out of scope anyway).
+
+## 6. Open decisions for the owner (none blocks S4)
+- `GET /api/status/:id` still returns `locate_requested_at`, always null. The contract is locked.
+  - **Recommendation:** remove it in a post-deadline contract change. It is harmless until then.
+- The locked chip texts say "verifier". No current web screen shows them; the S7 citizen status will.
+  - **Recommendation:** approve new wording in S7, using "coordinator".
+- Unused report columns: `name`, `blood_group`, `age`, `locate_requested_at`.
+  - **Recommendation:** drop them after the deadline with a tested migration. No real data exists.
+- `router.ts` and the facilities data: no slice ticket uses them.
+  - **Recommendation:** DEFER; remove after the deadline unless a "places" feature is approved.
+- `simulated.ts` ("SIMULATED" label):
+  - **Recommendation:** KEEP. S9 uses it to send only synthetic reports to the real provider, and S10 uses it to label demo data.
+
+---
+
+# QuakeShield Master Plan v7 — Disaster intelligence and rescue coordination (HISTORICAL)
+
+> **Historical (superseded by Master Plan v8 above, 4 Nov 2026).** It overrode plans v6, v5 and v4.
 > **Approved:** the project owner, 4 Nov 2026 ("go ahead" after Stage I). The full specification is
 > [docs/SPEC.md](SPEC.md); vocabulary in [GLOSSARY.md](../GLOSSARY.md); decisions in [docs/adr/](adr/);
 > research in [docs/research/](research/); review in [docs/REVIEW-2026-11-04.md](REVIEW-2026-11-04.md).

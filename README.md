@@ -1,6 +1,8 @@
 # QuakeShield
 
-**Disaster intelligence and rescue coordination for an earthquake in Dhaka** (AI Builders Congress, Climate Shield challenge).
+**AI-Powered Disaster Intelligence** (AI Builders Congress, Climate Shield challenge): turning fragmented emergency
+information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Shyamoli, Dhaka is the full
+demonstration; flood and cyclone are examples.
 
 Citizens report emergencies in Bangla, English or both. QuakeShield organises those reports into **incidents** with an
 uncertainty-aware AI assessment. A coordinator of an authorised organisation verifies them and requests missions from
@@ -8,8 +10,9 @@ rescue teams, field responders report progress, and every step is recorded with 
 holds no authority.** In the demonstration every organisation and team is **simulated and labelled so**; no agency
 uses QuakeShield.
 
-> **Current direction: plan v7** (owner, 4 Nov 2026). Specification: [docs/SPEC.md](docs/SPEC.md). Roadmap S0–S10:
-> top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
+> **Current direction: [Product Direction v2](docs/PRODUCT-DIRECTION-v2.md) (what) and Master Plan v8 (how; top of
+> [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md))**, owner, 4 Nov 2026. Specification: [docs/SPEC.md](docs/SPEC.md).
+> Tickets S4–S11: top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
 *Last updated: 4 Nov 2026, after S3 (route dispositions and cleanup). Update this file in the same commit as any task that changes what is done or what is next.*
@@ -31,12 +34,12 @@ uses QuakeShield.
 
 | Item | Status |
 | --- | --- |
-| Direction | **Plan v7: disaster intelligence and rescue coordination** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles, security and the roadmap. |
-| Next task | **S4** people counts and conflicts (Wed 11 Nov). S1, S2 and S3 are built and waiting for browser confirmation. |
+| Direction | **Product Direction v2 + Master Plan v8** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
+| Next task | **S4** people counts and conflicts (Thu 5 Nov). S1, S2 and S3 are built and waiting for browser confirmation. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
-| Deadline | Submission **Thu 19 Nov 2026**. Demo freeze **Tue 17 Nov 18:00**; Wed 18 contingency only. Final onsite **Sat 26 Dec 2026**. |
+| Deadline | Submission **Fri 20 Nov 2026**. Feature freeze **Tue 17 Nov 18:00**; Wed 18 – Thu 19 stabilization only. Final onsite **Sat 26 Dec 2026**. |
 
 ## 2. How it works
 
@@ -86,14 +89,14 @@ npm run users                                  # demo accounts (set SEED_COORDIN
 
 Status words: **Accepted** means the owner confirmed it in the browser. **Built** means it is done and tested, waiting for that confirmation. **Logic only** means the library exists but has no screen.
 
-### Plan v7 slice
+### Delivery slice (done so far)
 
 | Ticket | What | Status |
 | --- | --- | --- |
 | S0 | Plan v7, spec, glossary, ADRs, audit, research, review | **Done** 4 Nov |
 | S1 | Accounts (coordinator, field responder), sessions (HttpOnly cookie, hashed token, 12 h), `/login`, CSRF origin allow-list, login backoff, seeded simulated users (`npm run users`) | Built 4 Nov, awaiting confirmation |
 | S2 | Fresh schema 7; incidents with link / unlink / merge / reopen, lifecycle, verification, coordinator priority, one append-only history; `/api/ops/*`, `/ops` | Built 4 Nov, awaiting confirmation |
-| S3 | Every route's disposition and the cleanup: PIN routes, the public incident feed and manual assess retired; verify and hazards behind the coordinator session; citizens get only their own report's status (`route-inventory.test.ts`); PWA install files and 104 unused strings removed | Built 4 Nov, awaiting confirmation ([cleanup record](docs/CLEANUP-2026-11-04.md)) |
+| S3 | Every route's disposition and the cleanup: PIN routes, the public incident feed and manual assess retired (410); verify and hazards behind the coordinator session; citizens get only their own report's status (`route-inventory.test.ts`); PWA install files and 119 unused strings removed | Built 4 Nov, awaiting confirmation ([cleanup record](docs/CLEANUP-2026-11-04.md)) |
 
 ### AI assessment (kept from plan v6)
 
@@ -120,7 +123,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 
 ## 5. What needs to be done
 
-The plan v7 slice, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Full
+The Master Plan v8 slice, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Full
 "Done when" for each: the top block of [docs/TASKS.md](docs/TASKS.md). Details: [docs/SPEC.md](docs/SPEC.md) §8.
 
 | # | Ticket | Day |
@@ -129,19 +132,23 @@ The plan v7 slice, strictly in order, one ticket at a time; each ends with the o
 | S1 | Accounts, sessions, login, `Actor` kinds, simulated organisations | **built** 4 Nov, awaiting confirmation |
 | S2 | Fresh schema 7, incidents, links, lifecycles, timeline, verification | **built** 4 Nov, awaiting confirmation |
 | S3 | Every route's disposition, `/api/ops/*`, citizen sees only own status, cleanup | **built** 4 Nov, awaiting confirmation |
-| S4 | People counts as sourced values, conflicts, coordinator priority | Wed 11 Nov |
-| S5 | AI: uncertainty, summary, hedge-aware mock, suggestions, eval set | Thu 12 Nov |
-| S6 | Missions with simulated teams, `/field` page | Fri 13 Nov |
-| S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | Sat 14 Nov |
-| S8 | `/ops` map-first command view | Sun 15 – Mon 16 Nov |
-| S10 | End-to-end proof, freeze at 18:00 | Tue 17 Nov |
+| S4 | People counts per source, conflicts, coordinator-verified count, AI-suggested vs coordinator priority | Thu 5 Nov |
+| S5 | Individual incident intelligence: uncertainty, summary, hedge-aware mock, suggestions, 30-report eval | Fri 6 – Sat 7 Nov |
+| S6 | Missions with simulated teams, `/field` | Sun 8 – Mon 9 Nov |
+| S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | Tue 10 Nov |
+| S8 | Map + rescue operations board, 250 m grid | Wed 11 – Thu 12 Nov |
+| S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples | Fri 13 – Sat 14 Nov |
+| S10 | Shyamoli demo scenario with replay/reset | Sun 15 Nov |
+| S11 | End-to-end proof, review, freeze 18:00 | Mon 16 – Tue 17 Nov |
+| — | Stabilization only | Wed 18 – Thu 19 Nov |
+| — | **Submit** | **Fri 20 Nov** |
 
 **Open inputs:**
 
 - a second person to label the 30-report evaluation set (needed before S5);
 - the owner's availability on 7, 8, 14 and 15 Nov.
 
-**Not before 19 Nov** (the platform list in SPEC §8):
+**Not before 20 Nov** (the platform list in SPEC §8):
 
 - a real AI provider, also gated on counsel review of PDPA s.29;
 - photos;
@@ -203,7 +210,7 @@ Full contracts: plan section 4 in [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.m
 
 The full rules are in [CLAUDE.md](CLAUDE.md). The ones you will hit:
 
-- **Order:** read `CLAUDE.md`, then plan v7 (`docs/SPEC.md`) and the top block of `docs/TASKS.md`. Do **one task at a time, top to bottom**, and stop at its "Done when" until the owner confirms it in the browser.
+- **Order:** read `CLAUDE.md`, `docs/PRODUCT-DIRECTION-v2.md`, Master Plan v8 and the top block of `docs/TASKS.md`. Do **one task at a time, top to bottom**, and stop at its "Done when" until the owner confirms it in the browser.
 - **Tests first:** write the test and watch it fail. Never weaken or delete a test to make it pass. `npm run check` must be green before every commit.
 - **Commits:** use the format `S4: people counts and conflicts`, push to `main`, and update this README in the same commit.
 - **Locked:**

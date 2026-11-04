@@ -1,21 +1,22 @@
 # QuakeShield
 
-Disaster intelligence and rescue coordination for an earthquake in Dhaka. Citizens report (anonymous); an authorised
-organisation's coordinators turn reports into incidents, verify them and request missions; field responders report
-progress. AI is advisory decision support and holds no authority. Web only (no native app, no PWA install flow).
+QuakeShield — AI-Powered Disaster Intelligence: turning fragmented emergency information into organised, actionable
+rescue intelligence. Multi-hazard: earthquake (Dhaka, Shyamoli) is the full demonstration; flood and cyclone are
+examples only. Citizens report (anonymous); an authorised organisation's coordinators turn reports into incidents,
+verify them and request missions; field responders report progress. AI is advisory and holds no authority. Web only (no native app, no PWA install flow).
 One Next.js codebase: `/report` (citizens), `/ops` (coordinators, the product), `/field` (field responders), API at
 `/api/*`, `/quakes` (supporting context). In the demo every organisation and team is simulated and labelled so.
-Current direction: plan v7 at the top of `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md` (project owner, 4 Nov 2026).
+What we build: `docs/PRODUCT-DIRECTION-v2.md`. How and when: Master Plan v8 at the top of `docs/MASTER-PLAN-v3.md`, plus `docs/SPEC.md` (owner, 4 Nov 2026).
 Design reference: the Sismik earthquake tracker, for layout and ideas only. No copied assets, branding or text.
-Submission Thu 19 Nov 2026 (owner, 4 Nov). Demo freeze Tue 17 Nov 18:00; Wed 18 Nov contingency only. Final onsite Sat 26 Dec 2026.
+Submission **Fri 20 Nov 2026** (owner, 4 Nov). Feature freeze Tue 17 Nov 18:00; Wed 18 – Thu 19 Nov stabilization only. Final onsite Sat 26 Dec 2026.
 
 ## Read first, every session
 - `docs/MASTER-PLAN-v3.md` — the plan. Section 3 is the feature list, section 4 the locked contracts, section 6 the tests.
 - `docs/TASKS.md` — the ordered task list. Work one task at a time, top to bottom. Never skip ahead.
 - `docs/SPEC.md` — the specification: non-negotiables N1–N6 (section 0), lifecycles, route dispositions, security, roadmap.
 - `GLOSSARY.md` — use its terms exactly (Report, Incident, Link, Mission, Possibly Trapped, ...). `docs/adr/` — decisions.
-- Plan v7 (top of the plan file), `docs/SPEC.md` and the "Plan v7" block at the top of `docs/TASKS.md` win over all older text, including plans v6, v5, §1a, §1b and the "Pivot overrides" block.
-- Scope (plan v7): only the S0–S10 slice before 19 Nov. Not before then: a real AI provider (also gated on counsel review of PDPA s.29), `/briefing`, automatic dispatch, safety prediction, early warning, PWA install, chatbot, auto-merge, admin UI, photos, anything on the platform list in SPEC §8.
+- `docs/PRODUCT-DIRECTION-v2.md` (what), Master Plan v8 (how, top of the plan file), `docs/SPEC.md` and the "Plan v8" block at the top of `docs/TASKS.md` win over all older text, including plan v7 and everything below it.
+- Scope: only tickets S4–S11 before 20 Nov (Master Plan v8 §3 lists what is out). A real AI provider may process **synthetic, labelled demo data only**; real citizen data never goes to an external AI until a legal review allows it.
 
 ## Invariants — never violate, never "improve"
 1. Only the Save action writes state `saved`. Only `sync()` writes `gateway`, and only when the response body has `node === "gateway"`.
