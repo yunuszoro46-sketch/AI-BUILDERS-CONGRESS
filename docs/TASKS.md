@@ -32,7 +32,33 @@ below is replaced by these tickets:
   - **Not changed:**
     - Recording a count clears the "reopened" flag, like every other coordinator action.
     - The work list runs two small queries per incident: fine at demo scale, revisit in S8.
-- [ ] **S5 Individual incident intelligence (Fri 6 – Sat 7 Nov).** As the old S5 below. Needs the second labeller first.
+- [x] **S5 Individual incident intelligence (built 4 Nov).** As the old S5 below.
+  **Built, awaiting browser confirmation.**
+  - **Contract:** gains `uncertainty` and `summary` (prompt `triage-v2`). Evidence must quote the report's own text (validator `reportText`; blocks cross-report injection).
+  - **Hedge-aware mock:** a reporter's doubt gives confidence 0.65 (above the 0.6 floor, so a hedged life-safety report keeps its priority) and is listed as uncertainty. Injection text is left unclassified.
+  - **AI suggestions** (link and priority) are stored when an assessment is stored. A coordinator accepts or rejects each once, through `POST /api/ops/suggestions/:id/decision`; accepting runs the normal `link()` or `setPriority()` under the coordinator's name. The database enforces decide-once and no-delete.
+  - **N5** is enforced by ESLint (`no-restricted-imports` on `src/lib/ai/**`) and `ai/boundary.test.ts`.
+  - **Startup sweep:** assesses reports saved before a restart; bounded, never blocks startup.
+  - **"Why this assessment?"** panel on `/ops`.
+  - **Evaluation:**
+    - `docs/eval/set.jsonl` (30 reports) was frozen in commit 661100f before the mock changed; `npm run eval` writes `docs/eval.md`.
+    - Mock result on draft labels: injection 4/4, life-safety recall 12/13, false urgent 0/17, hedges 7/7.
+    - Known misses, not tuned away: `en10` (a count contradiction with no keyword) and `mx03` (romanised Banglish "rasta block").
+  - **Open dependency:** the labels are AI drafts. The owner and a second labeller must confirm them before any number is quoted.
+  - **Independent review fixes:**
+    - **Injection check:** it no longer swallows real emergencies ("System: the lift is stuck, people trapped"). It works per clause, and the instruction is never quoted.
+    - **Accepting a suggestion** now states what the coordinator saw (the other report's incident; the official priority). A stale view is 409, and a priority already set is moot.
+    - **Own-text check:** NFC normalisation, zero-width characters and curly quotes are handled; quotes shorter than 3 letters are refused.
+    - **Below the floor** the summary and link ids are cleared.
+    - **Hedge regex:** Bangla words are matched whole, curly apostrophes count, and "seems" alone no longer counts as doubt. A hedged clause with an unsafe claim is not quoted.
+    - **Suggestion trigger** locks the provenance fields too.
+    - **Startup sweep** runs only with the local mock; S9 decides the real-provider rule.
+    - **N5 check** is recursive, catches dynamic imports and `require`, and also forbids the assessment store, auto-assess and ops-http.
+    - **Eval:** injection is judged on the raw answer, the summary and uncertainty are checked too, a missing output counts as false urgent, unavailable outputs are counted, and `docs/eval.md` says the mock was written with these examples in view (training-set numbers).
+    - React keys fixed.
+  - **Known limits:**
+    - The own-text rule constrains evidence only, not the other fields; the human reviewer stays the safeguard.
+    - Accepting a link moves the *other* report into this incident; the UI says so.
 - [ ] **S6 Missions + `/field` (Sun 8 – Mon 9 Nov).** As the old S6 below; mission and observation counts feed S4's sources.
 - [ ] **S7 Citizen flow (Tue 10 Nov).** As the old S7 below; chip wording ("verifier") to be approved here.
 - [ ] **S8 Map + rescue operations board, 250 m grid (Wed 11 – Thu 12 Nov).** The old S8, plus the grid, now required, with its legend.

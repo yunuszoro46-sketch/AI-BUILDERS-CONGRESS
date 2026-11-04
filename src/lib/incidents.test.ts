@@ -3,7 +3,7 @@ import { CITIZEN, SYSTEM, type Actor } from "./access";
 import { closeDb, getDb } from "./db";
 import type { AiAssessmentProvider } from "./ai/provider";
 import { autoAssess } from "./auto-assess";
-import { IncidentError, incidentOf, link, listIncidents, recordVerifiedCount, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
+import { decideSuggestion, IncidentError, incidentOf, link, listIncidents, recordVerifiedCount, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
 import { saveReport } from "./reports";
 import { validateReport } from "./validate";
 
@@ -325,7 +325,7 @@ describe("S4: AI-suggested priority vs the coordinator's", () => {
   });
 
   it("the work list sorts by the coordinator's priority, else the AI suggestion; reopened incidents stay first", async () => {
-    for (const id of R) saveWith(id, "1", "trapped", "x");
+    for (const id of R) saveWith(id, "1", "trapped", "people trapped inside");
     await autoAssess(getDb(), R[0], { provider: aiSays("low"), run: fast, sweep: 0 });
     await autoAssess(getDb(), R[1], { provider: aiSays("urgent"), run: fast, sweep: 0 });
     // R[2] has no assessment: it sorts after every incident that has a priority
@@ -336,5 +336,118 @@ describe("S4: AI-suggested priority vs the coordinator's", () => {
     setPriority(getDb(), COORD, { incidentId: b, priority: "low" }); // the coordinator's call wins over the AI's urgent
     // c (high) first; a (AI low) and b (coordinator low) tie on "low", and b changed most recently
     expect(listIncidents(getDb(), COORD).map((i) => i.id)).toEqual([c, b, a]);
+  });
+});
+
+// ---- S5: AI suggestions; only a coordinator's decision changes anything ------------------------------------------
+
+describe("S5: AI suggestions", () => {
+  const relates = (target: string, priority = "high"): AiAssessmentProvider => ({
+    name: "fake", model: "fake-1",
+    assess: async (input) => ({ incident_type: "possible_trapped_people", priority, confidence: 0.8, evidence: [String(input.text).slice(0, 8)], missing_information: [], possible_related_report_ids: input.nearby.some((n) => n.id === target) ? [target] : [], recommended_human_action: "A responder should check.", uncertainty: [], summary: "Possible trapped people (unconfirmed).", requires_human_review: true }),
+  });
+  beforeEach(async () => {
+    saveWith(R[0], "2-5", "trapped", "building fell, people trapped");
+    saveWith(R[1], "1", "trapped", "one person stuck under the stairs");
+    await autoAssess(getDb(), R[1], { provider: relates(R[0]), run: fast, sweep: 0 });
+  });
+  const pending = (inc: string) => viewIncident(getDb(), COORD, inc).suggestions.filter((s) => s.decision === null);
+
+  it("a stored assessment records its suggestions (link to the related report, the AI priority); nothing else changes", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    const sugg = pending(b);
+    expect(sugg.map((s) => [s.kind, s.target_report_id, s.value]).sort()).toEqual([["link", R[0], null], ["priority", null, "high"]]);
+    expect(sugg[0]).toMatchObject({ provider: "fake", model: "fake-1", prompt_version: "triage-v2" });
+    expect(incidentOf(getDb(), R[0])).not.toBe(b); // not linked by the AI
+    expect(viewIncident(getDb(), COORD, b).incident.priority).toBeNull(); // not set by the AI
+  });
+
+  it("accepting a link suggestion links the reports under the coordinator's name; both incidents' history says who decided", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    const s = pending(b).find((x) => x.kind === "link")!;
+    decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "accepted", note: null, expectedTargetIncident: s.target_incident_id });
+    expect(incidentOf(getDb(), R[0])).toBe(b);
+    const t = viewIncident(getDb(), COORD, b).timeline;
+    expect(t.find((e) => e.type === "report_linked_in" && e.report_id === R[0])).toMatchObject({ username: "coord.amina" });
+    expect(t.find((e) => e.type === "suggestion_accepted")).toMatchObject({ username: "coord.amina", organisation: ORG });
+  });
+
+  it("accepting a priority suggestion sets the official priority as the coordinator; rejecting changes nothing but is recorded", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    const [link1, prio] = [pending(b).find((x) => x.kind === "link")!, pending(b).find((x) => x.kind === "priority")!];
+    decideSuggestion(getDb(), COORD, { suggestionId: link1.id, decision: "rejected", note: "Different building" });
+    expect(incidentOf(getDb(), R[0])).not.toBe(b);
+    decideSuggestion(getDb(), COORD, { suggestionId: prio.id, decision: "accepted", note: null, expectedPriority: null });
+    expect(viewIncident(getDb(), COORD, b).incident.priority).toBe("high");
+    const t = viewIncident(getDb(), COORD, b).timeline;
+    expect(t.find((e) => e.type === "suggestion_rejected")).toMatchObject({ note: "Different building", username: "coord.amina" });
+    expect(t.find((e) => e.type === "priority_set")).toMatchObject({ username: "coord.amina", to_value: "high" });
+  });
+
+  it("a suggestion is decided once; a second decision is a conflict and the database refuses any edit or delete", () => {
+    const s = pending(incidentOf(getDb(), R[1])!)[0];
+    decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "rejected", note: null });
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "accepted", note: null, expectedTargetIncident: s.target_incident_id, expectedPriority: null }))).toBe("conflict");
+    expect(() => getDb().prepare("update suggestions set decision = 'accepted' where id = ?").run(s.id)).toThrow(/decided once/);
+    const other = pending(incidentOf(getDb(), R[1])!)[0];
+    expect(() => getDb().prepare("update suggestions set model = 'forged' where id = ?").run(other.id)).toThrow(/decided once/);
+    expect(() => getDb().prepare("delete from suggestions").run()).toThrow(/append-only/);
+  });
+
+  it.each(NOT_COORD.map((a) => [a.kind, a] as const))("%s cannot decide a suggestion, and nothing changes", (_k, actor) => {
+    const s = pending(incidentOf(getDb(), R[1])!)[0];
+    const before = snapshot();
+    expect(code(() => decideSuggestion(getDb(), actor, { suggestionId: s.id, decision: "accepted", note: null }))).toBe("forbidden");
+    expect(snapshot()).toEqual(before);
+    expect(viewIncident(getDb(), COORD, incidentOf(getDb(), R[1])!).suggestions.every((x) => x.decision === null)).toBe(true);
+  });
+
+  it("a link suggestion whose reports are already together is marked moot; accepting it is a conflict", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    link(getDb(), COORD, { reportId: R[0], incidentId: b, expectedFrom: incidentOf(getDb(), R[0])! });
+    const s = viewIncident(getDb(), COORD, b).suggestions.find((x) => x.kind === "link")!;
+    expect(s.moot).toBe(true);
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "accepted", note: null, expectedTargetIncident: b }))).toBe("conflict");
+  });
+
+  it("review: accepting a link uses what the coordinator saw: if the other report moved since, 409 and nothing changes", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    const s = pending(b).find((x) => x.kind === "link")!;
+    const seen = s.target_incident_id!;
+    saveWith(R[2], "1", "trapped", "a third report");
+    link(getDb(), COORD, { reportId: R[0], incidentId: incidentOf(getDb(), R[2])!, expectedFrom: seen }); // someone else moved it
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "accepted", note: null, expectedTargetIncident: seen }))).toBe("conflict");
+    expect(viewIncident(getDb(), COORD, b).suggestions.find((x) => x.id === s.id)!.decision).toBeNull();
+  });
+
+  it("review: accepting a priority uses the priority the coordinator saw; a changed priority is 409; an equal one is moot", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    const prio = pending(b).find((x) => x.kind === "priority")!;
+    setPriority(getDb(), COORD, { incidentId: b, priority: "urgent" });
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: prio.id, decision: "accepted", note: null, expectedPriority: null }))).toBe("conflict");
+    expect(viewIncident(getDb(), COORD, b).incident.priority).toBe("urgent");
+    setPriority(getDb(), COORD, { incidentId: b, priority: "high" });
+    expect(viewIncident(getDb(), COORD, b).suggestions.find((x) => x.id === prio.id)!.moot).toBe(true);
+  });
+
+  it("review: when link() refuses (verified-count guard) the decision rolls back and stays open", () => {
+    const b = incidentOf(getDb(), R[1])!;
+    const s = pending(b).find((x) => x.kind === "link")!;
+    recordVerifiedCount(getDb(), COORD, { incidentId: s.target_incident_id!, condition: "possibly_trapped", min: 2, max: 2, note: null });
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "accepted", note: null, expectedTargetIncident: s.target_incident_id }))).toBe("conflict");
+    expect(viewIncident(getDb(), COORD, b).suggestions.find((x) => x.id === s.id)!.decision).toBeNull();
+    expect(incidentOf(getDb(), R[0])).toBe(s.target_incident_id);
+  });
+
+  it("review: an unclassified assessment creates no suggestions", async () => {
+    saveWith(R[2], "1", "other", "just a loud noise");
+    await autoAssess(getDb(), R[2], { provider: { name: "fake", model: "f", assess: async () => ({ incident_type: "unclassified", priority: "unknown", confidence: 0.1, evidence: [], missing_information: [], possible_related_report_ids: [R[0]], recommended_human_action: "Human review required", uncertainty: [], summary: "", requires_human_review: true }) }, run: fast, sweep: 0 });
+    expect(viewIncident(getDb(), COORD, incidentOf(getDb(), R[2])!).suggestions).toEqual([]);
+  });
+
+  it("unknown suggestion: not found; bad decision word: invalid", () => {
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: 999999, decision: "accepted", note: null }))).toBe("not_found");
+    const s = pending(incidentOf(getDb(), R[1])!)[0];
+    expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "maybe" as never, note: null }))).toBe("invalid");
   });
 });

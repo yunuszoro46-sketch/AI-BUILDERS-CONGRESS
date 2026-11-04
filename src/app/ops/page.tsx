@@ -15,12 +15,13 @@ const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "
 
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
 type Listed = { id: string; status: Status; priority: string | null; ai_suggested_priority: string | null; reopened: boolean; updated_at: string; report_count: number; reports: { id: string; note: string | null; received_at: string }[] };
-type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
+type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number; summary: string; evidence: string[]; uncertainty: string[]; missing_information: string[]; recommended_human_action: string; provider: string; model: string; prompt_version?: string } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
 type Ev = { id: number; type: string; actor_kind: string; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string; report_id: string | null };
 type Source = { sourceId: string; min: number | null; max: number | null; at: string };
 type Verified = { min: number; max: number | null; username: string; organisation: string; at: string; note: string | null };
 type People = { condition: "possibly_trapped" | "injured" | "needs_help"; sources: Source[]; conflict: boolean; verified: Verified | null }[];
-type View = { people: People; incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
+type Sugg = { id: number; kind: "link" | "priority"; report_id: string; target_report_id: string | null; target_incident_id: string | null; value: string | null; decision: "accepted" | "rejected" | null; decided_username: string | null; decided_organisation: string | null; moot: boolean };
+type View = { suggestions: Sugg[]; people: People; incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
 
 const btn = "min-h-11 rounded-md border border-line-strong px-3 text-sm hover:bg-raised disabled:opacity-60";
 const primary = "min-h-11 rounded-md bg-action px-3 text-sm font-semibold text-action-ink disabled:opacity-60";
@@ -139,6 +140,19 @@ export default function OpsPage() {
                       <p className="mt-1 text-xs">
                         {r.ai.status === "ok" ? t("op_ai", { type: r.ai.incident_type, priority: r.ai.priority, pct: Math.round(r.ai.confidence * 100) }) : r.ai.status === "unavailable" ? t("op_ai_unavailable", { reason: r.ai.failure_reason }) : t("op_ai_pending")}
                       </p>
+                      {r.ai.status === "ok" && (
+                        <details className="mt-1 rounded-md bg-raised p-2 text-xs" data-testid="ops-why">
+                          <summary className="cursor-pointer font-medium">{t("op_why")}</summary>
+                          <dl className="mt-1 space-y-1">
+                            <div><dt className="font-medium">{t("op_why_summary")}</dt><dd>{r.ai.summary || t("op_none")}</dd></div>
+                            <div><dt className="font-medium">{t("op_why_evidence")}</dt><dd>{r.ai.evidence.length ? <ul className="list-disc pl-4">{r.ai.evidence.map((e, i) => <li key={i}>&ldquo;{e}&rdquo;</li>)}</ul> : t("op_none")}</dd></div>
+                            <div><dt className="font-medium">{t("op_why_uncertain")}</dt><dd>{r.ai.uncertainty.length ? <ul className="list-disc pl-4">{r.ai.uncertainty.map((e, i) => <li key={i}>{e}</li>)}</ul> : t("op_none")}</dd></div>
+                            <div><dt className="font-medium">{t("op_why_missing")}</dt><dd>{r.ai.missing_information.length ? <ul className="list-disc pl-4">{r.ai.missing_information.map((e, i) => <li key={i}>{e}</li>)}</ul> : t("op_none")}</dd></div>
+                            <div><dt className="font-medium">{t("op_why_next")}</dt><dd>{r.ai.recommended_human_action}</dd></div>
+                            <div className="text-ink-muted">{t("op_why_meta", { pct: Math.round(r.ai.confidence * 100), provider: r.ai.provider, model: r.ai.model, prompt: r.ai.prompt_version ?? "" })}</div>
+                          </dl>
+                        </details>
+                      )}
                       {view.reports.length > 1 && (
                         <button type="button" className={`${btn} mt-1`} disabled={busy} onClick={() => act(`/api/ops/reports/${r.id}/unlink`, { expected_incident: view.incident.id })} data-testid="ops-unlink">
                           {t("op_unlink")}
@@ -148,6 +162,29 @@ export default function OpsPage() {
                   ))}
                 </ul>
               </div>
+
+              {view.suggestions.length > 0 && (
+                <section aria-labelledby="ops-sugg-h" data-testid="ops-suggestions">
+                  <h3 id="ops-sugg-h" className="font-semibold">{t("op_suggestions")}</h3>
+                  <ul className="mt-2 space-y-2">
+                    {view.suggestions.map((g) => (
+                      <li key={g.id} className="rounded-md border border-line bg-surface p-2 text-sm" data-testid={`ops-sugg-${g.kind}`}>
+                        <p>{g.kind === "link" ? t("op_sugg_link", { target: short(g.target_report_id ?? ""), from: short(g.target_incident_id ?? ""), report: short(g.report_id) }) : t("op_sugg_priority", { priority: g.value ?? "", current: view.incident.priority ?? "not set", report: short(g.report_id) })}</p>
+                        {g.decision ? (
+                          <p className="text-ink-muted">{t("op_sugg_decided", { decision: g.decision, user: g.decided_username ?? "", org: g.decided_organisation ?? "" })}</p>
+                        ) : g.moot ? (
+                          <p className="text-ink-muted">{t(g.kind === "link" ? "op_sugg_moot" : "op_sugg_moot_priority")}</p>
+                        ) : (
+                          <div className="mt-1 flex gap-2">
+                            <button type="button" className={btn} disabled={busy} onClick={() => act(`/api/ops/suggestions/${g.id}/decision`, g.kind === "link" ? { decision: "accepted", expected_target_incident: g.target_incident_id } : { decision: "accepted", expected_priority: view.incident.priority })} data-testid="ops-sugg-accept">{t("op_sugg_accept")}</button>
+                            <button type="button" className={btn} disabled={busy} onClick={() => act(`/api/ops/suggestions/${g.id}/decision`, { decision: "rejected" })} data-testid="ops-sugg-reject">{t("op_sugg_reject")}</button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <section aria-labelledby="ops-people-h" data-testid="ops-people">
                 <h3 id="ops-people-h" className="font-semibold">{t("op_people")}</h3>
@@ -229,7 +266,7 @@ export default function OpsPage() {
                   {view.timeline.map((e) => (
                     <li key={e.id} className="border-l-2 border-line pl-2">
                       <span className="font-medium">{t(`op_ev_${e.type}`)}</span>
-                      {e.type === "count_verified" && e.from_value ? ` (${t(`op_cond_${e.from_value}`)}: ${e.to_value})` : e.to_value && e.type !== "report_linked_in" && e.type !== "report_linked_out" && e.type !== "incident_opened" ? ` (${e.from_value ? `${e.from_value} → ` : ""}${e.to_value})` : ""}
+                      {e.type === "count_verified" && e.from_value ? ` (${t(`op_cond_${e.from_value}`)}: ${e.to_value})` : (e.type === "suggestion_accepted" || e.type === "suggestion_rejected") && e.to_value ? ` (${e.from_value === "link" ? `link: report #${short(e.to_value)}` : `priority: ${e.to_value}`})` : e.to_value && e.type !== "report_linked_in" && e.type !== "report_linked_out" && e.type !== "incident_opened" ? ` (${e.from_value ? `${e.from_value} → ` : ""}${e.to_value})` : ""}
                       {" · "}
                       {e.username ? `${e.username}, ${e.organisation}` : e.actor_kind === "citizen" ? t("op_citizen") : t("op_system")}
                       {" · "}

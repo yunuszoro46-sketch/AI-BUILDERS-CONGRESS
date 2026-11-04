@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiAssessmentProvider } from "./ai/provider";
 import { MAX_TOTAL_ATTEMPTS, resetAssessLimiter } from "./assessments";
-import { assessmentState, autoAssess, pendingReportIds } from "./auto-assess";
+import { assessmentState, autoAssess, pendingReportIds, startupSweepAllowed, sweepPending } from "./auto-assess";
 import { closeDb, getDb } from "./db";
 import { saveReport } from "./reports";
 import { validateReport } from "./validate";
@@ -176,5 +176,40 @@ describe("report versions", () => {
     expect(rows()).toHaveLength(2);
     expect(getDb().prepare("select * from assessments where report_id = ? and report_version = 1").get(ID)).toEqual(v1);
     expect(() => getDb().prepare("insert into assessments select * from assessments where report_id = ? and report_version = 1").run(ID)).toThrow(/UNIQUE|PRIMARY/);
+  });
+});
+
+// ---- S5: the startup sweep (review finding 27) --------------------------------------------------------------------
+
+describe("sweepPending (after a restart)", () => {
+  it("assesses saved reports that never got an assessment, up to the limit", async () => {
+    for (const id of ids) save(id);
+    const assess = vi.fn<AiAssessmentProvider["assess"]>(async () => goodRaw);
+    const r = await sweepPending(getDb(), { provider: provider(assess), run: fast }, 2);
+    expect(r).toEqual({ attempted: 2, stored: 2 });
+    expect(pendingReportIds(getDb(), 10)).toHaveLength(1);
+  });
+
+  it("with the AI off it does nothing and says so; it never throws", async () => {
+    save();
+    expect(await sweepPending(getDb(), { provider: null, reason: "not_configured" }, 10)).toEqual({ attempted: 0, stored: 0 });
+    const mod = await import("./assessments");
+    vi.spyOn(mod, "assessReport").mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(sweepPending(getDb(), { provider: provider(async () => goodRaw), run: fast }, 10)).resolves.toEqual({ attempted: 1, stored: 0 });
+  });
+});
+
+describe("review: the startup sweep's limits", () => {
+  it("stops at the throttle and leaves the rest for later", async () => {
+    for (const id of ids) save(id);
+    const r = await sweepPending(getDb(), { provider: provider(async () => goodRaw), run: fast, maxPerMinute: 1 }, 10);
+    expect(r).toEqual({ attempted: 2, stored: 1 });
+    expect(pendingReportIds(getDb(), 10)).toHaveLength(2);
+  });
+  it("runs at startup only with the local mock: no real provider gets a backlog of citizen reports without a request (S9 decides)", () => {
+    expect(startupSweepAllowed({ provider: { name: "mock", model: "m", assess: async () => ({}) } })).toBe(true);
+    expect(startupSweepAllowed({ provider: { name: "gemini", model: "g", assess: async () => ({}) } })).toBe(false);
+    expect(startupSweepAllowed({ provider: null })).toBe(false);
   });
 });

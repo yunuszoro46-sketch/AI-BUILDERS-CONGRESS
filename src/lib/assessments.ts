@@ -11,7 +11,7 @@ import { REPORT_VERSION, unavailableAssessment, type AssessmentInput, type Incid
 import type { AiAssessmentProvider, RunDeps } from "./ai/provider";
 import { runAssessment } from "./ai/provider";
 import { SYSTEM } from "./access";
-import { recordReportEvent } from "./incidents";
+import { recordAiSuggestions, recordReportEvent } from "./incidents";
 import { distanceM } from "./ward";
 
 export { REPORT_VERSION } from "./assessment";
@@ -216,7 +216,12 @@ async function doAssess(db: Database.Database, reportId: string, deps: AssessDep
   db.transaction(() => {
     save(db, stored);
     // The timeline records what the assessment attempt produced; the assessment itself stays in its own table.
-    if (stored.status === "ok") recordReportEvent(db, SYSTEM, reportId, "assessment_generated", `${stored.provider} / ${stored.model}`, at);
+    if (stored.status === "ok") {
+      recordReportEvent(db, SYSTEM, reportId, "assessment_generated", `${stored.provider} / ${stored.model}`, at);
+      // S5: what the AI proposes becomes suggestions for a coordinator; it changes nothing by itself (N5).
+      const a = stored.assessment;
+      recordAiSuggestions(db, SYSTEM, { reportId, related: a.possible_related_report_ids, priority: a.priority, provider: stored.provider, model: stored.model, promptVersion: stored.prompt_version, at });
+    }
     else recordReportEvent(db, SYSTEM, reportId, "assessment_unavailable", stored.failure_reason ?? "unavailable", at);
   })();
   return { kind: "stored", cached: false, stored: getAssessment(db, reportId) ?? stored };

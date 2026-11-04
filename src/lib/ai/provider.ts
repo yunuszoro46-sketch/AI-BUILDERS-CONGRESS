@@ -88,7 +88,7 @@ export async function runAssessment(provider: AiAssessmentProvider, input: Asses
       });
       const raw = await Promise.race([Promise.resolve().then(() => provider.assess(input, { signal: abort.signal })), timeout]);
       clearTimeout(timer);
-      // reportText: every evidence item must quote this report's own words (S5; blocks cross-report injection).
+      // reportText: every evidence item must quote this report's own words (S5), never a nearby report's.
       const checked = validateAssessment(raw, { ownReportId: input.report_id, knownReportIds: known, reportText: input.text });
       // A wrong answer is not retried: the same prompt would cost the same tokens to be wrong again.
       if (!checked.ok) return finish("unavailable", unavailableAssessment(), attempts, `invalid_output:${checked.reason}`);

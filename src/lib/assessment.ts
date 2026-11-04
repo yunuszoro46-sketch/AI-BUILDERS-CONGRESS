@@ -125,11 +125,16 @@ export function findUnsafeClaim(text: string): string | null {
 // ---- validation -----------------------------------------------------------------------------------------------
 
 export type ValidationOutcome = { ok: true; assessment: IncidentAssessment } | { ok: false; reason: string };
-// reportText (S5): when given, every evidence item must be a quote from it, so a model cannot pass off words from another
-// report (cross-report injection) or its own paraphrase as what the reporter said.
+// reportText (S5): when given, every evidence item must be a quote from it, so a model cannot present words from another
+// report, or its own paraphrase, as what this reporter said. (It does not stop a neighbour's text from influencing the
+// other fields; the human reviewer remains the safeguard.)
 export type ValidationContext = { ownReportId: string; knownReportIds: ReadonlySet<string>; reportText?: string | null };
 const MAX_SUMMARY = 300;
-const normal = (t: string) => t.toLocaleLowerCase().replace(/\s+/g, " ").trim();
+const MIN_EVIDENCE = 3; // letters; a shorter quote (e.g. "a") is found in every text and proves nothing
+// The same text however it was typed: Unicode NFC (precomposed and decomposed Bangla), no zero-width characters, straight
+// quotes, one space, lower case (locale-independent).
+const normal = (t: string) =>
+  t.normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').toLowerCase().replace(/\s+/g, " ").trim();
 
 const isOneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 const fail = (reason: string): ValidationOutcome => ({ ok: false, reason });
@@ -155,7 +160,7 @@ export function validateAssessment(raw: unknown, ctx: ValidationContext): Valida
   if (typeof o.confidence !== "number" || !Number.isFinite(o.confidence) || o.confidence < 0 || o.confidence > 1) return fail("invalid_confidence");
   if (o.requires_human_review !== true) return fail("human_review_not_required");
 
-  if (!shortTexts(o.evidence)) return fail("invalid_evidence");
+  if (!shortTexts(o.evidence) || o.evidence.some((e) => [...normal(e)].length < MIN_EVIDENCE)) return fail("invalid_evidence");
   if (o.incident_type !== "unclassified" && o.evidence.length === 0) return fail("missing_evidence");
   if (!shortTexts(o.missing_information)) return fail("invalid_missing_information");
 
@@ -198,13 +203,15 @@ export function validateAssessment(raw: unknown, ctx: ValidationContext): Valida
 
 // Invariant 6: a low-confidence classification is shown as unclassified, never as a guess. The model's evidence and
 // confidence are kept so the reviewer can see why. An unclassified assessment always has unknown priority.
+// S5 review: nothing of the guess stays on screen either: no summary, no link suggestions.
 export function applyConfidenceFloor(a: IncidentAssessment): IncidentAssessment {
-  if (a.incident_type === "unclassified") return a.priority === "unknown" ? a : { ...a, priority: "unknown" };
+  if (a.incident_type === "unclassified") return { ...a, priority: "unknown", summary: "", possible_related_report_ids: [] };
   if (a.confidence >= CONFIDENCE_FLOOR) return a;
   return {
     ...a,
     incident_type: "unclassified",
     priority: "unknown",
+    summary: "",
     possible_related_report_ids: [],
     missing_information: [...a.missing_information, "AI confidence below threshold"].slice(0, MAX_LIST),
   };

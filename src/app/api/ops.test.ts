@@ -12,6 +12,7 @@ import { POST as priorityRoute } from "./ops/incidents/[id]/priority/route";
 import { POST as statusRoute } from "./ops/incidents/[id]/status/route";
 import { POST as verifyRoute } from "./ops/incidents/[id]/verify/route";
 import { POST as unlinkRoute } from "./ops/reports/[id]/unlink/route";
+import { POST as decideRoute } from "./ops/suggestions/[id]/decision/route";
 
 // S2: the coordinator's incident API. Signed-in session cookie required (401 otherwise); writes need an allowed Origin
 // (403); the incidents module itself refuses anyone but a coordinator (403), so a field responder is refused too (N1).
@@ -127,6 +128,26 @@ describe("/api/ops incidents", () => {
     expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 1, max: 1 }), ctx("3f2b1c9e-5a7d-4e61-9b0a-2c8d4f769999"))).status).toBe(404);
     await linkRoute(post(coordCookie, { report_id: R[1], expected_from: b }), ctx(a));
     expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 1, max: 1 }), ctx(b))).status).toBe(409);
+  });
+
+  it("S5: deciding a suggestion: coordinator only, origin-checked, validated, once", async () => {
+    getDb().prepare("insert into suggestions (kind, report_id, value, provider, model, prompt_version, created_at) values ('priority', ?, 'high', 'fake', 'f1', 'triage-v2', 't')").run(R[0]);
+    const sid = (getDb().prepare("select id from suggestions").get() as { id: number }).id;
+    const c = (id: string | number) => ({ params: Promise.resolve({ id: String(id) }) });
+    expect((await decideRoute(post("", { decision: "accepted" }), c(sid))).status).toBe(401);
+    expect((await decideRoute(post(fieldCookie, { decision: "accepted" }), c(sid))).status).toBe(403);
+    expect((await decideRoute(post(coordCookie, { decision: "accepted" }, "http://evil.example"), c(sid))).status).toBe(403);
+    expect((await decideRoute(post(coordCookie, { decision: "maybe" }), c(sid))).status).toBe(400);
+    expect((await decideRoute(post(coordCookie, { decision: "accepted" }), c("abc"))).status).toBe(400);
+    expect((await decideRoute(post(coordCookie, { decision: "accepted" }), c(999999))).status).toBe(404);
+    expect((await decideRoute(post(coordCookie, { decision: "accepted", note: 5 }), c(sid))).status).toBe(400);
+    expect((await decideRoute(post(coordCookie, { decision: "accepted" }), c(sid))).status).toBe(400); // must say what it saw
+    expect((await decideRoute(post(coordCookie, { decision: "accepted", expected_priority: "low" }), c(sid))).status).toBe(409); // stale
+    expect((await decideRoute(post(coordCookie, { decision: "accepted", expected_priority: null }), c(sid))).status).toBe(200);
+    expect((await decideRoute(post(coordCookie, { decision: "rejected" }), c(sid))).status).toBe(409);
+    const v = await (await view(get(coordCookie), ctx(incidentOf(getDb(), R[0])!))).json();
+    expect(v.incident.priority).toBe("high");
+    expect(v.suggestions[0]).toMatchObject({ decision: "accepted", decided_username: "coord.amina" });
   });
 
   it("409 on a stale expectation, 404 on an unknown incident, 400 on a bad body", async () => {

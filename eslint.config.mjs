@@ -18,7 +18,7 @@ const eslintConfig = [
     rules: {
       "no-restricted-imports": ["error", {
         paths: [{ name: "better-sqlite3", message: "N5: AI code has no database access." }],
-        patterns: [{ group: ["@/lib/db", "@/lib/incidents", "@/lib/missions", "@/lib/access", "@/lib/reports", "../db", "../incidents", "../missions", "../access", "../reports"], message: "N5: AI code holds no authority; it may not import authoritative modules." }],
+        patterns: [{ group: ["@/lib/db", "@/lib/incidents", "@/lib/missions", "@/lib/access", "@/lib/reports", "@/lib/assessments", "@/lib/auto-assess", "@/lib/ops-http", "**/db", "**/incidents", "**/missions", "**/access", "**/reports", "**/assessments", "**/auto-assess", "**/ops-http"], message: "N5: AI code holds no authority; it may not import authoritative modules." }],
       }],
     },
   },

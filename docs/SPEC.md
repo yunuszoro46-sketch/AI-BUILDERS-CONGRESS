@@ -91,7 +91,7 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | `reports` | unchanged columns | Immutable columns listed in N2. Delivery `state` stays (`state.ts`, locked). `review_status` dropped (it moves to incidents) |
 | `report_events` | unchanged | Append-only triggers added |
 | `assessments` | + `uncertainty`, `summary`, `source_report_ids` | One per (report, version), stored by the system writer |
-| `suggestions` | id, kind (`link`, `priority`), report_id, target, reasons, provider, model, prompt_version, decided_by, decision, decided_at | The decision is a coordinator write; the suggestion row records it once |
+| `suggestions` (built S5) | id, kind (`link`, `priority`), report_id, target_report_id / value, provider, model, prompt_version, decision, decided user / organisation / time, note | Decided once by a coordinator (database trigger); never deleted. A `reasons` column was cut (cut line: link-suggestion reasons); the reasons are the report's own "Why this assessment?" |
 | `users` | id, username, role (`coordinator`, `field_responder`), organisation, team_id, password_hash, disabled | Seeded by a script; no admin UI in the slice |
 | `sessions` | token_hash, user_id, expires_at | |
 | `incidents` | id, status, priority (coordinator-set, null until set), created_at | |

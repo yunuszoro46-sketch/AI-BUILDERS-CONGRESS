@@ -23,7 +23,7 @@ export type EventType =
   | "incident_opened" | "report_linked_in" | "report_linked_out" | "merged" | "reopened"
   | "verified" | "status_changed" | "priority_set";
 // What the history shows: every stored event type, plus verified counts, which live in their own table (S4).
-export type TimelineType = EventType | "count_verified";
+export type TimelineType = EventType | "count_verified" | "suggestion_accepted" | "suggestion_rejected";
 
 const NOTE_MAX = 1000;
 
@@ -246,6 +246,76 @@ export function recordVerifiedCount(db: Database.Database, actor: Actor, input: 
   })();
 }
 
+// ---- S5: AI suggestions --------------------------------------------------------------------------------------------
+
+export type Suggestion = {
+  id: number; kind: "link" | "priority"; report_id: string; target_report_id: string | null; target_incident_id: string | null; value: IncidentPriority | null;
+  provider: string; model: string; prompt_version: string; created_at: string;
+  decision: "accepted" | "rejected" | null; decided_username: string | null; decided_organisation: string | null; decided_at: string | null; note: string | null;
+  moot: boolean; // a link whose reports are already in the same incident
+};
+type SuggestionRow = Omit<Suggestion, "target_incident_id" | "moot"> & { decided_user_id: string | null };
+
+// Called by the assessment store (the system writer) in the same transaction as a stored assessment. AI output becomes
+// suggestions only; nothing here links, sets priority or changes status (N5).
+export function recordAiSuggestions(db: Database.Database, actor: Actor, input: { reportId: string; related: string[]; priority: Priority; provider: string; model: string; promptVersion: string; at: string }): void {
+  if (actor.kind !== "system") throw new IncidentError("forbidden", "only the system records AI suggestions");
+  const insert = db.prepare(
+    "insert or ignore into suggestions (kind, report_id, target_report_id, value, provider, model, prompt_version, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  for (const target of input.related) insert.run("link", input.reportId, target, null, input.provider, input.model, input.promptVersion, input.at);
+  if (input.priority !== "unknown") insert.run("priority", input.reportId, null, input.priority, input.provider, input.model, input.promptVersion, input.at);
+}
+
+// A coordinator accepts or rejects one suggestion, once. Accepting runs the normal write under the coordinator's own
+// Actor, with all its rules (link: brings the related report into this report's incident; priority: sets the
+// official priority). The decision and the write share one transaction.
+// expectedTargetIncident / expectedPriority: what the coordinator saw when deciding (where the other report was; the
+// official priority). If either changed since, the decision is refused (409), like every other coordinator write.
+export function decideSuggestion(db: Database.Database, actor: Actor, input: { suggestionId: number; decision: "accepted" | "rejected"; note: string | null; expectedTargetIncident?: string | null; expectedPriority?: IncidentPriority | null }): void {
+  const coord = requireCoordinator(actor);
+  if (input.decision !== "accepted" && input.decision !== "rejected") throw new IncidentError("invalid", "decision: accepted or rejected");
+  const note = cleanNote(input.note);
+  db.transaction(() => {
+    const s = db.prepare("select * from suggestions where id = ?").get(input.suggestionId) as SuggestionRow | undefined;
+    if (!s) throw new IncidentError("not_found", "no suggestion with that id");
+    if (s.decision !== null) throw new IncidentError("conflict", `this suggestion was already ${s.decision}`);
+    if (input.decision === "accepted") {
+      const home = incidentOf(db, s.report_id);
+      if (!home) throw new IncidentError("not_found", "the report has no incident");
+      if (s.kind === "link") {
+        if (input.expectedTargetIncident === undefined) throw new IncidentError("invalid", "expected_target_incident: required to accept a link");
+        const from = incidentOf(db, s.target_report_id as string);
+        if (!from) throw new IncidentError("not_found", "the related report has no incident");
+        if (from === home) throw new IncidentError("conflict", "the two reports are already in the same incident");
+        link(db, coord, { reportId: s.target_report_id as string, incidentId: home, expectedFrom: input.expectedTargetIncident ?? "" });
+      } else {
+        if (input.expectedPriority === undefined) throw new IncidentError("invalid", "expected_priority: required to accept a priority");
+        const current = loadIncident(db, home).priority;
+        if (current !== input.expectedPriority) throw new IncidentError("conflict", `the official priority is ${current ?? "not set"} now; reload`);
+        setPriority(db, coord, { incidentId: home, priority: s.value as IncidentPriority });
+      }
+    }
+    db.prepare("update suggestions set decision = ?, decided_user_id = ?, decided_username = ?, decided_organisation = ?, decided_at = ?, note = ? where id = ?").run(
+      input.decision, coord.userId, coord.username, coord.organisation, new Date().toISOString(), note || null, s.id,
+    );
+  })();
+}
+
+function suggestionsOf(db: Database.Database, reports: IncidentReport[]): Suggestion[] {
+  if (reports.length === 0) return [];
+  const rows = db
+    .prepare(`select * from suggestions where report_id in (${reports.map(() => "?").join(",")}) order by id`)
+    .all(...reports.map((r) => r.id)) as SuggestionRow[];
+  return rows.map(({ decided_user_id: _u, ...r }) => {
+    void _u;
+    const target_incident_id = r.target_report_id ? incidentOf(db, r.target_report_id) : null;
+    const home = incidentOf(db, r.report_id);
+    const moot = r.kind === "link" ? target_incident_id === home : home !== null && loadIncident(db, home).priority === r.value;
+    return { ...r, target_incident_id, moot };
+  });
+}
+
 // ---- views (coordinator only) -----------------------------------------------------------------------------------
 
 export type TimelineEvent = { id: number; type: TimelineType; incident_id: string | null; report_id: string | null; actor_kind: Actor["kind"]; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string };
@@ -275,7 +345,7 @@ function peopleOf(reports: IncidentReport[], verified: PeopleRow[]): ConditionVi
   return peopleView(sources, checks);
 }
 
-export function viewIncident(db: Database.Database, actor: Actor, incidentId: string): { incident: IncidentSummary; reports: IncidentReport[]; people: ConditionView[]; timeline: TimelineEvent[] } {
+export function viewIncident(db: Database.Database, actor: Actor, incidentId: string): { incident: IncidentSummary; reports: IncidentReport[]; people: ConditionView[]; suggestions: Suggestion[]; timeline: TimelineEvent[] } {
   requireCoordinator(actor);
   const row = loadIncident(db, incidentId);
   const reports = db
@@ -299,10 +369,17 @@ export function viewIncident(db: Database.Database, actor: Actor, incidentId: st
     id: -v.id, type: "count_verified", incident_id: incidentId, report_id: null, actor_kind: "coordinator", username: v.username, organisation: v.organisation,
     from_value: v.condition, to_value: rangeLabel(v.min, v.max), note: v.note, at: v.at,
   }));
-  // By time; at the same millisecond, stored events before counts, and each kind in its own insertion order (the two
-  // id sequences are unrelated, so they are never compared with each other).
-  const merged = [...timeline, ...counted].sort((a, b) => a.at.localeCompare(b.at) || Number(a.id < 0) - Number(b.id < 0) || Math.abs(a.id) - Math.abs(b.id));
-  return { incident: summary(db, row, reports.length), reports, people: peopleOf(reports, verified), timeline: merged };
+  const suggestions = suggestionsOf(db, reports);
+  // Coordinator decisions on AI suggestions are history too (S5). Ids are offset so they never collide with counts.
+  const decided: TimelineEvent[] = suggestions.filter((x) => x.decision !== null).map((x) => ({
+    id: -(1_000_000_000 + x.id), type: x.decision === "accepted" ? "suggestion_accepted" : "suggestion_rejected", incident_id: incidentId, report_id: x.report_id,
+    actor_kind: "coordinator", username: x.decided_username, organisation: x.decided_organisation,
+    from_value: x.kind, to_value: x.kind === "link" ? x.target_report_id : x.value, note: x.note, at: x.decided_at as string,
+  }));
+  // By time; at the same millisecond, stored events first, then the side tables, each in its own insertion order (the
+  // id sequences are unrelated, so a stored event is never ordered against a side-table row by id).
+  const merged = [...timeline, ...counted, ...decided].sort((a, b) => a.at.localeCompare(b.at) || Number(a.id < 0) - Number(b.id < 0) || Math.abs(a.id) - Math.abs(b.id));
+  return { incident: summary(db, row, reports.length), reports, people: peopleOf(reports, verified), suggestions, timeline: merged };
 }
 
 // The work list: every incident except merged ones. Reopened incidents first, then by the coordinator's priority, else

@@ -20,12 +20,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const reports = v.reports.map((r) => {
       const st = assessmentState(db, r.id);
       const ai =
-        st.status === "ok" ? { status: "ok", ...st.stored.assessment, provider: st.stored.provider, model: st.stored.model, assessed_at: st.stored.assessed_at }
+        st.status === "ok" ? { status: "ok", ...st.stored.assessment, provider: st.stored.provider, model: st.stored.model, prompt_version: st.stored.prompt_version, assessed_at: st.stored.assessed_at }
         : st.status === "unavailable" ? { status: "unavailable", failure_reason: st.failure_reason }
         : { status: "pending" };
       return { ...r, ai };
     });
-    return json({ incident: v.incident, reports, people: v.people, timeline: v.timeline });
+    return json({ incident: v.incident, reports, people: v.people, suggestions: v.suggestions, timeline: v.timeline });
   });
 }
 export const POST = methodNotAllowed("GET");

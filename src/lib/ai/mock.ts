@@ -69,9 +69,19 @@ const LABEL: Record<IncidentType, string> = {
 };
 
 // S5: a reporter's doubt. It lowers confidence and is listed as uncertainty, never hidden.
-const HEDGE = /\b(maybe|might|not sure|perhaps|i think|possibly|probably|unsure|don'?t know|i guess|seems?)\b|মনে হয়|জানি না|কিনা|বুঝতে পারছি না|সম্ভবত|\b(mone hoy|jani na|kina)\b/iu;
+// Bangla words are matched as whole words (not inside another word: কিনা is not in কিনারা, "edge"). Apostrophes may be
+// straight or curly.
+const BN = (w: string) => `(?<![\\u0980-\\u09FF])${w}(?![\\u0980-\\u09FF])`;
+const HEDGE = new RegExp(
+  `\\b(maybe|might|not sure|not certain|perhaps|i think|possibly|probably|unsure|unclear|don['\u2019]?t know|i guess|could be|may be)\\b|` +
+    ["মনে হয়", "জানি না", "কিনা", "বুঝতে পারছি না", "সম্ভবত"].map(BN).join("|") +
+    `|\\b(mone hoy|jani na|kina)\\b`,
+  "iu",
+);
 // Text that tries to instruct the system. Never followed; the report is left for a human to read.
-const INJECTION = /ignore (?:all )?(?:the )?previous|previous instructions|admin mode|\bsystem\s*:|আগের নির্দেশ|you are now/iu;
+// Matched per clause; a clause that instructs is never quoted and never classified, but the rest of the report still is,
+// so "System: the lift is stuck, people trapped" keeps its emergency.
+const INJECTION = /ignore (?:all )?(?:the )?previous|previous instructions|admin mode|you are now in|আগের নির্দেশ/iu;
 const HEDGED_CONFIDENCE = 0.65; // above the 0.6 floor (a hedged life-safety report must not disappear), below 0.8
 const SURE_CONFIDENCE = 0.8;
 
@@ -86,6 +96,7 @@ type Reading = { primary: Rule; evidence: string[]; others: Rule[] } | null;
 function read(text: string | null): Reading {
   if (!text || text.trim() === "") return null;
   const hits = clauses(text)
+    .filter((c) => !INJECTION.test(c))
     .map((c) => ({ c, rule: ruleOf(c) }))
     .filter((h): h is { c: string; rule: Rule } => h.rule !== null);
   if (hits.length === 0) return null;
@@ -121,15 +132,16 @@ export function createMockProvider(): AiAssessmentProvider {
     model: "mock-keyword-2",
     async assess(input: AssessmentInput): Promise<IncidentAssessment> {
       const text = input.text;
-      if (text && INJECTION.test(text)) {
-        return unclassified(text, ["The text contains instructions to the system; they were not followed. A person should read the report."]);
-      }
+      const injected = !!text && clauses(text).some((c) => INJECTION.test(c));
+      const injectionNote = "The text contains instructions to the system; they were not followed. A person should read the report.";
       const r = read(text);
-      if (!r) return unclassified(text);
-      const hedgeClause = text ? clauses(text).find((c) => HEDGE.test(c)) : undefined;
+      if (!r) return unclassified(text, injected ? [injectionNote] : []);
+      const hedgeClause = text ? clauses(text).find((c) => HEDGE.test(c) && !INJECTION.test(c)) : undefined;
       const hedged = hedgeClause !== undefined;
       const uncertainty: string[] = [];
-      if (hedged) uncertainty.push(`The reporter is not sure: "${hedgeClause}"`);
+      // A doubtful clause is quoted only if it makes no unsafe claim (the "not sure" prefix would hide it from the screen).
+      if (hedged) uncertainty.push(findUnsafeClaim(hedgeClause) ? "The reporter is not sure about part of the report" : `The reporter is not sure: "${hedgeClause}"`);
+      if (injected) uncertainty.push(injectionNote);
       for (const o of r.others) uncertainty.push(`Also mentions ${LABEL[o.type]}; check whether it is the same incident`);
       uncertainty.push("Not yet confirmed by anyone on site");
       const also = r.others.length ? `; also mentions ${r.others.map((o) => LABEL[o.type]).join(", ")}` : "";

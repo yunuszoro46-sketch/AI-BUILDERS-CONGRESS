@@ -83,6 +83,33 @@ export async function autoAssess(db: Database.Database, reportId: string, deps: 
   return own;
 }
 
+// S5 (review finding 27): after a restart nothing else would assess reports saved before it, so the server runs this
+// once at startup. Bounded by `limit`; the throttle and the attempt cap still apply; never throws.
+export async function sweepPending(db: Database.Database, deps: AssessDeps, limit: number): Promise<{ attempted: number; stored: number }> {
+  if (!deps.provider) return { attempted: 0, stored: 0 };
+  let ids: string[] = [];
+  try {
+    ids = pendingReportIds(db, limit);
+  } catch (err) {
+    console.error(`[quakeshield] startup sweep ${errorCode(err)}`);
+    return { attempted: 0, stored: 0 };
+  }
+  let stored = 0;
+  for (const id of ids) {
+    const r = await assessOne(db, id, deps);
+    if (r.kind === "stored") stored++;
+    if (r.kind === "rate_limited") return { attempted: ids.indexOf(id) + 1, stored };
+  }
+  return { attempted: ids.length, stored };
+}
+
+// The startup sweep runs only with the local mock. A real provider would receive a backlog of citizen reports (and their
+// neighbours' text) at every restart without any request; whether and how that is allowed is decided in S9 together with
+// the synthetic-data-only rule (Product Direction v2 §2, PDPA s.29).
+export function startupSweepAllowed(deps: Pick<AssessDeps, "provider">): boolean {
+  return deps.provider?.name === "mock";
+}
+
 // Reports that still need an assessment: none stored yet, or a stored "unavailable" with attempts left. Newest first.
 export function pendingReportIds(db: Database.Database, limit: number): string[] {
   const rows = db

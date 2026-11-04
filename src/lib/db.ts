@@ -104,6 +104,42 @@ create trigger if not exists people_counts_no_delete before delete on people_cou
 begin select raise(abort, 'people_counts is append-only'); end;
 `;
 
+// AI suggestions and the coordinator's decision on each (schema 7, S5; SPEC §2, N5). Additive like PEOPLE. A suggestion
+// is written by the system when an assessment is stored; only the decision columns may be filled, once, by a
+// coordinator. Never deleted. Accepting one runs the normal link / priority write under the coordinator's name.
+const SUGGESTIONS = `
+create table if not exists suggestions (
+  id                integer primary key autoincrement,
+  kind              text not null check (kind in ('link', 'priority')),
+  report_id         text not null references reports (id),
+  target_report_id  text references reports (id),
+  value             text check (value is null or value in ('urgent', 'high', 'medium', 'low')),
+  provider          text not null,
+  model             text not null,
+  prompt_version    text not null,
+  created_at        text not null,
+  decision          text check (decision is null or decision in ('accepted', 'rejected')),
+  decided_user_id   text,
+  decided_username  text,
+  decided_organisation text,
+  decided_at        text,
+  note              text check (note is null or length(note) <= 1000),
+  check ((kind = 'link') = (target_report_id is not null)),
+  check ((kind = 'priority') = (value is not null)),
+  check ((decision is null) = (decided_at is null))
+);
+create unique index if not exists suggestions_once on suggestions (kind, report_id, coalesce(target_report_id, ''), coalesce(value, ''));
+create index if not exists suggestions_report on suggestions (report_id);
+create trigger if not exists suggestions_decided_once before update on suggestions
+when old.decision is not null or new.kind is not old.kind or new.report_id is not old.report_id
+  or new.target_report_id is not old.target_report_id or new.value is not old.value or new.created_at is not old.created_at
+  or new.provider is not old.provider or new.model is not old.model or new.prompt_version is not old.prompt_version
+  or new.decision is null or new.decided_user_id is null or new.decided_at is null
+begin select raise(abort, 'a suggestion is decided once and never changed'); end;
+create trigger if not exists suggestions_no_delete before delete on suggestions
+begin select raise(abort, 'suggestions is append-only'); end;
+`;
+
 const SCHEMA = `
 create table reports (
   id               text primary key,
@@ -187,7 +223,7 @@ create table assessments (
   primary key (report_id, report_version),
   check (status = 'ok' or failure_reason is not null)
 );
-` + INCIDENTS + ACCESS + PEOPLE;
+` + INCIDENTS + ACCESS + PEOPLE + SUGGESTIONS;
 
 export class DbError extends Error {
   constructor(
@@ -266,6 +302,7 @@ export function getDb(): Database.Database {
     if (plan === "create") createSchema(db);
     db.exec(ACCESS); // idempotent; see ACCESS above
     db.exec(PEOPLE); // idempotent; see PEOPLE above
+    db.exec(SUGGESTIONS); // idempotent; see SUGGESTIONS above
   } catch (err) {
     db.close();
     throw err;

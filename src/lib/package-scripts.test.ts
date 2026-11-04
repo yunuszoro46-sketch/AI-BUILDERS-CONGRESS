@@ -23,6 +23,10 @@ describe("package.json scripts", () => {
     expect(pkg.scripts.users).toBe("node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/seed-users.ts");
   });
 
+  it("eval runs the frozen evaluation set through the active provider (S5)", () => {
+    expect(pkg.scripts.eval).toBe("node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/eval.ts");
+  });
+
   it("build runs the service-worker check after next build", () => {
     expect(pkg.scripts.build).toBe("next build && node scripts/check-sw.mjs");
   });

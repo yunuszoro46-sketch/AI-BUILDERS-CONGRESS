@@ -296,3 +296,32 @@ describe("S5: evidence must quote the report's own text (review finding 23)", ()
     expect(r2.ok ? "" : r2.reason).toBe("evidence_not_in_report");
   });
 });
+
+describe("review: own-text check is robust to how text is typed, and not trivially satisfied", () => {
+  const check = (reportText: string | null, evidence: string[], over: Partial<IncidentAssessment> = {}) => {
+    const r = validateAssessment({ ...good, evidence, ...over }, { ...ctx, reportText });
+    return r.ok ? "ok" : r.reason;
+  };
+  it("Bangla typed with a precomposed or a decomposed য় is the same text", () => {
+    expect(check("মানুষ আটকে আছে মনে হয়", ["মনে হয়"])).toBe("ok");
+  });
+  it("zero-width characters and curly quotes do not cause a false refusal", () => {
+    expect(check("ভাই‌আগুন লাগছে", ["ভাইআগুন লাগছে"])).toBe("ok");
+    expect(check("I can’t get out", ["I can't get out"])).toBe("ok");
+  });
+  it("an evidence item of fewer than three letters is refused (a single letter is in every text)", () => {
+    expect(check("a crack in the wall", ["a"])).toBe("invalid_evidence");
+  });
+  it("a classified assessment of a report with no text has nothing to quote and is refused", () => {
+    expect(check(null, ["crack"])).toBe("evidence_not_in_report");
+  });
+});
+
+describe("review: below the floor nothing of the guess stays on screen", () => {
+  it("summary and related ids are cleared when confidence is below the floor, and for a model-returned unclassified", () => {
+    const low = applyConfidenceFloor({ ...good, confidence: 0.3 });
+    expect(low).toMatchObject({ incident_type: "unclassified", priority: "unknown", summary: "", possible_related_report_ids: [] });
+    const unc = applyConfidenceFloor({ ...good, incident_type: "unclassified", priority: "unknown" });
+    expect(unc).toMatchObject({ summary: "", possible_related_report_ids: [] });
+  });
+});
