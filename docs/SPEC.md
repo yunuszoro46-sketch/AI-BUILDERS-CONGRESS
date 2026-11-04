@@ -124,7 +124,7 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | Route | Today | Proposed | Contract change? |
 | --- | --- | --- | --- |
 | `POST /api/submit` | public, returns stored assessment | public; returns `{receipt, assessment_status}` only — **done S3** | yes (response shape, approved) |
-| `POST /api/report` | public, no AI | public; also schedules the assessment; same rate rules (**S7**) | no (behaviour only) |
+| `POST /api/report` | public, no AI | public; also schedules the assessment — **done S7**. Neither it nor `/api/submit` is rate limited yet; the phone treats a 429 as "try later" | no (behaviour only) |
 | `GET /api/status/:id` | public | public bearer; adds `assessment_status` (pending / ok / unavailable) — **done S3** | additive field (approved) |
 | `GET /api/hazards` | public, precise edges | coordinator-only (`/api/ops/hazards`) — **done S3** | **yes, locked endpoint** (approved) |
 | `GET /api/reports`, `POST /api/verify/:id`, `POST /api/alert/:id`, `POST /api/assess/:id` | PIN | **done S3:** deleted; they answer **410 Gone** with a reason (middleware). Verify moved to `POST /api/ops/reports/:id/verify` (coordinator); reports, alert and assess removed (`docs/CLEANUP-2026-11-04.md`). `VERIFIER_PIN` removed | **yes, locked endpoints** (approved) |
@@ -159,7 +159,7 @@ Questions for counsel: whether s.24(1)(ঙ) covers a non-medical responder tool;
 ## 5. Offline and delivery (citizen)
 
 - The form saves to the IndexedDB queue first (built `queue.ts`). The sync loop (built `sync.ts`) sends to `/api/report` while the page is open and online. Only a receipt with `node === "gateway"` moves a report on (invariant 1). The server then schedules the assessment (finding 1).
-- Display mapping (ADR 0003, N4). These are proposed strings; all pass the banned-word tests:
+- Display mapping (ADR 0003, N4). **Built S7** (`citizenStatus()`), owner-approved; the final wording is in `strings.ts` (`cs_*`). The acknowledged line carries no time, because the server does not return one, and adds "This does not mean a team is on the way". The original proposal:
 
   | Stored state | Screen text |
   | --- | --- |
@@ -169,7 +169,7 @@ Questions for counsel: whether s.24(1)(ঙ) covers a non-medical responder tool;
   | `acknowledged` | "A coordinator has seen your report (HH:MM)." Set by a coordinator's explicit "acknowledge" action, through the existing `transition()` |
   | derived `requires_review` (not stored) | "The server could not accept this report: \\<reason\\>. Tap to try again." |
 
-- The form always shows "In danger now? Call 999." `navigator.storage.persist()` is requested once. Background Sync is a silent extra where supported.
+- The form always shows "In danger now? Call 999." `navigator.storage.persist()` is requested once. Background Sync is a silent extra where supported (**not built in S7**: delivery happens only while the page is open, which the screen says).
 
 ## 6. AI evaluation
 

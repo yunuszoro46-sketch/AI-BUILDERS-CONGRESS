@@ -15,7 +15,7 @@ uses QuakeShield.
 > Tickets S4–S11: top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 4 Nov 2026, after S6 (rescue missions and the field page). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 4 Nov 2026, after S7 (citizen flow: 999, one-tap report, location consent, offline queue). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -35,7 +35,7 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Product Direction v2 + Master Plan v8** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S7** citizen flow (SOS, consent, 999 line, offline queue). S1–S6 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
+| Next task | **S8** map-first `/ops` and rescue operations board with the 250 m grid. S1–S7 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
@@ -44,17 +44,18 @@ uses QuakeShield.
 ## 2. How it works
 
 ```text
-/report  (a resident writes "ধানমন্ডিতে বিল্ডিং কাঁপছে, ৩ তলায় মানুষ আটকা পড়ছে মনে হয়", taps the map)
-   |  POST /api/submit  -> validate -> save once (id = idempotency key) -> receipt
-   |                       answers at once: { receipt, assessment: { status: "pending" } }
+/report  (a resident taps "Report an emergency here", or writes a note and taps the map)
+   |  saved on the phone first (IndexedDB, queue.ts): "Saved on this phone…"
+   |  sync loop (sync.ts), while the page is open and online:
+   |  POST /api/report -> validate -> save once (id = idempotency key) -> receipt {node: "gateway", …}
+   |  only that receipt moves the phone's copy on: "Received by the QuakeShield server at HH:MM"
    v
 after the response (next/server after(), src/lib/auto-assess.ts)
-   provider (mock) -> validateAssessment -> unsafe-claim screen -> confidence floor 0.6
-   -> stored once per report version, or "unavailable" with a reason + safe fallback
-   -> timeline events: submitted, assessment_generated | assessment_unavailable, review_pending
+   provider (mock) -> validate -> unsafe-claim screen -> confidence floor -> stored, or "unavailable" with a reason
    v
-/incidents  (responder workspace: map, priority queue, filters, detail panel, timeline)
-   human review: POST /api/incidents/:id/review  (mark reviewed, note, next action, close)
+/ops  (coordinators): incidents, reports, people counts, AI suggestions (advisory), missions, history
+   "Mark report as seen" -> the citizen's page: "A coordinator has seen your report"
+   request a simulated team -> /field (that team's responders) -> completion approved by a coordinator
 ```
 
 Words used here:
@@ -74,7 +75,7 @@ cp .env.example .env.local
 #   DB_PATH=/absolute/path/to/quakeshield.db   (must be absolute)
 #   AI_PROVIDER=mock                           (off = no assessment at all; gemini/groq answer "not_implemented")
 npm run check                                  # type check + lint + tests + build + service-worker check
-npm run build && npm start                     # open http://localhost:3000  (redirects to /incidents)
+npm run build && npm start                     # open http://localhost:3000  (redirects to /report)
 node scripts/seed-demo.mjs --assess            # optional: 14 SIMULATED reports, each assessed by the mock (no verifier actions)
 npm run eval                                   # run the 30-report evaluation set through the active provider -> docs/eval.md
 npm run users                                  # demo accounts (set SEED_COORDINATOR_PASSWORD and SEED_RESPONDER_PASSWORD in .env.local); sign in at /login
@@ -83,8 +84,9 @@ npm run users                                  # demo accounts (set SEED_COORDIN
 - **Browser checks** always run against `npm run build && npm start`, never `npm run dev`.
 - **Environment:** `.env.local` is never committed. Set `SEED_COORDINATOR_PASSWORD` and `SEED_RESPONDER_PASSWORD` there, then `npm run users`. `AI_MAX_PER_MINUTE` caps AI calls (default 20).
 - **Old database:** a file from schema 5 is upgraded on start. Any other old version must be moved aside ([docs/SCHEMA.md](docs/SCHEMA.md)).
-- **Try the AI path:** open `/report`, write a mixed Bangla-English note, pin a location and save. You see "Report saved. The automated assessment is being prepared." and then "Assessment available for human review". Then open `/incidents`.
-- **Try the failure path:** restart with `AI_PROVIDER=off`. The report still saves, and the page says the assessment is unavailable.
+- **Try the citizen flow:** open `/report`, tap the map, write a note (Bangla, English or both) and save. The status reads "Saved on this phone…" and then "Received by the QuakeShield server at HH:MM". Sign in as a coordinator, open `/ops`, find the report and press "Mark report as seen"; the citizen's page then says a coordinator has seen it.
+- **Try offline:** with the production build, cut the network (DevTools → Offline) and save a report: it stays "Saved on this phone…" and turns "Received…" only after the network is back and the page is open.
+- **Try the AI failure path:** restart with `AI_PROVIDER=off`. Reports still save; `/ops` says the assessment is unavailable.
 
 ## 4. What is done
 
@@ -98,6 +100,10 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 | S1 | Accounts (coordinator, field responder), sessions (HttpOnly cookie, hashed token, 12 h), `/login`, CSRF origin allow-list, login backoff, seeded simulated users (`npm run users`) | Built 4 Nov, awaiting confirmation |
 | S2 | Fresh schema 7; incidents with link / unlink / merge / reopen, lifecycle, verification, coordinator priority, one append-only history; `/api/ops/*`, `/ops` | Built 4 Nov, awaiting confirmation |
 | S3 | Every route's disposition and the cleanup: PIN routes, the public incident feed and manual assess retired (410); verify and hazards behind the coordinator session; citizens get only their own report's status (`route-inventory.test.ts`); PWA install files and 119 unused strings removed | Built 4 Nov, awaiting confirmation ([cleanup record](docs/CLEANUP-2026-11-04.md)) |
+| S4 | People counts per source (never added up), conflicts flagged, coordinator-verified counts, AI-suggested vs coordinator priority | Built 4 Nov, awaiting confirmation |
+| S5 | AI assessment with uncertainty and summary, evidence must quote the report, hedge-aware mock, suggestions a coordinator accepts or rejects, 30-report eval (`npm run eval`) | Built 4 Nov, awaiting confirmation |
+| S6 | Rescue missions with simulated teams, `/field` for responders, mission controls on `/ops`, rescued counts kept apart | Built 4 Nov, awaiting confirmation |
+| S7 | Citizen flow: 999 box, one-tap report with per-report location consent, map or form, saved on the phone first and synced while the page is open, honest status lines, "Mark report as seen" on `/ops` | Built 4 Nov, awaiting confirmation |
 
 ### AI assessment (kept from plan v6)
 
@@ -112,7 +118,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 - **Database:** SQLite in WAL mode, `synchronous = FULL`; each change and its history row in one transaction; history tables append-only, enforced by the database.
 - **Errors:** 400 with a reason for bad input; 503 (never 500) for storage trouble; outages and our own bugs logged separately; `X-Request-Id` on every `/api` response.
 - **Hazard reports** must name a real street of the ward graph (`public/graph.json`).
-- **Ready for S7, not yet on a screen:** the IndexedDB queue (`queue.ts`) and sync loop (`sync.ts`).
+- **Phone queue:** `/report` saves to IndexedDB (`queue.ts`) and the sync loop (`sync.ts`) delivers to `POST /api/report`; states change only through the locked `state.ts`.
 - **Deferred, owner to decide** ([cleanup record](docs/CLEANUP-2026-11-04.md)): the walking router (`router.ts`) and facilities data.
 
 ### Earthquake context (supporting)
@@ -136,7 +142,7 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | S4 | People counts per source, conflicts, coordinator-verified count, AI-suggested vs coordinator priority | **built** 4 Nov, awaiting confirmation |
 | S5 | Individual incident intelligence: uncertainty, summary, hedge-aware mock, suggestions, 30-report eval | **built** 4 Nov, awaiting confirmation |
 | S6 | Missions with simulated teams, `/field` | **built** 4 Nov, awaiting confirmation |
-| S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | Tue 10 Nov |
+| S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | **built** 4 Nov, awaiting confirmation |
 | S8 | Map + rescue operations board, 250 m grid | Wed 11 – Thu 12 Nov |
 | S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples | Fri 13 – Sat 14 Nov |
 | S10 | Shyamoli demo scenario with replay/reset | Sun 15 Nov |
@@ -169,7 +175,7 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | --- | --- |
 | The AI is a deterministic keyword mock | It reads Bangla and English keywords and lowers confidence for hedges, but does not read meaning. No real model has been evaluated (S9). |
 | Teams and missions are simulated | No real dispatch and no position tracking. An incident whose missions were all aborted stays "in response" (owner decision pending). |
-| `/report` does not queue offline yet | It posts directly; a failed post keeps the same id for a retry. The offline queue lands in S7. |
+| Reports leave the phone only while `/report` is open | No background delivery. The page says so, and browsers can clear saved data; it says to call 999 if it matters. |
 | `/ops` is a plain list, not map-first | S8. |
 | No photos | Not in the slice; a bounded upload endpoint is on the platform list. |
 | Login backoff is per username | Route handlers cannot see the client address; set `TRUST_PROXY=1` only behind a real proxy. |
@@ -181,7 +187,7 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | Page | For | What it does |
 | --- | --- | --- |
 | `/` | — | Redirects to `/report` |
-| `/report` | Citizens (no account) | Report an incident: map pin, location or map centre, text in any language, category, people. Shows saving progress and the assessment's status only (never AI content) |
+| `/report` | Citizens (no account) | 999 box; one-tap report (location only after the tap, for that report); or map pin / map centre / location, text in any language, type, people. Lists this phone's reports and their status. No AI content |
 | `/login` | Coordinators, field responders | Sign in and out; shows role, organisation and team (all simulated in the demo) |
 | `/ops` | Coordinators | Incident list and panel: reports, AI suggestion (labelled advisory), link / unlink, verify, dismiss / resolve / close, priority, history with names. S8 makes it map-first |
 | `/field` | Field responders | Their own team's missions (simulated): what reporters said, where, the next step (acknowledge → on the way → on site → report completion with a rescued count), history |
@@ -207,7 +213,7 @@ Every API response is JSON with `Cache-Control: no-store` and an `X-Request-Id`.
 | `GET /api/quakes` | anyone | `{source: "USGS", source_url, fetched_at, stale, quakes}`; 503 `feed_unavailable` when no copy exists (never an empty list) |
 | `GET /api/health`, `GET /api/ready` | anyone | liveness; readiness `{status: "ready", schema_version: 7}` |
 
-Retired in S3 (they answer 404): `/api/reports`, `/api/verify/:id`, `/api/alert/:id`, `/api/assess/:id`, `/api/incidents`, `/api/incidents/:id`, `/api/hazards`. See [docs/CLEANUP-2026-11-04.md](docs/CLEANUP-2026-11-04.md).
+Retired in S3 (they answer 410 Gone): `/api/reports`, `/api/verify/:id`, `/api/alert/:id`, `/api/assess/:id`, `/api/incidents`, `/api/incidents/:id`, `/api/hazards`. See [docs/CLEANUP-2026-11-04.md](docs/CLEANUP-2026-11-04.md).
 
 Full contracts: plan section 4 in [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md) and [docs/SCHEMA.md](docs/SCHEMA.md).
 
@@ -233,16 +239,16 @@ The full rules are in [CLAUDE.md](CLAUDE.md). The ones you will hit:
 ## 9. Code layout, stack and documents
 
 ```text
-src/app/report/        public report form
-src/app/incidents/     responder workspace (Workspace, FilterPanel, IncidentDetail, useIncidents)
+src/app/report/        citizen page (999, one-tap report, form, this phone's reports)
+src/app/ops/  src/app/field/  src/app/login/   coordinator workspace, team page, sign-in
 src/app/quakes/        earthquake list, map, statistics, [id] detail
 src/app/map/           shared MapLibre component (ward map, markers, picker)
 src/app/api/*          route handlers (see section 7)
 src/lib/assessment.ts  contract, validator, unsafe screen, floor        src/lib/ai/        provider boundary + mock
 src/lib/assessments.ts storage, once per version, throttle, cap         src/lib/auto-assess.ts  after-save run, catch-up, state
-src/lib/after-response.ts  the one seam around next/server after()      src/lib/review.ts  review status + timeline
-src/lib/db.ts          SQLite, schema 6, migration                      src/lib/reports.ts save + receipt
-src/lib/incidents.ts   responder feed                                   src/lib/strings.ts all UI text (en, bn)
+src/lib/after-response.ts  the one seam around next/server after()      src/lib/missions.ts  missions, teams
+src/lib/db.ts          SQLite, schema 7                                src/lib/reports.ts save + receipt
+src/lib/incidents.ts   incidents, links                                src/lib/strings.ts all UI text (en, bn)
 src/lib/quakes.ts, quake-feed.ts, quake-stats.ts, quake-view.ts         earthquake feed, stats, labels
 src/lib/report-view.ts helpers for /report                              src/lib/state.ts   delivery states (locked)
 public/map/            ward PMTiles, style, local fonts, world outline   public/graph.json  ward walking graph

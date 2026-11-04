@@ -7,6 +7,9 @@ import fs from "node:fs";
 
 const spec = JSON.parse(fs.readFileSync(process.env.QS_SPEC, "utf8"));
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
+// S7: POST /api/report schedules the assessment after the response. Outside a real request after() is unavailable, so
+// it would run at once and compete for the write lock these tests measure. The assessment is not under test here.
+(await import("@/lib/after-response")).setAfterRunnerForTests(() => {});
 const reportRoute = await import("@/app/api/report/route");
 const verifyRoute = await import("@/app/api/ops/reports/[id]/verify/route");
 

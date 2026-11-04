@@ -10,7 +10,8 @@ export async function resolve(specifier, context, nextResolve) {
   try {
     return await nextResolve(specifier, context);
   } catch (err) {
-    for (const suffix of [".ts", "/index.ts"]) {
+    // ".js" for package subpaths without an exports map, such as "next/server" (imported by after-response.ts).
+    for (const suffix of [".ts", "/index.ts", ".js"]) {
       try {
         return await nextResolve(specifier + suffix, context);
       } catch {
@@ -19,4 +20,11 @@ export async function resolve(specifier, context, nextResolve) {
     }
     throw err;
   }
+}
+
+// JSON modules (data/ward.json, reached through the assessment code) need the "json" import attribute in plain Node;
+// the Next.js bundler does not.
+export async function load(url, context, nextLoad) {
+  if (url.endsWith(".json")) return nextLoad(url, { ...context, importAttributes: { ...context.importAttributes, type: "json" } });
+  return nextLoad(url, context);
 }

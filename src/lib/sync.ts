@@ -1,8 +1,8 @@
 // The phone-to-gateway sync (T07, logic half). Browser only.
 //
 // Owns: sending pending reports (saved and not awaiting review), recording a permanent 400/422 refusal as
-// requires_review (D1), reading back status, copying the hazard list, and the timing of when to do that.
-// Must not: touch the network any way except through the injected `gatewayFetch` (so /demo can
+// requires_review (D1), reading back status, and the timing of when to do that.
+// Must not: fetch hazards (coordinator-only since S3), touch the network any way except through the injected `gatewayFetch` (so /demo can
 // simulate a dead radio), set `gateway` unless the body says node === "gateway" (invariant 1), move a
 // state backwards (invariant 2), or change a report's id or body on retry (invariant 4). All state
 // changes go through queue.apply(), which calls transition().
@@ -17,7 +17,6 @@ export type SyncResult = {
   sent: number; // reports the gateway receipted this run
   received: number; // same as sent; kept for the strip
   updated: number; // reports whose state moved on from a status answer
-  hazards_replaced: boolean;
   reachable: boolean; // a valid gateway answer arrived this run
   errors: string[];
 };
@@ -110,7 +109,7 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
   }
 
   async function runOnce(): Promise<SyncResult> {
-    const out: SyncResult = { sent: 0, received: 0, updated: 0, hazards_replaced: false, reachable: false, errors: [] };
+    const out: SyncResult = { sent: 0, received: 0, updated: 0, reachable: false, errors: [] };
     let failures = 0;
     const seen = async () => {
       out.reachable = true;
@@ -181,28 +180,6 @@ export function createSync(deps: { queue: Queue; gatewayFetch?: GatewayFetch; no
       }
     }
 
-    // 3. The hazard list, replaced whole in one transaction.
-    if (failures < MAX_CONSECUTIVE_FAILURES) {
-      try {
-        const res = await call("/api/hazards");
-        if (res === "network" || res.status >= 500) {
-          failures++;
-          out.errors.push(res === "network" ? "hazards: no answer" : `hazards: gateway error (HTTP ${res.status})`);
-        } else {
-          const b = res.json as Record<string, unknown> | null;
-          if (res.ok && b && typeof b.as_of === "string" && ISO_Z.test(b.as_of) && Array.isArray(b.hazards)) {
-            await queue.replaceHazards(b.hazards as never);
-            await queue.setMeta("hazards_as_of", b.as_of);
-            await seen();
-            out.hazards_replaced = true;
-          } else {
-            out.errors.push(`hazards: unusable answer (HTTP ${res.status})`);
-          }
-        }
-      } catch (e) {
-        out.errors.push(`hazards: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
     return out;
   }
 

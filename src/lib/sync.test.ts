@@ -13,7 +13,6 @@ type Row = { kind: string; state: string; locate?: string | null };
 function fakeGateway(opts: { down?: boolean } = {}) {
   const rows = new Map<string, Row>();
   const posts: { id: string; body: string }[] = [];
-  let hazards: unknown[] = [];
   const state = { down: !!opts.down, node: "gateway", statusCalls: 0 };
   const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   const fetchFn: GatewayFetch = async (path, init) => {
@@ -33,11 +32,9 @@ function fakeGateway(opts: { down?: boolean } = {}) {
       if (!row) return j({ error: "not found" }, 404);
       return j({ node: state.node, id: m[1], kind: row.kind, state: row.state, received_at: "2026-11-03T10:00:05.000Z", locate_requested_at: row.locate ?? null, server_time: "2026-11-03T10:00:09.000Z" });
     }
-    if (url.pathname === "/api/hazards" && state.node !== "gateway") return new Response("<html>portal</html>", { status: 200 });
-    if (url.pathname === "/api/hazards") return j({ as_of: "2026-11-03T10:00:09.000Z", server_time: "2026-11-03T10:00:09.000Z", hazards });
     return j({ error: "nope" }, 404);
   };
-  return { fetchFn, rows, posts, state, setHazards: (h: unknown[]) => (hazards = h) };
+  return { fetchFn, rows, posts, state };
 }
 
 let q: Queue;
@@ -167,11 +164,31 @@ describe("a gateway that answers 503 is not hammered", () => {
   it("a 400 still does not count as the gateway being down", async () => {
     const gw = fakeGateway();
     const r = await q.save(sos);
+    const later = await q.save(sos);
     const rejects: GatewayFetch = async (p, i) =>
-      i?.method === "POST" ? new Response(JSON.stringify({ error: "invalid_report", reason: "edge_id: x" }), { status: 400 }) : gw.fetchFn(p, i);
+      i?.method === "POST" && String(i.body).includes(r.id) ? new Response(JSON.stringify({ error: "invalid_report", reason: "edge_id: x" }), { status: 400 }) : gw.fetchFn(p, i);
     const res = await createSync({ queue: q, gatewayFetch: rejects, now: t0 })();
     expect(res.errors.some((e) => e.includes(r.id))).toBe(true);
-    expect(res.hazards_replaced).toBe(true); // the run went on to the hazard list
+    expect((await q.get(later.id))?.state).toBe("gateway"); // the run went on after the 400
+    expect(res.reachable).toBe(true);
+  });
+});
+
+describe("a busy server (429) is not a refusal (S7)", () => {
+  it("a 429 leaves the report saved and pending, and the next run delivers it", async () => {
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    let busy = true;
+    const fetchFn: GatewayFetch = async (path, init) =>
+      busy && path === "/api/report" ? new Response(JSON.stringify({ error: "rate_limited", reason: "try later" }), { status: 429, headers: { "content-type": "application/json" } }) : gw.fetchFn(path, init);
+    const sync = createSync({ queue: q, gatewayFetch: fetchFn, now: t0 });
+    await sync();
+    const after = await q.get(r.id);
+    expect(after?.state).toBe("saved");
+    expect(deliveryStatus(after!)).toBe("pending");
+    busy = false;
+    await sync();
+    expect((await q.get(r.id))?.state).toBe("gateway");
   });
 });
 
@@ -424,24 +441,18 @@ describe("step 2: status of reports already at the gateway", () => {
   });
 });
 
-describe("step 3: hazards and freshness", () => {
-  it("replaces the stored hazards and sets hazards_as_of and gateway_last_seen", async () => {
+describe("no public hazard list (S3 retired GET /api/hazards; S7 removed the pull)", () => {
+  it("a sync run never asks for the hazard list", async () => {
+    const asked: string[] = [];
     const gw = fakeGateway();
-    gw.setHazards([{ edge_id: "1-2-0", hazard_type: "blocked", state: "received", received_at: "2026-11-03T10:00:00.000Z", report_count: 1 }]);
-    await createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 })();
-    expect((await q.hazards()).map((h) => h.edge_id)).toEqual(["1-2-0"]);
-    expect(await q.getMeta("hazards_as_of")).toBe("2026-11-03T10:00:09.000Z");
-    expect(await q.getMeta("gateway_last_seen")).toBe("2026-11-03T10:00:10.000Z");
+    await q.save(sos);
+    await createSync({ queue: q, gatewayFetch: (path, init) => { asked.push(path); return gw.fetchFn(path, init); }, now: t0 })();
+    expect(asked.some((p) => p.startsWith("/api/report"))).toBe(true);
+    expect(asked.filter((p) => p.includes("hazards"))).toEqual([]);
   });
-  it("a bad hazards body keeps the old list and the old hazards_as_of", async () => {
-    const gw = fakeGateway();
-    gw.setHazards([{ edge_id: "1-2-0", hazard_type: "blocked", state: "received", received_at: "2026-11-03T10:00:00.000Z", report_count: 1 }]);
-    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
-    await sync();
-    gw.setHazards([{ edge_id: "9-9-0", state: "cleared" }]);
-    await sync();
-    expect((await q.hazards()).map((h) => h.edge_id)).toEqual(["1-2-0"]);
-  });
+});
+
+describe("freshness", () => {
   it("gateway off: chips unchanged and the strip keeps the last-seen time", async () => {
     const gw = fakeGateway();
     const r = await q.save(sos);
@@ -494,7 +505,7 @@ describe("the loop: on load, on save, on focus, 5 s when reachable, 30 s when no
       },
     };
   }
-  const ok = { sent: 0, received: 0, updated: 0, hazards_replaced: true, reachable: true, errors: [] };
+  const ok = { sent: 0, received: 0, updated: 0, reachable: true, errors: [] };
   const down = { ...ok, reachable: false };
 
   it("runs at once, then every 5 s while reachable", async () => {

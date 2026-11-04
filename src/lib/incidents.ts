@@ -339,7 +339,7 @@ function suggestionsOf(db: Database.Database, reports: IncidentReport[]): Sugges
 export type TimelineEvent = { id: number; type: TimelineType; incident_id: string | null; report_id: string | null; actor_kind: Actor["kind"]; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string };
 export type IncidentSummary = { id: string; status: IncidentStatus; priority: IncidentPriority | null; ai_suggested_priority: IncidentPriority | null; reopened: boolean; created_at: string; updated_at: string; report_count: number };
 export type ListedIncident = IncidentSummary & { reports: { id: string; note: string | null; received_at: string }[] };
-export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en" };
+export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en"; state: "received" | "acknowledged" | "confirmed" | "cleared" }; // delivery state (S7: /ops acknowledges)
 
 // The AI's advisory priority for an incident (S4): the most urgent usable AI priority among the reports it holds now.
 function aiSuggested(db: Database.Database, incidentId: string): IncidentPriority | null {
@@ -392,7 +392,7 @@ export function viewIncident(db: Database.Database, actor: Actor, incidentId: st
   const row = loadIncident(db, incidentId);
   const reports = db
     .prepare(
-      `select r.id, r.kind, r.created_at, r.received_at, r.lat, r.lon, r.accuracy_m, r.note, r.situation, r.people, r.hazard_type, r.lang
+      `select r.id, r.kind, r.created_at, r.received_at, r.lat, r.lon, r.accuracy_m, r.note, r.situation, r.people, r.hazard_type, r.lang, r.state
        from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid`,
     )
     .all(incidentId) as IncidentReport[];

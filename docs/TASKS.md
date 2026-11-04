@@ -87,7 +87,51 @@ below is replaced by these tickets:
     - Mission writes take the write lock up front (`.immediate()`); a missing actor is 403, never a crash; the database protects the requester's name and organisation too; a mission step bumps the incident's `updated_at`.
   - **Known debt:** a responder probing another team's mission id gets 403 rather than 404 (ids are random UUIDs, low risk); no automated test of the `/field` HTML shell; no two-process mission test.
   - **Owner decision needed:** an incident whose only missions were aborted stays `in_response`; there is no transition back to `open`/`verified`. A coordinator can still resolve it.
-- [ ] **S7 Citizen flow (Tue 10 Nov).** As the old S7 below; chip wording ("verifier") to be approved here.
+- [x] **S7 Citizen flow (built 4 Nov).** As the old S7 below.
+  **Built, awaiting browser confirmation.**
+  - **Owner decisions (4 Nov):**
+    - The status uses the SPEC §5 web lines; the locked chip text stays unchanged and unused on the web.
+    - `/ops` gets a "Mark report as seen" button.
+    - The citizen screen no longer shows the AI assessment's progress.
+  - **`/report`:**
+    - The 999 box comes first: 999 is Bangladesh's free National Emergency Service (police, fire service, ambulance); QuakeShield does not call it and does not replace it.
+    - One tap "Report an emergency here": the tap is the location consent for that one report. If no location is given, the page says so and offers the map. Nothing is collected before a tap.
+    - Or the short form: map tap, pin the centre, or "Use my location"; what you see, type, people.
+    - "Your reports on this phone" lists the status of each report, read from the phone's own copy.
+  - **Delivery:**
+    - Every report is saved in the phone's queue first (`queue.ts`); the sync loop (`sync.ts`) takes it to `POST /api/report` while the page is open and online, and also on the browser's `online` event.
+    - `navigator.storage.persist()` is asked once; the page says browsers can clear saved data.
+    - A 429 or a 5xx stays queued; a 400/422 is kept on the phone with the reason and a "Try again" (D1).
+  - **Status lines** (`citizenStatus()` in `report-view.ts`, ADR 0003): saved on this phone / sending / received at HH:MM / a coordinator has seen it / refused with the reason. "Received" needs a valid receipt time; anything odd shows as still on the phone (N4).
+  - **Server:** `POST /api/report` schedules the after-response assessment, like `/api/submit`; its answer is still the locked receipt. The incident view gains each report's `state`.
+  - **Removed:** the sync loop's pull of the retired `/api/hazards`; the citizen's AI progress line (`aiView`).
+  - **Tests:** `report-assess.test.ts` (3), `citizenStatus` (5), sync: never asks for hazards, a 429 stays pending; the incident view shows acknowledged. Tests defer after-response work by default (`src/test-setup.ts`), as `after()` does in production.
+  - **Also changed:** "How many people" defaults to "Not sure" (no count is sent), so a citizen's count is only ever one they chose. The page title is "Report an emergency".
+  - **Browser** (production build, 390 and 1280 px):
+    - no location request before a tap; one tap saved a report that the server received;
+    - location refused: the page said so, nothing was saved, and the map plus a note worked;
+    - server stopped while the page was open: "Saved on this phone…" for 8 s; after a restart it became "Received…"; reopening the page showed the same single report;
+    - a coordinator's "Mark report as seen" turned the citizen's line to "A coordinator has seen your report";
+    - as a citizen, every `/api/ops/*` call gave 401, another report's status 404, `/api/hazards` 410, and `/ops` and `/field` asked for a sign-in;
+    - no horizontal scroll.
+    The browser tool's own offline switch closed the page in this run, so the network cut was tested by stopping the server.
+  - **Changed by the independent review (Standards and Spec):**
+    - one `scheduleAssessment()` shared by `/api/report` and `/api/submit`;
+    - the sync loop never starts after the page has gone, and "Sending…" shows only while online;
+    - one screen-reader live region for the newest report instead of one per row;
+    - the acknowledged line carries no time;
+    - a one-tap save failure shows by its button;
+    - leftover hazard code removed from the sync test.
+  - **Known debt and limits:**
+    - The page itself is not cached for offline: a report saved offline waits on the phone, but `/report` cannot be opened without a connection (the service-worker offline pack is roadmap, DECISIONS).
+    - `queue.ts` still holds the unused hazards store.
+    - New citizen strings are English only (Bangla pending, as for all UI strings).
+    - `GET /api/status/:id` still returns `assessment_status`, which the citizen page no longer uses.
+    - `/api/submit` has no page using it now.
+    - The two-process verify test failed once in three full runs (a status other than 200/409 under load) and passed every time on its own; to watch.
+  - **Owner decisions needed:**
+    - "Your reports on this phone" keeps every past report's note on the device with no way to clear it. On a shared phone the next person can read it. Options: a "remove from this phone" for received reports, or show only the last 24 h.
+    - Approve removing the hazard-list pull from `sync.ts` and its two tests (the route was retired in S3).
 - [ ] **S8 Map + rescue operations board, 250 m grid (Wed 11 – Thu 12 Nov).** The old S8, plus the grid, now required, with its legend.
 - [ ] **S9 AI v2 (Fri 13 – Sat 14 Nov).** Coordinator-requested deeper analysis; disaster-level and rescue-coordination intelligence (advisory); real provider for synthetic, labelled data only, with mock fallback, caching and rate limits; flood and cyclone examples. Needs an API key, or it ships on the mock.
 - [ ] **S10 Shyamoli demo scenario (Sun 15 Nov).** Replay/reset through the real workflows, simulated labels, a live public report possible.

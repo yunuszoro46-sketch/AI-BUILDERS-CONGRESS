@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    setupFiles: ["src/test-setup.ts"],
     // Tests must never create or touch a real gateway.db.
     env: { DB_PATH: ":memory:" },
   },

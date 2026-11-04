@@ -16,10 +16,12 @@ function noteAssessmentUnavailable(db: Database.Database, reportId: string, reas
 }
 
 import type Database from "better-sqlite3";
+import { runAfterResponse } from "./after-response";
 import { getProvider } from "./ai";
 import { unavailableAssessment, type IncidentAssessment } from "./assessment";
 import * as assessments from "./assessments";
 import { getAssessment, MAX_TOTAL_ATTEMPTS, REPORT_VERSION, type AssessDeps, type AssessResult, type StoredAssessment } from "./assessments";
+import { getDb } from "./db";
 import { errorCode } from "./http";
 import { SYSTEM } from "./access";
 import { recordReportEvent } from "./incidents";
@@ -45,6 +47,17 @@ export function autoDepsFromEnv(env: Record<string, string | undefined>): AutoDe
     maxPerMinute: Number.isInteger(perMinute) && perMinute > 0 ? perMinute : undefined,
     sweep: DEFAULT_SWEEP,
   };
+}
+
+// POST /api/report and /api/submit: after a report is saved (or repeated), its assessment runs once the response is out,
+// unless a good one is stored already. Returns the assessment's state at the time of the request.
+export function scheduleAssessment(db: Database.Database, reportId: string): AssessmentState["status"] {
+  const state = assessmentState(db, reportId).status;
+  if (state !== "ok") {
+    const deps = autoDepsFromEnv(process.env);
+    runAfterResponse(() => autoAssess(getDb(), reportId, deps)); // getDb() again: the task outlives the request
+  }
+  return state;
 }
 
 async function assessOne(db: Database.Database, reportId: string, deps: AssessDeps): Promise<AutoResult> {

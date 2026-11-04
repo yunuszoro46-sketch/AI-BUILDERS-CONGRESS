@@ -4,7 +4,7 @@ import { closeDb, getDb } from "./db";
 import type { AiAssessmentProvider } from "./ai/provider";
 import { autoAssess } from "./auto-assess";
 import { decideSuggestion, IncidentError, incidentOf, link, listIncidents, recordVerifiedCount, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
-import { saveReport } from "./reports";
+import { applyVerify, saveReport } from "./reports";
 import { validateReport } from "./validate";
 
 // S2 (plan v7, SPEC §2): incidents. Every report opens its own incident (SystemActor, same transaction as the save).
@@ -449,5 +449,17 @@ describe("S5: AI suggestions", () => {
     expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: 999999, decision: "accepted", note: null }))).toBe("not_found");
     const s = pending(incidentOf(getDb(), R[1])!)[0];
     expect(code(() => decideSuggestion(getDb(), COORD, { suggestionId: s.id, decision: "maybe" as never, note: null }))).toBe("invalid");
+  });
+});
+
+// S7: the coordinator's view shows each report's delivery state, so /ops can acknowledge a citizen's report (the only
+// thing that turns the citizen's status to "a coordinator has seen your report").
+describe("report state in the incident view (S7)", () => {
+  it("a new report is received; after a coordinator acknowledges it, the view says acknowledged", () => {
+    save(R[0]);
+    const inc = incidentOf(getDb(), R[0]) as string;
+    expect(viewIncident(getDb(), COORD, inc).reports[0].state).toBe("received");
+    expect(applyVerify(getDb(), COORD, R[0], "acknowledged", undefined).status).toBe(200);
+    expect(viewIncident(getDb(), COORD, inc).reports[0].state).toBe("acknowledged");
   });
 });

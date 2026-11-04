@@ -1,5 +1,4 @@
-import { runAfterResponse } from "@/lib/after-response";
-import { assessmentState, autoAssess, autoDepsFromEnv } from "@/lib/auto-assess";
+import { scheduleAssessment } from "@/lib/auto-assess";
 import { getDb } from "@/lib/db";
 import { isKnownEdge } from "@/lib/graph-edges";
 import { badRequest, json, methodNotAllowed, optionsHandler, readJsonBody, unavailable } from "@/lib/http";
@@ -27,15 +26,10 @@ export async function POST(req: Request) {
       }
       receiptText = saveReport(db, checked.report);
     }
-    const id = checked.report.id;
-    const state = assessmentState(db, id);
-    if (state.status !== "ok") {
-      const deps = autoDepsFromEnv(process.env);
-      runAfterResponse(() => autoAssess(getDb(), id, deps));
-    }
+    const state = scheduleAssessment(db, checked.report.id);
     // N3 (S3): the citizen gets the receipt and the assessment's status only; never the assessment itself, which names
     // other reports and is coordinator information.
-    const assessment_status = state.status === "ok" || state.status === "unavailable" ? state.status : "pending";
+    const assessment_status = state === "ok" || state === "unavailable" ? state : "pending";
     return json({ receipt: JSON.parse(receiptText), assessment_status });
   } catch (err) {
     return unavailable("/api/submit", err);

@@ -24,7 +24,7 @@ type Team = { name: string; active_missions: number };
 type Verified = { min: number; max: number | null; username: string; organisation: string; at: string; note: string | null };
 type People = { condition: "possibly_trapped" | "injured" | "needs_help" | "rescued"; sources: Source[]; conflict: boolean; verified: Verified | null }[];
 type Sugg = { id: number; kind: "link" | "priority"; report_id: string; target_report_id: string | null; target_incident_id: string | null; value: string | null; decision: "accepted" | "rejected" | null; decided_username: string | null; decided_organisation: string | null; moot: boolean };
-type View = { missions: Mission[]; suggestions: Sugg[]; people: People; incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
+type View = { missions: Mission[]; suggestions: Sugg[]; people: People; incident: Listed & { created_at: string }; reports: { id: string; kind: string; state: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
 
 const btn = "min-h-11 rounded-md border border-line-strong px-3 text-sm hover:bg-raised disabled:opacity-60";
 const primary = "min-h-11 rounded-md bg-action px-3 text-sm font-semibold text-action-ink disabled:opacity-60";
@@ -167,6 +167,13 @@ export default function OpsPage() {
                           </dl>
                         </details>
                       )}
+                      {r.kind === "sos" && (r.state === "acknowledged" ? (
+                        <p className="mt-1 text-xs" data-testid="ops-acked">{t("op_acked")}</p>
+                      ) : r.state === "received" ? (
+                        <button type="button" className={`${btn} mt-1 mr-2`} disabled={busy} onClick={() => act(`/api/ops/reports/${r.id}/verify`, { state: "acknowledged" })} data-testid="ops-ack">
+                          {t("op_ack")}
+                        </button>
+                      ) : null)}
                       {view.reports.length > 1 && (
                         <button type="button" className={`${btn} mt-1`} disabled={busy} onClick={() => act(`/api/ops/reports/${r.id}/unlink`, { expected_incident: view.incident.id })} data-testid="ops-unlink">
                           {t("op_unlink")}

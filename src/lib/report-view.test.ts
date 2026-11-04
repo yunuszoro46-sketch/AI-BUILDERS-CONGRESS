@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiView, boundsCentre, detectLang } from "./report-view";
+import { boundsCentre, citizenStatus, detectLang } from "./report-view";
 
 // AI-4: small pure helpers behind /report. No I/O.
 
@@ -18,17 +18,6 @@ describe("detectLang (the report's lang field is filled from the text; no dropdo
   });
 });
 
-describe("aiView (what /report says about the assessment; S3: the status only, never AI content)", () => {
-  it("maps the server's assessment_status to a screen state", () => {
-    expect(aiView("pending")).toBe("pending");
-    expect(aiView("ok")).toBe("ok");
-    expect(aiView("unavailable")).toBe("unavailable");
-  });
-  it("anything unknown or missing is pending, never a result", () => {
-    expect(aiView(undefined)).toBe("pending");
-    expect(aiView("weird")).toBe("pending");
-  });
-});
 
 describe("boundsCentre (the keyboard way to place the pin)", () => {
   it("the middle of the visible map", () => {
@@ -36,5 +25,34 @@ describe("boundsCentre (the keyboard way to place the pin)", () => {
   });
   it("null without bounds", () => {
     expect(boundsCentre(null)).toBeNull();
+  });
+});
+
+// S7 (SPEC §5, ADR 0003, N4): what the citizen's screen says about one report, from the phone's own stored copy. A report
+// still on the phone is never shown as received; "received" needs the gateway's receipt time; only a coordinator's
+// acknowledgement says a person has seen it. No time is ever invented.
+describe("citizenStatus (the display mapping)", () => {
+  const RECEIVED = "2026-11-03T10:00:05.000Z"; // 16:00 in Dhaka
+  const saved = { state: "saved", received_at: null, rejection: null };
+
+  it("saved on this phone: says so, and never 'received', even while a send is under way", () => {
+    expect(citizenStatus(saved, false)).toEqual({ key: "cs_saved", time: null, reason: null });
+    expect(citizenStatus(saved, true)).toEqual({ key: "cs_sending", time: null, reason: null });
+  });
+  it("received: only with the server's receipt, at the receipt's time in Dhaka", () => {
+    expect(citizenStatus({ state: "gateway", received_at: RECEIVED }, false)).toEqual({ key: "cs_received", time: "16:00", reason: null });
+    expect(citizenStatus({ state: "gateway", received_at: RECEIVED }, true).key).toBe("cs_received"); // a status check is not a send
+  });
+  it("acknowledged: a coordinator has seen it; no time is invented", () => {
+    expect(citizenStatus({ state: "acknowledged", received_at: RECEIVED }, false)).toEqual({ key: "cs_acknowledged", time: null, reason: null });
+  });
+  it("refused by the server: still on the phone, with the server's reason, and it can be tried again", () => {
+    expect(citizenStatus({ ...saved, rejection: { reason: "lat: out of range", error: "invalid_report" } }, false)).toEqual({ key: "cs_refused", time: null, reason: "lat: out of range" });
+    expect(citizenStatus({ ...saved, rejection: { reason: null, error: "invalid_report" } }, false).reason).toBe("invalid_report");
+  });
+  it("anything odd is shown as still on the phone, never as further along", () => {
+    expect(citizenStatus({ state: "gateway", received_at: null }, false).key).toBe("cs_saved");
+    expect(citizenStatus({ state: "gateway", received_at: "yesterday" }, false).key).toBe("cs_saved");
+    expect(citizenStatus({ state: "teleported", received_at: RECEIVED }, false).key).toBe("cs_saved");
   });
 });
