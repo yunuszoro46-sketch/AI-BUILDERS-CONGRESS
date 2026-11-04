@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CITIZEN, SYSTEM, type Actor } from "./access";
 import { closeDb, getDb } from "./db";
-import { IncidentError, incidentOf, link, listIncidents, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
+import type { AiAssessmentProvider } from "./ai/provider";
+import { autoAssess } from "./auto-assess";
+import { IncidentError, incidentOf, link, listIncidents, recordVerifiedCount, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
 import { saveReport } from "./reports";
 import { validateReport } from "./validate";
 
@@ -217,5 +219,121 @@ describe("N2: the database itself refuses to rewrite history", () => {
     expect(() => getDb().prepare("delete from events").run()).toThrow(/append-only/);
     expect(() => getDb().prepare("update report_events set reason = 'x'").run()).toThrow(/append-only/);
     expect(() => getDb().prepare("delete from report_events").run()).toThrow(/append-only/);
+  });
+});
+
+// ---- S4: people counts and the AI-suggested priority ----------------------------------------------------------
+
+const saveWith = (id: string, people: string, situation: string, note: string) => {
+  const v = validateReport({ id, kind: "sos", device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-05T10:00:00Z", lat: 23.7691, lon: 90.3668, accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0", note, people, situation });
+  if (!v.ok) throw new Error(v.reason);
+  saveReport(getDb(), v.report);
+};
+const aiSays = (priority: string): AiAssessmentProvider => ({
+  name: "fake", model: "fake-1",
+  assess: async () => ({ incident_type: "possible_trapped_people", priority, confidence: 0.8, evidence: ["trapped"], missing_information: [], possible_related_report_ids: [], recommended_human_action: "A responder should check.", requires_human_review: true }),
+});
+const fast = { timeoutMs: 30, maxAttempts: 1, sleep: async () => {} };
+
+describe("S4: people counts", () => {
+  beforeEach(() => {
+    saveWith(R[0], "2-5", "trapped", "building fell, people trapped");
+    saveWith(R[1], "1", "trapped", "one person stuck under the stairs");
+    link(getDb(), COORD, { reportId: R[1], incidentId: incidentOf(getDb(), R[0])!, expectedFrom: incidentOf(getDb(), R[1])! });
+  });
+
+  it("the view keeps each report's count with its source, flags the conflict, and never totals them", () => {
+    const v = viewIncident(getDb(), COORD, incidentOf(getDb(), R[0])!);
+    expect(v.people).toHaveLength(1);
+    expect(v.people[0]).toMatchObject({ condition: "possibly_trapped", conflict: true, verified: null });
+    expect(v.people[0].sources.map((s) => [s.sourceId, s.min, s.max])).toEqual([[R[0], 2, 5], [R[1], 1, 1]]);
+    // the only numbers anywhere in the people view are the sources' own bounds (2, 5, 1): no 3, 6 or other derived value
+    const numbers = JSON.stringify(v.people).match(/"(min|max)":(\d+)/g) ?? [];
+    expect(numbers.sort()).toEqual(['"max":1', '"max":5', '"min":1', '"min":2']);
+  });
+
+  it("after an unlink the conflict and the people view are recomputed from the reports each incident holds now", () => {
+    const a = incidentOf(getDb(), R[0])!;
+    const b = unlink(getDb(), COORD, { reportId: R[1], expectedIncident: a });
+    expect(viewIncident(getDb(), COORD, a).people[0]).toMatchObject({ conflict: false, sources: [expect.objectContaining({ sourceId: R[0] })] });
+    expect(viewIncident(getDb(), COORD, b).people[0].sources.map((s) => s.sourceId)).toEqual([R[1]]);
+  });
+
+  it("a link that would leave a verified count behind on an emptied incident is refused (the official count must stay visible)", () => {
+    saveWith(R[2], "1", "injured", "one injured");
+    const c = incidentOf(getDb(), R[2])!;
+    recordVerifiedCount(getDb(), COORD, { incidentId: c, condition: "injured", min: 1, max: 1, note: null });
+    expect(code(() => link(getDb(), COORD, { reportId: R[2], incidentId: incidentOf(getDb(), R[0])!, expectedFrom: c }))).toBe("conflict");
+    expect(incidentOf(getDb(), R[2])).toBe(c);
+  });
+
+  it("a hazard report contributes no people count", () => {
+    const v = validateReport({ id: "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f760299", kind: "hazard", device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-05T10:00:00Z", lat: 23.7691, lon: 90.3668, accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0", hazard_type: "blocked", edge_id: "123044741-4961749682-0" });
+    if (!v.ok) throw new Error(v.reason);
+    saveReport(getDb(), v.report);
+    expect(viewIncident(getDb(), COORD, incidentOf(getDb(), v.report.id)!).people).toEqual([]);
+  });
+
+  it("a coordinator records a verified count; it is shown with name and organisation, in the history, and reports stay beside it", () => {
+    const inc = incidentOf(getDb(), R[0])!;
+    const before = snapshot();
+    recordVerifiedCount(getDb(), COORD, { incidentId: inc, condition: "possibly_trapped", min: 3, max: 3, note: "Neighbour counted three" });
+    expectPreserved(before);
+    const v = viewIncident(getDb(), COORD, inc);
+    expect(v.people[0].verified).toMatchObject({ min: 3, max: 3, username: "coord.amina", organisation: ORG, note: "Neighbour counted three" });
+    expect(v.people[0].sources).toHaveLength(2);
+    expect(v.timeline.at(-1)).toMatchObject({ type: "count_verified", username: "coord.amina", organisation: ORG, from_value: "possibly_trapped", to_value: "3" });
+  });
+
+  it.each(NOT_COORD.map((a) => [a.kind, a] as const))("%s cannot record a verified count, and nothing is written", (_k, actor) => {
+    const inc = incidentOf(getDb(), R[0])!;
+    expect(code(() => recordVerifiedCount(getDb(), actor, { incidentId: inc, condition: "possibly_trapped", min: 3, max: 3, note: null }))).toBe("forbidden");
+    expect(getDb().prepare("select count(*) c from people_counts").get()).toEqual({ c: 0 });
+  });
+
+  it("bad counts are refused: negative, fractional, max below min, absurdly large, \"0 or more\" (says nothing), unknown condition; a merged incident is a conflict", () => {
+    const inc = incidentOf(getDb(), R[0])!;
+    for (const bad of [{ min: -1, max: 1 }, { min: 1.5, max: 2 }, { min: 4, max: 3 }, { min: 1, max: 100001 }, { min: 0, max: null }]) {
+      expect(code(() => recordVerifiedCount(getDb(), COORD, { incidentId: inc, condition: "injured", ...bad, note: null })), JSON.stringify(bad)).toBe("invalid");
+    }
+    expect(code(() => recordVerifiedCount(getDb(), COORD, { incidentId: inc, condition: "dead" as never, min: 1, max: 1, note: null }))).toBe("invalid");
+    const merged = getDb().prepare("select id from incidents where status = 'merged'").get() as { id: string };
+    expect(code(() => recordVerifiedCount(getDb(), COORD, { incidentId: merged.id, condition: "injured", min: 1, max: 1, note: null }))).toBe("conflict");
+    expect(getDb().prepare("select count(*) c from people_counts").get()).toEqual({ c: 0 });
+  });
+
+  it("verified counts are history: the database refuses to change or delete them", () => {
+    recordVerifiedCount(getDb(), COORD, { incidentId: incidentOf(getDb(), R[0])!, condition: "possibly_trapped", min: 3, max: 3, note: null });
+    expect(() => getDb().prepare("update people_counts set min = 9").run()).toThrow(/append-only/);
+    expect(() => getDb().prepare("delete from people_counts").run()).toThrow(/append-only/);
+  });
+});
+
+describe("S4: AI-suggested priority vs the coordinator's", () => {
+  it("the view shows the most urgent AI priority as a suggestion; the official priority stays null until a coordinator sets it", async () => {
+    saveWith(R[0], "2-5", "trapped", "building fell");
+    saveWith(R[1], "1", "trapped", "one person stuck");
+    await autoAssess(getDb(), R[0], { provider: aiSays("medium"), run: fast, sweep: 0 });
+    await autoAssess(getDb(), R[1], { provider: aiSays("urgent"), run: fast, sweep: 0 });
+    const a = incidentOf(getDb(), R[0])!;
+    link(getDb(), COORD, { reportId: R[1], incidentId: a, expectedFrom: incidentOf(getDb(), R[1])! });
+    const v = viewIncident(getDb(), COORD, a);
+    expect(v.incident).toMatchObject({ priority: null, ai_suggested_priority: "urgent" });
+    setPriority(getDb(), COORD, { incidentId: a, priority: "low" });
+    expect(viewIncident(getDb(), COORD, a).incident).toMatchObject({ priority: "low", ai_suggested_priority: "urgent" });
+  });
+
+  it("the work list sorts by the coordinator's priority, else the AI suggestion; reopened incidents stay first", async () => {
+    for (const id of R) saveWith(id, "1", "trapped", "x");
+    await autoAssess(getDb(), R[0], { provider: aiSays("low"), run: fast, sweep: 0 });
+    await autoAssess(getDb(), R[1], { provider: aiSays("urgent"), run: fast, sweep: 0 });
+    // R[2] has no assessment: it sorts after every incident that has a priority
+    const [a, b, c] = R.map((id) => incidentOf(getDb(), id)!);
+    expect(listIncidents(getDb(), COORD).map((i) => i.id)).toEqual([b, a, c]);
+    setPriority(getDb(), COORD, { incidentId: c, priority: "high" });
+    expect(listIncidents(getDb(), COORD).map((i) => i.id)).toEqual([b, c, a]);
+    setPriority(getDb(), COORD, { incidentId: b, priority: "low" }); // the coordinator's call wins over the AI's urgent
+    // c (high) first; a (AI low) and b (coordinator low) tie on "low", and b changed most recently
+    expect(listIncidents(getDb(), COORD).map((i) => i.id)).toEqual([c, b, a]);
   });
 });

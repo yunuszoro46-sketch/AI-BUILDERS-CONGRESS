@@ -7,8 +7,9 @@ import { idOr400, opsRoute } from "@/lib/ops-http";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// S2: one incident for a coordinator: its reports (original text, never the device id or profile), each report's AI
-// assessment state (advisory, labelled as AI on screen), and the whole history with names and organisations.
+// S2/S4: one incident for a coordinator: its reports (original text, never the device id or profile), people counts per
+// source (never totalled), each report's AI assessment state (advisory, labelled as AI on screen), and the whole history
+// with names and organisations.
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   return opsRoute(req, "/api/ops/incidents/:id", false, async (actor) => {
     const { id } = await ctx.params;
@@ -24,7 +25,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         : { status: "pending" };
       return { ...r, ai };
     });
-    return json({ incident: v.incident, reports, timeline: v.timeline });
+    return json({ incident: v.incident, reports, people: v.people, timeline: v.timeline });
   });
 }
 export const POST = methodNotAllowed("GET");

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ageText } from "@/lib/incident-view";
+import { rangeLabel } from "@/lib/people";
 import { uiText } from "@/lib/strings";
 
 // S2: the coordinator's incident page (minimal). A client-fetched shell: the HTML holds no report data, everything
@@ -13,10 +14,13 @@ import { uiText } from "@/lib/strings";
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
 
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
-type Listed = { id: string; status: Status; priority: string | null; reopened: boolean; updated_at: string; report_count: number; reports: { id: string; note: string | null; received_at: string }[] };
+type Listed = { id: string; status: Status; priority: string | null; ai_suggested_priority: string | null; reopened: boolean; updated_at: string; report_count: number; reports: { id: string; note: string | null; received_at: string }[] };
 type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
 type Ev = { id: number; type: string; actor_kind: string; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string; report_id: string | null };
-type View = { incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
+type Source = { sourceId: string; min: number | null; max: number | null; at: string };
+type Verified = { min: number; max: number | null; username: string; organisation: string; at: string; note: string | null };
+type People = { condition: "possibly_trapped" | "injured" | "needs_help"; sources: Source[]; conflict: boolean; verified: Verified | null }[];
+type View = { people: People; incident: Listed & { created_at: string }; reports: { id: string; note: string | null; received_at: string; situation: string | null; people: string | null; ai: Ai }[]; timeline: Ev[] };
 
 const btn = "min-h-11 rounded-md border border-line-strong px-3 text-sm hover:bg-raised disabled:opacity-60";
 const primary = "min-h-11 rounded-md bg-action px-3 text-sm font-semibold text-action-ink disabled:opacity-60";
@@ -70,7 +74,9 @@ export default function OpsPage() {
     setBusy(true);
     setMsg(null);
     const r = await send(url, body);
-    if (!r.ok) setMsg(r.status === 409 ? t("op_conflict") : t("op_failed", { reason: r.reason }));
+    // A 409 is either a stale view (the server says "reload") or a rule refusing the action; only the first means
+    // "someone else changed it".
+    if (!r.ok) setMsg(r.status === 409 && /reload/.test(r.reason) ? t("op_conflict") : t("op_failed", { reason: r.reason }));
     await loadList();
     if (selected) await loadView(selected);
     setBusy(false);
@@ -101,7 +107,7 @@ export default function OpsPage() {
               <li key={i.id}>
                 <button type="button" aria-pressed={selected === i.id} onClick={() => setSelected(i.id)} className={`w-full rounded-md border p-2 text-left text-sm ${selected === i.id ? "border-action bg-raised" : "border-line bg-surface hover:bg-raised"}`} data-testid="ops-item">
                   <span className="font-semibold">{t(`op_status_${i.status}`)}</span>
-                  {i.priority && <span> · {i.priority}</span>}
+                  {i.priority ? <span> · {i.priority}</span> : i.ai_suggested_priority ? <span className="text-ink-muted"> · {t("op_ai_suggests", { priority: i.ai_suggested_priority })}</span> : null}
                   {i.reopened && <span className="ml-1 rounded-sm bg-warn-bg px-1 text-warn-ink">{t("op_reopened")}</span>}
                   <span className="block text-ink-muted">{noteOf(i.reports[0]?.note ?? null)}</span>
                   <span className="block text-xs text-ink-muted">#{short(i.id)} · {t("op_reports", { n: i.report_count })} · {ageText(i.updated_at, now)}</span>
@@ -118,6 +124,7 @@ export default function OpsPage() {
               <div>
                 <h2 className="text-lg font-semibold">#{short(view.incident.id)} · {t(`op_status_${view.incident.status}`)}</h2>
                 <p className="text-sm">{view.incident.priority ? `${t("op_priority")}: ${view.incident.priority}` : t("op_priority_none")}</p>
+                {view.incident.ai_suggested_priority && <p className="text-sm text-ink-muted" data-testid="ops-ai-priority">{t("op_ai_suggests", { priority: view.incident.ai_suggested_priority })}</p>}
                 {view.incident.reopened && <p className="text-sm text-warn-ink">{t("op_reopened")}</p>}
               </div>
               {msg && <p role="alert" className="rounded-md bg-danger-bg p-2 text-sm text-danger-ink" data-testid="ops-msg">{msg}</p>}
@@ -141,6 +148,40 @@ export default function OpsPage() {
                   ))}
                 </ul>
               </div>
+
+              <section aria-labelledby="ops-people-h" data-testid="ops-people">
+                <h3 id="ops-people-h" className="font-semibold">{t("op_people")}</h3>
+                <p className="text-xs text-ink-muted">{t("op_people_note")}</p>
+                {view.people.length === 0 && <p className="mt-1 text-sm">{t("op_people_none")}</p>}
+                <ul className="mt-2 space-y-2">
+                  {view.people.map((p) => (
+                    <li key={p.condition} className="rounded-md border border-line bg-surface p-2 text-sm" data-testid={`ops-people-${p.condition}`}>
+                      <p className="font-medium">
+                        {t(`op_cond_${p.condition}`)}
+                        {p.conflict && <span className="ml-2 rounded-sm bg-warn-bg px-1 text-xs text-warn-ink" data-testid="ops-conflict">{t("op_conflict_flag")}</span>}
+                      </p>
+                      <p>{p.sources.map((s) => (s.min === null ? t("op_reported_unknown", { id: short(s.sourceId) }) : t("op_reported", { count: rangeLabel(s.min, s.max), id: short(s.sourceId) }))).join(" · ")}</p>
+                      <p className={p.verified ? "font-medium" : "text-ink-muted"}>
+                        {p.verified ? t("op_verified_count", { count: rangeLabel(p.verified.min, p.verified.max), user: p.verified.username, org: p.verified.organisation, age: ageText(p.verified.at, now) }) : t("op_not_verified")}
+                      </p>
+                      {p.verified?.note && <p className="text-ink-muted">{p.verified.note}</p>}
+                    </li>
+                  ))}
+                </ul>
+                {view.incident.status !== "merged" && (
+                  <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const max = String(f.get("max") ?? "").trim(); void act(`/api/ops/incidents/${view.incident.id}/people`, { condition: f.get("condition"), min: Number(f.get("min")), max: max === "" ? null : Number(max), note: f.get("note") || null }); }} aria-label={t("op_verify_count")}>
+                    <label className="text-sm">{t("op_count_condition")}
+                      <select name="condition" className={field} defaultValue="possibly_trapped" data-testid="ops-count-condition">
+                        {(["possibly_trapped", "injured", "needs_help"] as const).map((c) => <option key={c} value={c}>{t(`op_cond_${c}`)}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-sm">{t("op_count_min")}<input name="min" type="number" min={0} max={100000} step={1} required className={`${field} w-24`} data-testid="ops-count-min" /></label>
+                    <label className="text-sm">{t("op_count_max")}<input name="max" type="number" min={0} max={100000} step={1} className={`${field} w-24`} data-testid="ops-count-max" /></label>
+                    <label className="text-sm">{t("op_count_note")}<input name="note" className={field} data-testid="ops-count-note" /></label>
+                    <button type="submit" className={btn} disabled={busy} data-testid="ops-count-save">{t("op_count_save")}</button>
+                  </form>
+                )}
+              </section>
 
               {view.incident.status !== "merged" && (
                 <form className="space-y-1" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const pick = others.find((o) => o.id === f.get("report")); if (pick) void act(`/api/ops/incidents/${view.incident.id}/link`, { report_id: pick.id, expected_from: pick.incident }); }}>
@@ -188,7 +229,7 @@ export default function OpsPage() {
                   {view.timeline.map((e) => (
                     <li key={e.id} className="border-l-2 border-line pl-2">
                       <span className="font-medium">{t(`op_ev_${e.type}`)}</span>
-                      {e.to_value && e.type !== "report_linked_in" && e.type !== "report_linked_out" && e.type !== "incident_opened" ? ` (${e.from_value ? `${e.from_value} → ` : ""}${e.to_value})` : ""}
+                      {e.type === "count_verified" && e.from_value ? ` (${t(`op_cond_${e.from_value}`)}: ${e.to_value})` : e.to_value && e.type !== "report_linked_in" && e.type !== "report_linked_out" && e.type !== "incident_opened" ? ` (${e.from_value ? `${e.from_value} → ` : ""}${e.to_value})` : ""}
                       {" · "}
                       {e.username ? `${e.username}, ${e.organisation}` : e.actor_kind === "citizen" ? t("op_citizen") : t("op_system")}
                       {" · "}

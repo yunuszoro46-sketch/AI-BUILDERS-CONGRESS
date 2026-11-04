@@ -15,7 +15,7 @@ uses QuakeShield.
 > Tickets S4–S11: top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 4 Nov 2026, after S3 (route dispositions and cleanup). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 4 Nov 2026, after S4 (people counts and conflicts). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -35,7 +35,7 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Product Direction v2 + Master Plan v8** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S4** people counts and conflicts (Thu 5 Nov). S1, S2 and S3 are built and waiting for browser confirmation. |
+| Next task | **S5** individual incident intelligence (needs the second labeller for the eval set). S1–S4 are built and waiting for browser confirmation. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
@@ -132,7 +132,7 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | S1 | Accounts, sessions, login, `Actor` kinds, simulated organisations | **built** 4 Nov, awaiting confirmation |
 | S2 | Fresh schema 7, incidents, links, lifecycles, timeline, verification | **built** 4 Nov, awaiting confirmation |
 | S3 | Every route's disposition, `/api/ops/*`, citizen sees only own status, cleanup | **built** 4 Nov, awaiting confirmation |
-| S4 | People counts per source, conflicts, coordinator-verified count, AI-suggested vs coordinator priority | Thu 5 Nov |
+| S4 | People counts per source, conflicts, coordinator-verified count, AI-suggested vs coordinator priority | **built** 4 Nov, awaiting confirmation |
 | S5 | Individual incident intelligence: uncertainty, summary, hedge-aware mock, suggestions, 30-report eval | Fri 6 – Sat 7 Nov |
 | S6 | Missions with simulated teams, `/field` | Sun 8 – Mon 9 Nov |
 | S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | Tue 10 Nov |
@@ -197,6 +197,7 @@ Every API response is JSON with `Cache-Control: no-store` and an `X-Request-Id`.
 | `GET`/`POST`/`DELETE /api/session` | coordinators, field responders | sign in (401 wrong, 429 back off), who am I, sign out; writes need an allowed `Origin` |
 | `GET /api/ops/incidents`, `GET /api/ops/incidents/:id` | coordinator | work list (reopened first); one incident with reports, AI state per report and the history |
 | `POST /api/ops/incidents/:id/link`, `/verify`, `/status`, `/priority`; `POST /api/ops/reports/:id/unlink` | coordinator | incident actions; every one states what it expects (stale → 409) |
+| `POST /api/ops/incidents/:id/people` | coordinator | S4: record a verified count `{condition, min, max (null = or more), note}`; append-only; reports' counts stay beside it |
 | `POST /api/ops/reports/:id/verify` | coordinator | report delivery state: `acknowledged` (SOS), `confirmed` / `cleared` (hazard), through `state.ts` |
 | `GET /api/ops/hazards` | coordinator | hazards per street with state and age |
 | `GET /api/quakes` | anyone | `{source: "USGS", source_url, fetched_at, stale, quakes}`; 503 `feed_unavailable` when no copy exists (never an empty list) |

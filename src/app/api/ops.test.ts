@@ -7,6 +7,7 @@ import { validateReport } from "@/lib/validate";
 import { GET as list } from "./ops/incidents/route";
 import { GET as view } from "./ops/incidents/[id]/route";
 import { POST as linkRoute } from "./ops/incidents/[id]/link/route";
+import { POST as peopleRoute } from "./ops/incidents/[id]/people/route";
 import { POST as priorityRoute } from "./ops/incidents/[id]/priority/route";
 import { POST as statusRoute } from "./ops/incidents/[id]/status/route";
 import { POST as verifyRoute } from "./ops/incidents/[id]/verify/route";
@@ -98,6 +99,34 @@ describe("/api/ops incidents", () => {
     for (const text of [listText, viewText]) {
       expect(text).not.toMatch(/device_id|9d1e7a52|Rahim|blood_group|AB-|"age"|"name"/);
     }
+  });
+
+  it("S4: a coordinator records a verified count; the view shows it beside the reports' counts; others are refused", async () => {
+    const a = incidentOf(getDb(), R[0])!;
+    expect((await peopleRoute(post("", { condition: "possibly_trapped", min: 2, max: 2 }), ctx(a))).status).toBe(401);
+    expect((await peopleRoute(post(fieldCookie, { condition: "possibly_trapped", min: 2, max: 2 }), ctx(a))).status).toBe(403);
+    expect((await peopleRoute(post(coordCookie, { condition: "possibly_trapped", min: 2, max: 2 }, "http://evil.example"), ctx(a))).status).toBe(403);
+    expect((await peopleRoute(post(coordCookie, { condition: "possibly_trapped", min: "2" }), ctx(a))).status).toBe(400);
+    expect((await peopleRoute(post(coordCookie, { condition: "possibly_trapped", min: 3, max: 1 }), ctx(a))).status).toBe(400);
+    const ok = await peopleRoute(post(coordCookie, { condition: "possibly_trapped", min: 2, max: null, note: "Two seen at the window" }), ctx(a));
+    expect(ok.status).toBe(200);
+    const v = await (await view(get(coordCookie), ctx(a))).json();
+    expect(v.people.map((p: { condition: string }) => p.condition)).toEqual(["possibly_trapped", "needs_help"]); // fixed order
+    const trapped = v.people.find((p: { condition: string }) => p.condition === "possibly_trapped");
+    expect(trapped.verified).toMatchObject({ min: 2, max: null, username: "coord.amina" });
+    expect(v.incident.ai_suggested_priority).toBeNull(); // these reports have no assessment: no suggestion, never a guess
+  });
+
+  it("S4 route input: max is required (number or null), note must be text, unknown incident 404, merged incident 409", async () => {
+    const a = incidentOf(getDb(), R[0])!;
+    const b = incidentOf(getDb(), R[1])!;
+    expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 3 }), ctx(a))).status).toBe(400);
+    expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 3, max: "4" }), ctx(a))).status).toBe(400);
+    expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 3, max: 4, note: 5 }), ctx(a))).status).toBe(400);
+    expect((await peopleRoute(post(coordCookie, { min: 3, max: 4 }), ctx(a))).status).toBe(400);
+    expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 1, max: 1 }), ctx("3f2b1c9e-5a7d-4e61-9b0a-2c8d4f769999"))).status).toBe(404);
+    await linkRoute(post(coordCookie, { report_id: R[1], expected_from: b }), ctx(a));
+    expect((await peopleRoute(post(coordCookie, { condition: "injured", min: 1, max: 1 }), ctx(b))).status).toBe(409);
   });
 
   it("409 on a stale expectation, 404 on an unknown incident, 400 on a bad body", async () => {

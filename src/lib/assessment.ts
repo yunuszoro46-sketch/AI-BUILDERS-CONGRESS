@@ -48,6 +48,9 @@ export type AssessmentInput = {
   nearby: NearbyReport[]; // only when duplicate detection is wanted; at most a handful
 };
 
+// Reports are immutable today; an edit would bump this. Kept here (no imports) so any module can read it without
+// pulling in the assessment store.
+export const REPORT_VERSION = 1;
 export const PROMPT_VERSION = "triage-v1";
 export const CONFIDENCE_FLOOR = 0.6; // below this a classification is shown as unclassified (invariant 6)
 

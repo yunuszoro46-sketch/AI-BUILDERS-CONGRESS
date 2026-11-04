@@ -83,7 +83,7 @@ describe("citizen answers (N3)", () => {
     const texts = [await (await send(A, "again")).text(), await (await status(new Request("http://x"), { params: Promise.resolve({ id: A }) })).text()];
     for (const text of texts) {
       expect(text).not.toContain(B);
-      expect(text).not.toMatch(/23\.76|90\.36|lat|lon|note|trapped|evidence|priority|incident_type|confidence/);
+      expect(text).not.toMatch(/23\.76|90\.36|lat|lon|note|trapped|evidence|priority|incident_type|confidence|people|condition|ai_suggested/);
     }
     const sub = JSON.parse(texts[0]);
     expect(Object.keys(sub).sort()).toEqual(["assessment_status", "receipt"]);

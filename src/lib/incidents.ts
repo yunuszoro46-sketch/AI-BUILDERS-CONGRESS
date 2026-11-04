@@ -11,6 +11,8 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { Actor } from "./access";
+import { REPORT_VERSION, type Priority } from "./assessment";
+import { CONDITIONS, conditionOf, peopleView, PRIORITY_RANK, rangeLabel, rangeOf, suggestedPriority, type Condition, type ConditionView, type PeopleSource, type VerifiedCount } from "./people";
 
 export const INCIDENT_STATUSES = ["open", "verified", "dismissed", "in_response", "resolved", "closed", "merged"] as const;
 export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
@@ -20,6 +22,8 @@ export type EventType =
   | "report_received" | "assessment_generated" | "assessment_unavailable"
   | "incident_opened" | "report_linked_in" | "report_linked_out" | "merged" | "reopened"
   | "verified" | "status_changed" | "priority_set";
+// What the history shows: every stored event type, plus verified counts, which live in their own table (S4).
+export type TimelineType = EventType | "count_verified";
 
 const NOTE_MAX = 1000;
 
@@ -126,7 +130,11 @@ export function link(db: Database.Database, actor: Actor, input: { reportId: str
     if (from !== input.expectedFrom) throw new IncidentError("conflict", "the report has moved since you looked; reload");
     if (from === target.id) throw new IncidentError("conflict", "the report is already in that incident");
     if (target.status === "merged") throw new IncidentError("conflict", "that incident was merged into another one");
-    // S6 adds: refuse when the source incident would be emptied while it still has missions or observations.
+    // An incident about to be emptied must not take an official count with it into "merged", where nobody looks (S4).
+    // S6 adds the same refusal for missions and observations.
+    if (reportCount(db, from) === 1 && db.prepare("select 1 from people_counts where incident_id = ? limit 1").get(from)) {
+      throw new IncidentError("conflict", "that report's incident has a verified count; record it on the other incident first, or keep them separate");
+    }
     const at = new Date().toISOString();
     db.prepare("update report_links set incident_id = ?, linked_at = ? where report_id = ?").run(target.id, at, input.reportId);
     record(db, { incidentId: from, reportId: input.reportId, type: "report_linked_out", actor: coord, from, to: target.id, at });
@@ -216,16 +224,58 @@ export function setPriority(db: Database.Database, actor: Actor, input: { incide
   })();
 }
 
+// S4: a coordinator records the official count for one condition. It never replaces or edits what reports said: those
+// stay beside it. Append-only: a correction is a new row, the latest is shown, all are history.
+const COUNT_MAX = 100000;
+export function recordVerifiedCount(db: Database.Database, actor: Actor, input: { incidentId: string; condition: Condition; min: number; max: number | null; note: string | null }): void {
+  const coord = requireCoordinator(actor);
+  if (!(CONDITIONS as readonly string[]).includes(input.condition)) throw new IncidentError("invalid", `condition: one of ${CONDITIONS.join(", ")}`);
+  const whole = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= COUNT_MAX;
+  if (!whole(input.min)) throw new IncidentError("invalid", `min: a whole number from 0 to ${COUNT_MAX}`);
+  if (input.max !== null && (!whole(input.max) || input.max < input.min)) throw new IncidentError("invalid", "max: empty (\"or more\") or a whole number not below min");
+  if (input.min === 0 && input.max === null) throw new IncidentError("invalid", "\"0 or more\" says nothing; give a number or a range");
+  const note = cleanNote(input.note);
+  db.transaction(() => {
+    const row = loadIncident(db, input.incidentId);
+    if (row.status === "merged") throw new IncidentError("conflict", "that incident was merged into another one");
+    const at = new Date().toISOString();
+    db.prepare("insert into people_counts (incident_id, condition, min, max, note, user_id, username, organisation, at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      row.id, input.condition, input.min, input.max, note || null, coord.userId, coord.username, coord.organisation, at,
+    );
+    db.prepare("update incidents set reopened = 0, updated_at = ? where id = ?").run(at, row.id);
+  })();
+}
+
 // ---- views (coordinator only) -----------------------------------------------------------------------------------
 
-export type TimelineEvent = { id: number; type: EventType; incident_id: string | null; report_id: string | null; actor_kind: Actor["kind"]; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string };
-export type IncidentSummary = { id: string; status: IncidentStatus; priority: IncidentPriority | null; reopened: boolean; created_at: string; updated_at: string; report_count: number };
+export type TimelineEvent = { id: number; type: TimelineType; incident_id: string | null; report_id: string | null; actor_kind: Actor["kind"]; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string };
+export type IncidentSummary = { id: string; status: IncidentStatus; priority: IncidentPriority | null; ai_suggested_priority: IncidentPriority | null; reopened: boolean; created_at: string; updated_at: string; report_count: number };
 export type ListedIncident = IncidentSummary & { reports: { id: string; note: string | null; received_at: string }[] };
 export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en" };
 
-const summary = (r: IncidentRow, count: number): IncidentSummary => ({ id: r.id, status: r.status, priority: r.priority, reopened: r.reopened === 1, created_at: r.created_at, updated_at: r.updated_at, report_count: count });
+// The AI's advisory priority for an incident (S4): the most urgent usable AI priority among the reports it holds now.
+function aiSuggested(db: Database.Database, incidentId: string): IncidentPriority | null {
+  const rows = db
+    .prepare("select a.priority from report_links l join assessments a on a.report_id = l.report_id and a.report_version = ? where l.incident_id = ? and a.status = 'ok'")
+    .all(REPORT_VERSION, incidentId) as { priority: Priority }[];
+  return suggestedPriority(rows.map((r) => r.priority));
+}
 
-export function viewIncident(db: Database.Database, actor: Actor, incidentId: string) {
+const summary = (db: Database.Database, r: IncidentRow, count: number): IncidentSummary => ({ id: r.id, status: r.status, priority: r.priority, ai_suggested_priority: aiSuggested(db, r.id), reopened: r.reopened === 1, created_at: r.created_at, updated_at: r.updated_at, report_count: count });
+
+type PeopleRow = { condition: Condition; min: number; max: number | null; note: string | null; username: string; organisation: string; at: string; id: number };
+
+// People counts for one incident: each report's own count (read from the report, so it cannot drift), and the
+// coordinator-verified counts. Never totalled (people.ts).
+function peopleOf(reports: IncidentReport[], verified: PeopleRow[]): ConditionView[] {
+  const sources: PeopleSource[] = reports
+    .filter((r) => r.kind === "sos")
+    .map((r) => ({ kind: "report", sourceId: r.id, condition: conditionOf(r.situation), ...rangeOf(r.people), at: r.received_at }));
+  const checks: VerifiedCount[] = verified.map((v) => ({ condition: v.condition, min: v.min, max: v.max, username: v.username, organisation: v.organisation, at: v.at, note: v.note }));
+  return peopleView(sources, checks);
+}
+
+export function viewIncident(db: Database.Database, actor: Actor, incidentId: string): { incident: IncidentSummary; reports: IncidentReport[]; people: ConditionView[]; timeline: TimelineEvent[] } {
   requireCoordinator(actor);
   const row = loadIncident(db, incidentId);
   const reports = db
@@ -243,10 +293,20 @@ export function viewIncident(db: Database.Database, actor: Actor, incidentId: st
        order by id`,
     )
     .all(incidentId, incidentId) as TimelineEvent[];
-  return { incident: summary(row, reports.length), reports, timeline };
+  const verified = db.prepare("select id, condition, min, max, note, username, organisation, at from people_counts where incident_id = ? order by id").all(incidentId) as PeopleRow[];
+  // Verified counts are part of the history; they live in their own append-only table, so they are merged in by time.
+  const counted: TimelineEvent[] = verified.map((v) => ({
+    id: -v.id, type: "count_verified", incident_id: incidentId, report_id: null, actor_kind: "coordinator", username: v.username, organisation: v.organisation,
+    from_value: v.condition, to_value: rangeLabel(v.min, v.max), note: v.note, at: v.at,
+  }));
+  // By time; at the same millisecond, stored events before counts, and each kind in its own insertion order (the two
+  // id sequences are unrelated, so they are never compared with each other).
+  const merged = [...timeline, ...counted].sort((a, b) => a.at.localeCompare(b.at) || Number(a.id < 0) - Number(b.id < 0) || Math.abs(a.id) - Math.abs(b.id));
+  return { incident: summary(db, row, reports.length), reports, people: peopleOf(reports, verified), timeline: merged };
 }
 
-// The work list: every incident except merged ones. Reopened incidents first, then the most recently changed.
+// The work list: every incident except merged ones. Reopened incidents first, then by the coordinator's priority, else
+// the AI's suggestion (S4), then the most recently changed. An incident with neither priority comes last.
 export function listIncidents(db: Database.Database, actor: Actor): ListedIncident[] {
   requireCoordinator(actor);
   const rows = db
@@ -256,5 +316,8 @@ export function listIncidents(db: Database.Database, actor: Actor): ListedIncide
     )
     .all() as (IncidentRow & { report_count: number })[];
   const reportsOf = db.prepare("select r.id, r.note, r.received_at from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid");
-  return rows.map((r) => ({ ...summary(r, r.report_count), reports: reportsOf.all(r.id) as ListedIncident["reports"] }));
+  const rank = (i: IncidentSummary) => { const p = i.priority ?? i.ai_suggested_priority; return p ? PRIORITY_RANK[p] : -1; };
+  const listed = rows.map((r) => ({ ...summary(db, r, r.report_count), reports: reportsOf.all(r.id) as ListedIncident["reports"] }));
+  // Array.prototype.sort is stable: inside one rank the SQL order (reopened, most recently changed) is kept.
+  return listed.sort((a, b) => Number(b.reopened) - Number(a.reopened) || rank(b) - rank(a));
 }

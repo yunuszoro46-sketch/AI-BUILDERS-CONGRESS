@@ -10,8 +10,28 @@ Product: `docs/PRODUCT-DIRECTION-v2.md`. Plan: Master Plan v8 (top of `docs/MAST
 feature freeze **Tue 17 Nov 18:00**; Wed 18 – Thu 19 Nov stabilization only. S0–S3 below are done; the old S4–S10 text
 below is replaced by these tickets:
 
-- [ ] **S4 People counts and conflicts (Thu 5 Nov).** Per-source counts (reports now; coordinator-verified count), conflicts flagged, never added; AI-suggested vs coordinator priority (SPEC §9).
+- [x] **S4 People counts and conflicts (built 4 Nov).** Per-source counts (reports now; coordinator-verified count), conflicts flagged, never added; AI-suggested vs coordinator priority (SPEC §9).
   Done when: tests prove no sum or difference is ever produced, non-overlapping report ranges are a conflict, only a coordinator records a verified count (N1) and history is kept (N2), and the work list sorts by coordinator priority, else AI-suggested; in the browser `/ops` shows "2–5 possibly trapped (report …) · 1 (report …) · conflict" and a verified count with name and organisation.
+  **Built 4 Nov 2026, awaiting browser confirmation.**
+  - `src/lib/people.ts` (pure: ranges, conditions, conflict, per-condition view, AI-suggested priority).
+  - `people_counts` table: append-only, additive in schema 7; report counts are read from the reports themselves.
+  - `incidents.ts`: `recordVerifiedCount` (coordinator only); the view gains `people` and `ai_suggested_priority`, and verified counts appear in the history; the list sorts by coordinator priority, else the AI suggestion.
+  - `POST /api/ops/incidents/:id/people`; a People section on `/ops`.
+  - Tests: `people.test.ts` (11), 9 in `incidents.test.ts`, 1 in `api/ops.test.ts`.
+  - Browser (production build, 1280 and 390 px): "2–5 reported · 1 reported · Reports disagree", "AI suggests: urgent (advisory)", verified count with name and organisation, invalid range refused, no total anywhere.
+  - **Independent review fixes:**
+    - Deterministic history order at the same millisecond.
+    - A link that would empty an incident holding a verified count is refused (409 with the reason), so the official count stays visible.
+    - `max` is required on the route (null means "or more"); "0 or more" and a non-text note are refused.
+    - The AI suggestion uses the current report version only.
+    - Shared `rangeLabel` and `PRIORITY_RANK`; a separate `TimelineType`.
+    - "number not given" wording; condition names in the history.
+    - Rule refusals are shown with their reason instead of "someone changed it".
+    - Stronger tests: no derived number at all, recompute after unlink, hazard reports, route input, citizen answers carry no people data.
+  - **Regression caught by the two-process tests and fixed:** a new import pulled a JSON file into plain-Node children. `REPORT_VERSION` moved to `assessment.ts`, which also removed an import cycle.
+  - **Not changed:**
+    - Recording a count clears the "reopened" flag, like every other coordinator action.
+    - The work list runs two small queries per incident: fine at demo scale, revisit in S8.
 - [ ] **S5 Individual incident intelligence (Fri 6 – Sat 7 Nov).** As the old S5 below. Needs the second labeller first.
 - [ ] **S6 Missions + `/field` (Sun 8 – Mon 9 Nov).** As the old S6 below; mission and observation counts feed S4's sources.
 - [ ] **S7 Citizen flow (Tue 10 Nov).** As the old S7 below; chip wording ("verifier") to be approved here.

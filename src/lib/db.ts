@@ -81,6 +81,29 @@ create trigger events_no_delete before delete on events
 begin select raise(abort, 'events is append-only'); end;
 `;
 
+// People counts verified by a coordinator (schema 7, S4; SPEC §9). Additive with `if not exists`, like ACCESS, while no
+// real data exists. Append-only: a later verification is a new row; the view shows the latest and the history keeps all.
+// Report-sourced counts are not stored here: they are read from the report itself, so they can never drift from it.
+const PEOPLE = `
+create table if not exists people_counts (
+  id           integer primary key autoincrement,
+  incident_id  text not null references incidents (id),
+  condition    text not null check (condition in ('possibly_trapped', 'injured', 'needs_help')),
+  min          integer not null check (min >= 0 and min <= 100000),
+  max          integer check (max is null or (max >= min and max <= 100000)),
+  note         text check (note is null or length(note) <= 1000),
+  user_id      text not null,
+  username     text not null,
+  organisation text not null,
+  at           text not null
+);
+create index if not exists people_counts_incident on people_counts (incident_id, id);
+create trigger if not exists people_counts_no_update before update on people_counts
+begin select raise(abort, 'people_counts is append-only'); end;
+create trigger if not exists people_counts_no_delete before delete on people_counts
+begin select raise(abort, 'people_counts is append-only'); end;
+`;
+
 const SCHEMA = `
 create table reports (
   id               text primary key,
@@ -164,7 +187,7 @@ create table assessments (
   primary key (report_id, report_version),
   check (status = 'ok' or failure_reason is not null)
 );
-` + INCIDENTS + ACCESS;
+` + INCIDENTS + ACCESS + PEOPLE;
 
 export class DbError extends Error {
   constructor(
@@ -242,6 +265,7 @@ export function getDb(): Database.Database {
     db.pragma("foreign_keys = ON");
     if (plan === "create") createSchema(db);
     db.exec(ACCESS); // idempotent; see ACCESS above
+    db.exec(PEOPLE); // idempotent; see PEOPLE above
   } catch (err) {
     db.close();
     throw err;

@@ -216,4 +216,5 @@ The v7 roadmap is kept in git history (commit ad8a3f3).
 - **Mapping from a report:**
   - The people bucket becomes a range: `1` → 1; `2-5` → 2–5; `6+` → 6 or more; none → unknown.
   - The situation becomes a condition: `trapped` → possibly trapped; `injured` and `medical` → injured; anything else → needs help.
+- **Linking:** a link that would empty an incident holding a verified count is refused (409), so the official count never disappears into a merged incident.
 - **AI-suggested priority:** the most urgent AI priority among the incident's reports with a usable assessment, so a conflict keeps the more urgent one. It is shown as "AI suggested" and sorts the work list until a coordinator sets the official priority.

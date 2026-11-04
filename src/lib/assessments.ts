@@ -7,14 +7,14 @@
 // To extend: a changed report becomes a new report_version; nothing else here needs to change.
 
 import type Database from "better-sqlite3";
-import { unavailableAssessment, type AssessmentInput, type IncidentAssessment, type NearbyReport } from "./assessment";
+import { REPORT_VERSION, unavailableAssessment, type AssessmentInput, type IncidentAssessment, type NearbyReport } from "./assessment";
 import type { AiAssessmentProvider, RunDeps } from "./ai/provider";
 import { runAssessment } from "./ai/provider";
 import { SYSTEM } from "./access";
 import { recordReportEvent } from "./incidents";
 import { distanceM } from "./ward";
 
-export const REPORT_VERSION = 1; // reports are immutable today; an edit would bump this
+export { REPORT_VERSION } from "./assessment";
 export const MAX_TOTAL_ATTEMPTS = 3; // provider attempts across calls for one report version, then stop
 export const DEFAULT_MAX_PER_MINUTE = 20; // demo throttle on real provider calls
 const NEARBY_RADIUS_M = 300;
