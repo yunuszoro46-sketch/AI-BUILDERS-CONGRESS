@@ -77,7 +77,7 @@ describe("assessReport", () => {
     if (r.kind !== "stored") return;
     expect(r.cached).toBe(false);
     expect(r.stored).toMatchObject({
-      report_id: ID(1), report_version: 1, status: "ok", provider: "mock", model: "mock-keyword-1", prompt_version: "triage-v1",
+      report_id: ID(1), report_version: 1, status: "ok", provider: "mock", model: "mock-keyword-2", prompt_version: "triage-v2",
       failure_reason: null, attempts_total: 1, created_at: NOW.toISOString(), assessed_at: NOW.toISOString(),
     });
     expect(r.stored.assessment).toMatchObject({ incident_type: "building_damage", requires_human_review: true });
@@ -124,8 +124,8 @@ describe("assessReport", () => {
   });
 
   it("a low-confidence answer is stored as unclassified, status ok", async () => {
-    insert(sos(1, { note: "x" }));
-    const weak: AiAssessmentProvider = { name: "fake", model: "f1", assess: async () => ({ incident_type: "fire", priority: "urgent", confidence: 0.2, evidence: ["smoke"], missing_information: [], possible_related_report_ids: [], recommended_human_action: "Human review required", requires_human_review: true }) };
+    insert(sos(1, { note: "smoke from somewhere" }));
+    const weak: AiAssessmentProvider = { name: "fake", model: "f1", assess: async () => ({ incident_type: "fire", priority: "urgent", confidence: 0.2, evidence: ["smoke"], missing_information: [], possible_related_report_ids: [], recommended_human_action: "Human review required", uncertainty: [], summary: "A short summary.", requires_human_review: true }) };
     const r = await assessReport(getDb(), ID(1), { provider: weak, ...clock, run: fastRun });
     expect(r.kind === "stored" && r.stored.status).toBe("ok");
     expect(r.kind === "stored" && r.stored.assessment).toMatchObject({ incident_type: "unclassified", priority: "unknown" });

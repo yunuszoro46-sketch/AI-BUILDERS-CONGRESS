@@ -231,7 +231,8 @@ const saveWith = (id: string, people: string, situation: string, note: string) =
 };
 const aiSays = (priority: string): AiAssessmentProvider => ({
   name: "fake", model: "fake-1",
-  assess: async () => ({ incident_type: "possible_trapped_people", priority, confidence: 0.8, evidence: ["trapped"], missing_information: [], possible_related_report_ids: [], recommended_human_action: "A responder should check.", requires_human_review: true }),
+  // evidence quotes the report's own text (S5: anything else is refused as evidence_not_in_report)
+  assess: async (input) => ({ incident_type: "possible_trapped_people", priority, confidence: 0.8, evidence: [String(input.text).slice(0, 8)], missing_information: [], possible_related_report_ids: [], recommended_human_action: "A responder should check.", uncertainty: [], summary: "A short summary.", requires_human_review: true }),
 });
 const fast = { timeoutMs: 30, maxAttempts: 1, sleep: async () => {} };
 

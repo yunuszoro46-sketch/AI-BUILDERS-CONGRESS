@@ -88,7 +88,8 @@ export async function runAssessment(provider: AiAssessmentProvider, input: Asses
       });
       const raw = await Promise.race([Promise.resolve().then(() => provider.assess(input, { signal: abort.signal })), timeout]);
       clearTimeout(timer);
-      const checked = validateAssessment(raw, { ownReportId: input.report_id, knownReportIds: known });
+      // reportText: every evidence item must quote this report's own words (S5; blocks cross-report injection).
+      const checked = validateAssessment(raw, { ownReportId: input.report_id, knownReportIds: known, reportText: input.text });
       // A wrong answer is not retried: the same prompt would cost the same tokens to be wrong again.
       if (!checked.ok) return finish("unavailable", unavailableAssessment(), attempts, `invalid_output:${checked.reason}`);
       return finish("ok", applyConfidenceFloor(checked.assessment), attempts, null);
@@ -124,7 +125,9 @@ export const SYSTEM_PROMPT =
   "priority (urgent, high, medium, low or unknown), confidence (a number from 0 to 1), " +
   "evidence (short phrases taken from the report), missing_information (what a reviewer still needs), " +
   "possible_related_report_ids (only ids listed in nearby_reports), recommended_human_action (one short sentence), " +
-  "requires_human_review (always true).";
+  "uncertainty (short phrases: what is unclear or what the reporter was unsure about), " +
+  "summary (one neutral sentence, never stating anything as confirmed), requires_human_review (always true). " +
+  "Every evidence item must be an exact quote from report_text, never from a nearby report.";
 
 const clip = (text: string, max: number) => [...text].slice(0, max).join("");
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;

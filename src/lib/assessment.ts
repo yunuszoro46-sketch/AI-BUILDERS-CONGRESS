@@ -29,6 +29,8 @@ export type IncidentAssessment = {
   missing_information: string[];
   possible_related_report_ids: string[]; // suggestions only; reports are never merged automatically
   recommended_human_action: string;
+  uncertainty: string[]; // S5: what the report leaves uncertain or the reporter was unsure about, in plain words
+  summary: string; // S5: one sentence a coordinator can read first; empty only when unclassified
   requires_human_review: true;
 };
 
@@ -51,7 +53,7 @@ export type AssessmentInput = {
 // Reports are immutable today; an edit would bump this. Kept here (no imports) so any module can read it without
 // pulling in the assessment store.
 export const REPORT_VERSION = 1;
-export const PROMPT_VERSION = "triage-v1";
+export const PROMPT_VERSION = "triage-v2"; // v2 (S5): adds uncertainty and summary
 export const CONFIDENCE_FLOOR = 0.6; // below this a classification is shown as unclassified (invariant 6)
 
 export const SAFE_FALLBACK: Readonly<IncidentAssessment> = Object.freeze({
@@ -62,6 +64,8 @@ export const SAFE_FALLBACK: Readonly<IncidentAssessment> = Object.freeze({
   missing_information: Object.freeze(["AI assessment unavailable"]) as unknown as string[],
   possible_related_report_ids: Object.freeze([]) as unknown as string[],
   recommended_human_action: "Human review required",
+  uncertainty: Object.freeze([]) as unknown as string[],
+  summary: "",
   requires_human_review: true,
 });
 
@@ -121,7 +125,11 @@ export function findUnsafeClaim(text: string): string | null {
 // ---- validation -----------------------------------------------------------------------------------------------
 
 export type ValidationOutcome = { ok: true; assessment: IncidentAssessment } | { ok: false; reason: string };
-export type ValidationContext = { ownReportId: string; knownReportIds: ReadonlySet<string> };
+// reportText (S5): when given, every evidence item must be a quote from it, so a model cannot pass off words from another
+// report (cross-report injection) or its own paraphrase as what the reporter said.
+export type ValidationContext = { ownReportId: string; knownReportIds: ReadonlySet<string>; reportText?: string | null };
+const MAX_SUMMARY = 300;
+const normal = (t: string) => t.toLocaleLowerCase().replace(/\s+/g, " ").trim();
 
 const isOneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
 const fail = (reason: string): ValidationOutcome => ({ ok: false, reason });
@@ -159,7 +167,17 @@ export function validateAssessment(raw: unknown, ctx: ValidationContext): Valida
   const action = o.recommended_human_action;
   if (typeof action !== "string" || action.trim() === "" || [...action].length > MAX_TEXT) return fail("invalid_recommended_action");
 
-  for (const text of [...o.evidence, ...o.missing_information, action]) if (findUnsafeClaim(text)) return fail("unsafe_claim");
+  if (!Array.isArray(o.uncertainty) || !(o.uncertainty.length === 0 || shortTexts(o.uncertainty))) return fail("invalid_uncertainty");
+  const summary = o.summary;
+  if (typeof summary !== "string" || [...summary].length > MAX_SUMMARY) return fail("invalid_summary");
+  if (summary.trim() === "" && o.incident_type !== "unclassified") return fail("invalid_summary");
+
+  for (const text of [...o.evidence, ...o.missing_information, ...(o.uncertainty as string[]), summary, action]) if (findUnsafeClaim(text)) return fail("unsafe_claim");
+
+  if (ctx.reportText !== undefined) {
+    const source = normal(ctx.reportText ?? "");
+    if ((o.evidence as string[]).some((e) => !source.includes(normal(e)))) return fail("evidence_not_in_report");
+  }
 
   return {
     ok: true,
@@ -171,6 +189,8 @@ export function validateAssessment(raw: unknown, ctx: ValidationContext): Valida
       missing_information: [...o.missing_information],
       possible_related_report_ids: related,
       recommended_human_action: action,
+      uncertainty: [...(o.uncertainty as string[])],
+      summary,
       requires_human_review: true,
     },
   };

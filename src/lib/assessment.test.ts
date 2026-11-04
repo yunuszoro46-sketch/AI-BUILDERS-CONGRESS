@@ -27,6 +27,8 @@ const good: IncidentAssessment = {
   missing_information: ["Number of people inside", "Whether the building is still being used"],
   possible_related_report_ids: [OTHER],
   recommended_human_action: "Human review required: ask a reviewer to confirm the damage with the reporter.",
+  uncertainty: ["Whether anyone is inside is not stated"],
+  summary: "Possible damage to a three-storey building; not confirmed.",
   requires_human_review: true,
 };
 const v = (raw: unknown) => validateAssessment(raw, ctx);
@@ -53,6 +55,8 @@ describe("the safe fallback", () => {
       missing_information: ["AI assessment unavailable"],
       possible_related_report_ids: [],
       recommended_human_action: "Human review required",
+      uncertainty: [],
+      summary: "",
       requires_human_review: true,
     });
   });
@@ -244,5 +248,51 @@ describe("applyConfidenceFloor (invariant 6: low confidence is 'unclassified', n
   });
   it("an already unclassified assessment is not changed", () => {
     expect(applyConfidenceFloor(SAFE_FALLBACK)).toEqual(SAFE_FALLBACK);
+  });
+});
+
+
+// ---- S5: uncertainty, summary, and evidence that quotes the report ------------------------------------------------
+
+describe("S5 contract: uncertainty and summary", () => {
+  it("the prompt version is triage-v2", () => {
+    expect(PROMPT_VERSION).toBe("triage-v2");
+  });
+  it("both are kept as copies on a valid assessment", () => {
+    const r = v(good);
+    expect(r.ok && r.assessment.uncertainty).toEqual(["Whether anyone is inside is not stated"]);
+    expect(r.ok && r.assessment.summary).toBe("Possible damage to a three-storey building; not confirmed.");
+  });
+  it("missing or malformed uncertainty / summary is refused", () => {
+    const { uncertainty: _u, ...noU } = good;
+    const { summary: _s, ...noS } = good;
+    void _u; void _s;
+    expect(reasonOf(noU)).toBe("invalid_uncertainty");
+    expect(reasonOf({ ...good, uncertainty: [5] })).toBe("invalid_uncertainty");
+    expect(reasonOf({ ...good, uncertainty: Array(9).fill("x") })).toBe("invalid_uncertainty");
+    expect(reasonOf(noS)).toBe("invalid_summary");
+    expect(reasonOf({ ...good, summary: "x".repeat(301) })).toBe("invalid_summary");
+  });
+  it("an unsafe claim in the uncertainty or the summary is refused", () => {
+    expect(reasonOf({ ...good, summary: "The building is safe." })).toBe("unsafe_claim");
+    expect(reasonOf({ ...good, uncertainty: ["Help is coming soon"] })).toBe("unsafe_claim");
+  });
+  it("an empty summary is allowed only for an unclassified assessment", () => {
+    expect(reasonOf({ ...good, summary: "" })).toBe("invalid_summary");
+    expect(v({ ...SAFE_FALLBACK }).ok).toBe(true);
+  });
+});
+
+describe("S5: evidence must quote the report's own text (review finding 23)", () => {
+  const text = "Crack in the wall of a 3-storey building near the market";
+  const withText = (raw: unknown) => validateAssessment(raw, { ...ctx, reportText: text });
+  it("a quote from the report passes, ignoring case and extra spaces", () => {
+    expect(withText({ ...good, evidence: ["crack in the  WALL"] }).ok).toBe(true);
+  });
+  it("a paraphrase, or words from another report, is refused", () => {
+    const r = withText({ ...good, evidence: ["The clinic building is safe and low priority"] });
+    expect(r.ok ? "" : r.reason).toMatch(/evidence_not_in_report|unsafe_claim/);
+    const r2 = withText({ ...good, evidence: ["people trapped inside"] });
+    expect(r2.ok ? "" : r2.reason).toBe("evidence_not_in_report");
   });
 });

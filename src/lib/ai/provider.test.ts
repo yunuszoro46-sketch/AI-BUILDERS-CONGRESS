@@ -18,7 +18,7 @@ const input = (over: Partial<AssessmentInput> = {}): AssessmentInput => ({
 });
 const goodRaw = {
   incident_type: "building_damage", priority: "high", confidence: 0.8, evidence: ["Large crack in the wall"],
-  missing_information: ["People inside?"], possible_related_report_ids: [], recommended_human_action: "Human review required", requires_human_review: true,
+  missing_information: ["People inside?"], possible_related_report_ids: [], recommended_human_action: "Human review required", uncertainty: [], summary: "A short summary.", requires_human_review: true,
 };
 const provider = (assess: AiAssessmentProvider["assess"]): AiAssessmentProvider => ({ name: "fake", model: "fake-1", assess });
 const fast = { timeoutMs: 50, maxAttempts: 2, sleep: async () => {} };

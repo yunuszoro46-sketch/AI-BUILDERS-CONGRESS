@@ -19,7 +19,7 @@ const save = (id = ID) => {
 };
 const goodRaw = {
   incident_type: "building_damage", priority: "high", confidence: 0.8, evidence: ["wall cracked"],
-  missing_information: ["How many floors?"], possible_related_report_ids: [], recommended_human_action: "A responder should check the building.", requires_human_review: true,
+  missing_information: ["How many floors?"], possible_related_report_ids: [], recommended_human_action: "A responder should check the building.", uncertainty: [], summary: "A short summary.", requires_human_review: true,
 };
 const provider = (assess: AiAssessmentProvider["assess"]): AiAssessmentProvider => ({ name: "fake", model: "fake-1", assess });
 const fast = { timeoutMs: 30, maxAttempts: 2, sleep: async () => {} };
@@ -42,7 +42,7 @@ describe("autoAssess: success", () => {
     expect(st.status).toBe("ok");
     if (st.status !== "ok") return;
     expect(st.stored.report_version).toBe(1);
-    expect(st.stored.assessment).toMatchObject({ priority: "high", evidence: ["wall cracked"], missing_information: ["How many floors?"], requires_human_review: true });
+    expect(st.stored.assessment).toMatchObject({ priority: "high", evidence: ["wall cracked"], missing_information: ["How many floors?"], uncertainty: [], summary: "A short summary.", requires_human_review: true });
     expect(events().map((e) => e.type)).toEqual(["report_received", "assessment_generated"]);
     // the save is untouched: same receipt, same report fields
     expect(save()).toBe(receipt);

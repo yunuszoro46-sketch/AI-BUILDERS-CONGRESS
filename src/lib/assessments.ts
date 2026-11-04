@@ -76,7 +76,7 @@ export function buildInput(db: Database.Database, reportId: string, now: Date): 
   };
 }
 
-type Row = Omit<StoredAssessment, "assessment"> & { incident_type: IncidentAssessment["incident_type"]; priority: IncidentAssessment["priority"]; confidence: number; evidence: string; missing_information: string; possible_related_report_ids: string; recommended_human_action: string };
+type Row = Omit<StoredAssessment, "assessment"> & { incident_type: IncidentAssessment["incident_type"]; priority: IncidentAssessment["priority"]; confidence: number; evidence: string; missing_information: string; possible_related_report_ids: string; recommended_human_action: string; uncertainty: string; summary: string };
 
 export function getAssessment(db: Database.Database, reportId: string, version = REPORT_VERSION): StoredAssessment | null {
   const row = db.prepare("select * from assessments where report_id = ? and report_version = ?").get(reportId, version) as Row | undefined;
@@ -93,6 +93,8 @@ export function getAssessment(db: Database.Database, reportId: string, version =
       missing_information: JSON.parse(row.missing_information),
       possible_related_report_ids: JSON.parse(row.possible_related_report_ids),
       recommended_human_action: row.recommended_human_action,
+      uncertainty: JSON.parse(row.uncertainty),
+      summary: row.summary,
       requires_human_review: true,
     },
     provider: row.provider,
@@ -111,16 +113,17 @@ function save(db: Database.Database, s: StoredAssessment): void {
   db.prepare(
     `insert into assessments (report_id, report_version, status, incident_type, priority, confidence, evidence, missing_information,
        possible_related_report_ids, recommended_human_action, requires_human_review, provider, model, prompt_version, failure_reason,
-       attempts_total, latency_ms, created_at, assessed_at)
+       attempts_total, latency_ms, created_at, assessed_at, uncertainty, summary)
      values (@report_id, @report_version, @status, @incident_type, @priority, @confidence, @evidence, @missing_information,
        @possible_related_report_ids, @recommended_human_action, 1, @provider, @model, @prompt_version, @failure_reason,
-       @attempts_total, @latency_ms, @created_at, @assessed_at)
+       @attempts_total, @latency_ms, @created_at, @assessed_at, @uncertainty, @summary)
      on conflict (report_id, report_version) do update set
        status = excluded.status, incident_type = excluded.incident_type, priority = excluded.priority, confidence = excluded.confidence,
        evidence = excluded.evidence, missing_information = excluded.missing_information,
        possible_related_report_ids = excluded.possible_related_report_ids, recommended_human_action = excluded.recommended_human_action,
        provider = excluded.provider, model = excluded.model, prompt_version = excluded.prompt_version, failure_reason = excluded.failure_reason,
-       attempts_total = excluded.attempts_total, latency_ms = excluded.latency_ms, assessed_at = excluded.assessed_at
+       attempts_total = excluded.attempts_total, latency_ms = excluded.latency_ms, assessed_at = excluded.assessed_at,
+       uncertainty = excluded.uncertainty, summary = excluded.summary
      where assessments.status != 'ok'`,
   ).run({
     report_id: s.report_id,
@@ -133,6 +136,8 @@ function save(db: Database.Database, s: StoredAssessment): void {
     missing_information: JSON.stringify(a.missing_information),
     possible_related_report_ids: JSON.stringify(a.possible_related_report_ids),
     recommended_human_action: a.recommended_human_action,
+    uncertainty: JSON.stringify(a.uncertainty),
+    summary: a.summary,
     provider: s.provider,
     model: s.model,
     prompt_version: s.prompt_version,
