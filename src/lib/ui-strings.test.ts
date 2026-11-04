@@ -32,16 +32,11 @@ describe("uiText", () => {
     }
   });
 
-  it("the map labels exist (the SOS and Route buttons were removed, 3 Nov 2026)", () => {
-    for (const k of ["nav_report", "nav_incidents", "nav_map", "low_accuracy", "no_fix", "manual_pin", "manual_pin_hint", "clear_pin"]) {
+  it("the map's own labels exist", () => {
+    // S3: the phone-era map labels (nav, low-accuracy banner, manual pin) were removed; no screen shows them any more.
+    for (const k of ["map_loading", "map_stale", "map_hazards_failed", "map_built"]) {
       expect(UI_KEYS).toContain(k);
     }
-  });
-
-  it("the low-accuracy banner takes the metres and says they are approximate", () => {
-    const en = uiText("low_accuracy", "en", { m: 250 });
-    expect(en).toContain("250");
-    expect(en).toMatch(/±|about|approx/i);
   });
 
   it("an unknown key or language gives null, never a throw", () => {

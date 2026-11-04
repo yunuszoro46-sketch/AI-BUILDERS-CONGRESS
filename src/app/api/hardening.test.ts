@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
-import * as hazardsRoute from "./hazards/route";
+import { signedIn } from "./__helpers__/session";
+import * as hazardsRoute from "./ops/hazards/route";
+import * as verifyRoute from "./ops/reports/[id]/verify/route";
 import * as reportRoute from "./report/route";
-import * as reportsRoute from "./reports/route";
 import * as statusRoute from "./status/[id]/route";
-import * as verifyRoute from "./verify/[id]/route";
+import * as submitRoute from "./submit/route";
 
 // Batch 1 of the T01-T03 audit fixes: F-3, F-4, F-6, F-13 and the device_id removal.
 // Expected behaviour comes from plan section 4, "Gateway API contract" and "Operations".
+// S3: verify and hazards are the /api/ops routes with a coordinator session; the verifier PIN and /api/reports are retired.
 
 const ID1 = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01";
-const GOOD_PIN = "audit-pin-12345";
 const SOS = {
   id: ID1,
   kind: "sos",
@@ -28,9 +29,10 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request(BASE + path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 
+let coordinator: Record<string, string>;
 beforeEach(() => {
-  vi.stubEnv("VERIFIER_PIN", GOOD_PIN);
   closeDb();
+  coordinator = signedIn();
 });
 afterEach(() => {
   closeDb();
@@ -41,10 +43,10 @@ afterEach(() => {
 describe("F-3: every /api route is nodejs and force-dynamic", () => {
   const routes = {
     "/api/report": reportRoute,
-    "/api/reports": reportsRoute,
-    "/api/hazards": hazardsRoute,
+    "/api/submit": submitRoute,
+    "/api/ops/hazards": hazardsRoute,
     "/api/status/[id]": statusRoute,
-    "/api/verify/[id]": verifyRoute,
+    "/api/ops/reports/[id]/verify": verifyRoute,
   };
   it.each(Object.entries(routes))("%s", (_path, mod) => {
     expect((mod as { runtime?: string }).runtime).toBe("nodejs");
@@ -53,35 +55,8 @@ describe("F-3: every /api route is nodejs and force-dynamic", () => {
   it("covers all five routes", () => expect(Object.keys(routes)).toHaveLength(5));
 });
 
-describe("F-4: a weak VERIFIER_PIN is treated as unset (401 on every PIN route)", () => {
-  async function seed() {
-    vi.stubEnv("VERIFIER_PIN", GOOD_PIN);
-    await reportRoute.POST(send("POST", "/api/report", SOS));
-  }
-  const status = async () => (getDb().prepare("select state from reports where id = ?").get(ID1) as { state: string }).state;
-
-  it.each([
-    ["empty", ""],
-    ["the placeholder change-me", "change-me"],
-    ["7 characters", "abcd123"],
-    ["1 character", "x"],
-  ])("%s: the matching header is still refused", async (_name, pin) => {
-    await seed();
-    vi.stubEnv("VERIFIER_PIN", pin);
-    const header = { "x-verifier-pin": pin };
-    expect((await reportsRoute.GET(send("GET", "/api/reports", undefined, header))).status).toBe(401);
-    expect((await verifyRoute.POST(send("POST", `/api/verify/${ID1}`, { state: "acknowledged" }, header), ctx(ID1))).status).toBe(401);
-    expect(await status()).toBe("received");
-  });
-
-  it("8 characters that are not the placeholder work", async () => {
-    await seed();
-    vi.stubEnv("VERIFIER_PIN", "abcd1234");
-    const header = { "x-verifier-pin": "abcd1234" };
-    expect((await reportsRoute.GET(send("GET", "/api/reports", undefined, header))).status).toBe(200);
-    expect((await verifyRoute.POST(send("POST", `/api/verify/${ID1}`, { state: "acknowledged" }, header), ctx(ID1))).status).toBe(200);
-  });
-});
+// S3: "F-4: a weak VERIFIER_PIN is treated as unset" was retired with the PIN; session auth is tested in session.test.ts,
+// ops.test.ts and access.test.ts.
 
 describe("F-6: the 16 KB cap holds on report and verify even with no Content-Length", () => {
   function endlessBody(total: number) {
@@ -114,10 +89,10 @@ describe("F-6: the 16 KB cap holds on report and verify even with no Content-Len
     expect((getDb().prepare("select count(*) as c from reports").get() as { c: number }).c).toBe(0);
   });
 
-  it("POST /api/verify/:id: 400, stopped early, state unchanged", async () => {
+  it("POST /api/ops/reports/:id/verify: 400, stopped early, state unchanged", async () => {
     await reportRoute.POST(send("POST", "/api/report", SOS));
     const { stream, state } = endlessBody(8 * 1024 * 1024);
-    const res = await verifyRoute.POST(streamed(`/api/verify/${ID1}`, stream, { "x-verifier-pin": GOOD_PIN }), ctx(ID1));
+    const res = await verifyRoute.POST(streamed(`/api/ops/reports/${ID1}/verify`, stream, coordinator), ctx(ID1));
     expect(res.status).toBe(400);
     expect(state.pulled).toBeLessThan(128 * 1024);
     expect(state.cancelled).toBe(true);
@@ -126,26 +101,25 @@ describe("F-6: the 16 KB cap holds on report and verify even with no Content-Len
 });
 
 describe("F-13: a 503 logs only the route and an error code", () => {
-  it("never logs the body, notes, coordinates, PIN or file path", async () => {
+  it("never logs the body, notes, coordinates, session token or file path", async () => {
     vi.stubEnv("DB_PATH", "/nonexistent-dir/for/quakeshield/gateway.db");
     closeDb();
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
-    const res = await reportRoute.POST(send("POST", "/api/report", { ...SOS, note: "SECRET-NOTE-TEXT", lat: 23.123456, lon: 90.654321 }, { "x-verifier-pin": GOOD_PIN }));
+    const res = await reportRoute.POST(send("POST", "/api/report", { ...SOS, note: "SECRET-NOTE-TEXT", lat: 23.123456, lon: 90.654321 }, coordinator));
     expect(res.status).toBe(503);
     expect(err).toHaveBeenCalledTimes(1);
     const logged = err.mock.calls.map((c) => c.map(String).join(" ")).join("\n") + out.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
     expect(logged).toBe("[quakeshield] /api/report 503 QS_DB_OPEN");
-    for (const secret of ["SECRET-NOTE-TEXT", "23.123456", "90.654321", GOOD_PIN, "nonexistent-dir", ID1]) {
+    for (const secret of ["SECRET-NOTE-TEXT", "23.123456", "90.654321", coordinator.cookie.split("=")[1], "nonexistent-dir", ID1]) {
       expect(logged).not.toContain(secret);
     }
   });
 
   it.each([
-    ["GET", "/api/hazards", () => hazardsRoute.GET(), "/api/hazards"],
+    ["GET", "/api/ops/hazards", () => hazardsRoute.GET(send("GET", "/api/ops/hazards", undefined, coordinator)), "/api/ops/hazards"],
     ["GET", `/api/status/${ID1}`, () => statusRoute.GET(send("GET", `/api/status/${ID1}`), ctx(ID1)), "/api/status/:id"],
-    ["GET", "/api/reports", () => reportsRoute.GET(send("GET", "/api/reports", undefined, { "x-verifier-pin": GOOD_PIN })), "/api/reports"],
-    ["POST", `/api/verify/${ID1}`, () => verifyRoute.POST(send("POST", `/api/verify/${ID1}`, { state: "acknowledged" }, { "x-verifier-pin": GOOD_PIN }), ctx(ID1)), "/api/verify/:id"],
+    ["POST", `/api/ops/reports/${ID1}/verify`, () => verifyRoute.POST(send("POST", `/api/ops/reports/${ID1}/verify`, { state: "acknowledged" }, coordinator), ctx(ID1)), "/api/ops/reports/:id/verify"],
   ])("%s %s logs its own route name", async (_m, _p, call, route) => {
     vi.stubEnv("DB_PATH", "/nonexistent-dir/for/quakeshield/gateway.db");
     closeDb();
@@ -156,12 +130,5 @@ describe("F-13: a 503 logs only the route and an error code", () => {
   });
 });
 
-describe("GET /api/reports does not return device_id", () => {
-  it("no row has a device_id key, but the rest is still there", async () => {
-    await reportRoute.POST(send("POST", "/api/report", SOS));
-    const body = await (await reportsRoute.GET(send("GET", "/api/reports", undefined, { "x-verifier-pin": GOOD_PIN }))).json();
-    expect(body.reports).toHaveLength(1);
-    expect(Object.keys(body.reports[0])).not.toContain("device_id");
-    expect(body.reports[0]).toMatchObject({ id: ID1, kind: "sos", lat: 23.7465, lon: 90.376, state: "received" });
-  });
-});
+// S3: "GET /api/reports does not return device_id" was retired with /api/reports (no replacement route). The citizen
+// surface is checked for leaks in route-inventory.test.ts.

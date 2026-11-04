@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { badRequest, json, methodNotAllowed, notFound, optionsHandler, unavailable } from "@/lib/http";
+import { assessmentState } from "@/lib/auto-assess";
 import { getStatus } from "@/lib/reports";
 import { isUuid } from "@/lib/validate";
 
@@ -10,9 +11,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const { id } = await ctx.params;
     if (!isUuid(id)) return badRequest("id: must be a lowercase UUID");
-    const status = getStatus(getDb(), id);
-    // server_time is the gateway clock now, not stored: a phone compares it with its own clock.
-    return status ? json({ ...status, server_time: new Date().toISOString() }) : notFound();
+    const db = getDb();
+    const status = getStatus(db, id);
+    if (!status) return notFound();
+    // S3: the report's own assessment status (pending / ok / unavailable) so /report can show progress. Only the status:
+    // the assessment itself is coordinator information (N3). A report id is a bearer capability; nothing here names
+    // another report. server_time is the gateway clock now, not stored: a phone compares it with its own clock.
+    const st = assessmentState(db, id).status;
+    const assessment_status = st === "ok" || st === "unavailable" ? st : "pending";
+    return json({ ...status, assessment_status, server_time: new Date().toISOString() });
   } catch (err) {
     return unavailable("/api/status/:id", err);
   }

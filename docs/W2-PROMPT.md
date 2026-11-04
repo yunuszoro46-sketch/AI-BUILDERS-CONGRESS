@@ -1,5 +1,7 @@
 # W2 implementation prompt (for Claude Code in VS Code)
 
+> **Historical (4 Nov 2026).** Kept as a record; it does not describe the current system. Current direction: plan v7 in `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md`.
+
 Written 3 Nov 2026 in a cloud session that could not reach the USGS feed (blocked by its network policy).
 Paste everything below the line into Claude Code, opened on this repo, on branch `claude/laughing-ride-dtsol9`
 (W1 lives there, not on `main` yet). The three test files and the sample feed are at the end of this file.

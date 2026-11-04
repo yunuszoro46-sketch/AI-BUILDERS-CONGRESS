@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import { CITIZEN, SYSTEM } from "./access";
-import { openIncidentForReport, recordReportEvent } from "./incidents";
+import { CITIZEN, SYSTEM, type Actor } from "./access";
+import { IncidentError, openIncidentForReport, recordReportEvent, recordReportStateChange } from "./incidents";
 import { IllegalTransitionError, transition, type Event, type State } from "./state";
 import type { Report } from "./validate";
 
@@ -86,7 +86,7 @@ export function getStatus(db: Database.Database, id: string) {
     : null;
 }
 
-// ---- GET /api/hazards ---------------------------------------------------------------------
+// ---- GET /api/ops/hazards (coordinators) ----------------------------------------------------------
 
 export type HazardRow = {
   edge_id: string;
@@ -96,8 +96,10 @@ export type HazardRow = {
   report_count: number;
 };
 
-// One row per edge. Strongest state wins (confirmed beats received); cleared reports are left out.
-export function listHazards(db: Database.Database): HazardRow[] {
+// One row per edge. Strongest state wins (confirmed beats received); cleared reports are left out. Coordinators only
+// (S3: hazard locations are not public).
+export function listHazards(db: Database.Database, actor: Actor): HazardRow[] {
+  if (actor.kind !== "coordinator") throw new IncidentError("forbidden", "only a coordinator may see hazards");
   const rows = db
     .prepare(
       `select edge_id, hazard_type, state, received_at from reports
@@ -128,19 +130,7 @@ export function listHazards(db: Database.Database): HazardRow[] {
   return out.sort((a, b) => (a.edge_id < b.edge_id ? -1 : a.edge_id > b.edge_id ? 1 : 0));
 }
 
-// ---- GET /api/reports ---------------------------------------------------------------------
-
-export function listReports(db: Database.Database) {
-  return db
-    .prepare(
-      `select id, kind, created_at, lat, lon, accuracy_m, location_source, people, situation,
-         hazard_type, edge_id, note, name, blood_group, age, lang, app_version, state, received_at, state_changed_at, cleared_reason, locate_requested_at
-       from reports order by received_at desc, rowid desc`,
-    )
-    .all();
-}
-
-// ---- POST /api/verify/:id -----------------------------------------------------------------
+// ---- POST /api/ops/reports/:id/verify (S3; was the PIN route /api/verify/:id) ------------------
 
 export const VERIFY_STATES = ["acknowledged", "confirmed", "cleared"] as const;
 export type VerifyState = (typeof VERIFY_STATES)[number];
@@ -152,9 +142,11 @@ export type VerifyResult =
   | { status: 200; body: { id: string; state: WireState; state_changed_at: string } }
   | { status: 404 | 409 | 422; body: { error: string; reason: string } };
 
-// transition() only checks lifecycle legality. Report kind is checked here. The PIN is checked by
-// the route before this runs. Check, update and event rows share one transaction.
-export function applyVerify(db: Database.Database, id: string, target: VerifyState, reason: string | undefined): VerifyResult {
+// transition() only checks lifecycle legality. Report kind is checked here, and the Actor (only a signed-in coordinator,
+// invariant 9, N1). Check, update, the state audit (report_events) and the attributed history (events) share one
+// transaction.
+export function applyVerify(db: Database.Database, actor: Actor, id: string, target: VerifyState, reason: string | undefined): VerifyResult {
+  if (actor.kind !== "coordinator") throw new IncidentError("forbidden", "only a coordinator may change a report's state");
   const run = db.transaction((): VerifyResult => {
     const row = db
       .prepare("select kind, state, state_changed_at, edge_id from reports where id = ?")
@@ -204,37 +196,14 @@ export function applyVerify(db: Database.Database, id: string, target: VerifySta
         const to = transition(from, event); // legal from gateway and confirmed
         update.run(to, now, reason ?? null, o.id);
         insertEvent(db, o.id, event, o.state, to as WireState, now, reason ?? null);
+        recordReportStateChange(db, actor, o.id, o.state, to as WireState, reason ?? null, now);
       }
     } else {
       update.run(next, now, null, id);
       insertEvent(db, id, event, row.state, next as WireState, now, null);
+      recordReportStateChange(db, actor, id, row.state, next as WireState, null, now);
     }
     return { status: 200, body: { id, state: next as WireState, state_changed_at: now } };
-  });
-  return run.immediate();
-}
-
-// ---- POST /api/alert/:id ------------------------------------------------------------------
-
-export type AlertResult =
-  | { status: 200; body: { id: string; locate_requested_at: string } }
-  | { status: 404 | 422; body: { error: string; reason: string } };
-
-// Asks the phone to make a sound. Not a state: transition() is not involved and the report's state is
-// untouched. The first call stores the time and writes one event row in the same transaction; a repeat
-// returns the stored time and writes nothing. Only an SOS can be asked. The PIN is checked by the route.
-export function requestLocate(db: Database.Database, id: string): AlertResult {
-  const run = db.transaction((): AlertResult => {
-    const row = db.prepare("select kind, state, locate_requested_at from reports where id = ?").get(id) as
-      | { kind: Kind; state: WireState; locate_requested_at: string | null }
-      | undefined;
-    if (!row) return { status: 404, body: { error: "not_found", reason: "no report with that id" } };
-    if (row.kind !== "sos") return { status: 422, body: { error: "wrong_kind", reason: `locate: only for sos reports, this is ${row.kind}` } };
-    if (row.locate_requested_at) return { status: 200, body: { id, locate_requested_at: row.locate_requested_at } };
-    const now = new Date().toISOString();
-    db.prepare("update reports set locate_requested_at = ? where id = ?").run(now, id);
-    insertEvent(db, id, "locate", row.state, row.state, now, null);
-    return { status: 200, body: { id, locate_requested_at: now } };
   });
   return run.immediate();
 }

@@ -1,5 +1,7 @@
 # Amendment draft (NOT APPLIED — needs your approval)
 
+> **Historical (4 Nov 2026).** Kept as a record; it does not describe the current system. Current direction: plan v7 in `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md`.
+
 Nothing in `MASTER-PLAN-v3.md` or `TASKS.md` has been changed. If you approve, I apply these edits to the plan first, then follow them in code.
 
 ## A1. Concurrency target: 100 users at once

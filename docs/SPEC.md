@@ -123,12 +123,12 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 
 | Route | Today | Proposed | Contract change? |
 | --- | --- | --- | --- |
-| `POST /api/submit` | public, returns stored assessment | public; returns `{receipt, assessment_status}` only | yes (response shape) |
-| `POST /api/report` | public, no AI | public; also schedules the assessment; same rate rules | no (behaviour only) |
-| `GET /api/status/:id` | public | public bearer; adds `assessment_status` (pending / ok / unavailable) | additive field |
-| `GET /api/hazards` | public, precise edges | coordinator-only (`/api/ops/hazards`) | **yes, locked endpoint** |
-| `GET /api/reports`, `POST /api/verify/:id`, `POST /api/alert/:id`, `POST /api/assess/:id` | PIN | retired (410). Their functions move into `/api/ops/*`. `VERIFIER_PIN` removed | **yes, locked endpoints** |
-| `GET /api/incidents`, `/:id`, `/:id/review` (GET/POST) | public / no auth | removed; replaced by `/api/ops/*` | yes |
+| `POST /api/submit` | public, returns stored assessment | public; returns `{receipt, assessment_status}` only — **done S3** | yes (response shape, approved) |
+| `POST /api/report` | public, no AI | public; also schedules the assessment; same rate rules (**S7**) | no (behaviour only) |
+| `GET /api/status/:id` | public | public bearer; adds `assessment_status` (pending / ok / unavailable) — **done S3** | additive field (approved) |
+| `GET /api/hazards` | public, precise edges | coordinator-only (`/api/ops/hazards`) — **done S3** | **yes, locked endpoint** (approved) |
+| `GET /api/reports`, `POST /api/verify/:id`, `POST /api/alert/:id`, `POST /api/assess/:id` | PIN | **done S3:** deleted; they answer **410 Gone** with a reason (middleware). Verify moved to `POST /api/ops/reports/:id/verify` (coordinator); reports, alert and assess removed (`docs/CLEANUP-2026-11-04.md`). `VERIFIER_PIN` removed | **yes, locked endpoints** (approved) |
+| `GET /api/incidents`, `/:id`, `/:id/review` (GET/POST) | public / no auth | **done:** review route removed in S2, the feed in S3; replaced by `/api/ops/*` | yes |
 | `GET /api/quakes`, `/api/health`, `/api/ready` | public | unchanged | no |
 | new `POST`/`DELETE /api/session` | — | login / logout | new |
 | new `/api/ops/*` | — | incidents, links, status, verifications, priority, suggestions, missions, observations, hazards, grid | new |
@@ -183,7 +183,7 @@ Questions for counsel: whether s.24(1)(ঙ) covers a non-medical responder tool;
 | Level | What |
 | --- | --- |
 | Module | N1 matrix per write (all actors); N2 snapshots; both transition tables, including every 409 precondition |
-| Route inventory | N3: every route anonymous and as a citizen; no foreign UUID, coordinate, note or AI field in any public body; retired routes answer 410 |
+| Route inventory | N3: every route anonymous and as a citizen; no foreign UUID, coordinate, note or AI field in any public body; retired routes are gone from the route tree and answer 410 (`route-inventory.test.ts`, `middleware.test.ts`) |
 | AI boundary | Import scan of `src/lib/ai/**`; suggestion decisions recorded under the coordinator |
 | Schema | Fresh schema 7 on an empty file; a v6 file is refused and left untouched |
 | Crash and concurrency | Existing two-process and `kill -9` tests, extended to link and mission writes; concurrent link → one wins, the other gets 409 |

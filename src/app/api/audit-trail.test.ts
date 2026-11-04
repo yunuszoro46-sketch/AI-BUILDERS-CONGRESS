@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
-import { GET as getHazards } from "./hazards/route";
+import { signedIn } from "./__helpers__/session";
+import { GET as getHazards } from "./ops/hazards/route";
+import { POST as postVerify } from "./ops/reports/[id]/verify/route";
 import { POST as postReport } from "./report/route";
 import { GET as getStatus } from "./status/[id]/route";
-import { POST as postVerify } from "./verify/[id]/route";
 import { EDGE_A, EDGE_B } from "@/lib/__fixtures__/edges";
 
 // Batch 2 of the T01-T03 audit fixes: F-5 (event log), F-1 (clear per edge), F-11 (server_time).
 // Expected behaviour comes from plan section 4, "Gateway API contract" and "State machine contract".
-
-const PIN = "audit-pin-12345";
+// S3: verify and hazards are the /api/ops routes with a coordinator session (the verifier PIN is retired).
 const A = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a0a"; // hazard on edge 100-200-0, will be confirmed
 const B = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a0b"; // hazard on the same edge, stays received
 const C = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a0c"; // hazard on another edge
@@ -35,10 +35,11 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request(BASE + path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 const report = (body: unknown) => postReport(req("POST", "/api/report", body));
-const verify = (id: string, body: unknown, headers: Record<string, string> = { "x-verifier-pin": PIN }) =>
-  postVerify(req("POST", `/api/verify/${id}`, body, headers), ctx(id));
+let coordinator: Record<string, string>;
+const verify = (id: string, body: unknown, headers: Record<string, string> = coordinator) =>
+  postVerify(req("POST", `/api/ops/reports/${id}/verify`, body, headers), ctx(id));
 const status = (id: string) => getStatus(req("GET", `/api/status/${id}`), ctx(id));
-const hazards = async () => (await getHazards()).json();
+const hazards = async () => (await getHazards(req("GET", "/api/ops/hazards", undefined, coordinator))).json();
 
 type EventRow = { report_id: string; event: string; from_state: string | null; to_state: string; at: string; reason: string | null };
 const events = (id?: string): EventRow[] =>
@@ -48,8 +49,8 @@ const events = (id?: string): EventRow[] =>
 const stateOf = (id: string) => (getDb().prepare("select state from reports where id = ?").get(id) as { state: string }).state;
 
 beforeEach(() => {
-  vi.stubEnv("VERIFIER_PIN", PIN);
   closeDb();
+  coordinator = signedIn();
 });
 afterEach(() => {
   closeDb();
@@ -173,9 +174,12 @@ describe("F-5: an event row is written in the same transaction as every insert a
       ["gateway_receipt", null, "received"],
       ["acknowledge", "received", "acknowledged"],
     ]);
+    // S3: the same change is in the attributed history once, naming the signed-in coordinator.
+    const attributed = getDb().prepare("select actor_kind, username, from_value, to_value from events where report_id = ? and type = 'status_changed'").all(D);
+    expect(attributed).toEqual([{ actor_kind: "coordinator", username: "test.coordinator", from_value: "report received", to_value: "report acknowledged" }]);
   });
 
-  it("rejected requests write no event and change no state (401, 400, 404, 409, 422)", async () => {
+  it("rejected requests write no event and change no state (401, 403, 400, 404, 409, 422)", async () => {
     await report(SOS);
     await report(hazard(A));
     await verify(A, { state: "confirmed" });
@@ -184,11 +188,14 @@ describe("F-5: an event row is written in the same transaction as every insert a
     expect((await verify(D, { state: "confirmed" })).status).toBe(422);
     expect((await verify(A, { state: "acknowledged" })).status).toBe(422);
     expect((await verify(A, { state: "confirmed" })).status).toBe(409);
-    expect((await verify(D, { state: "acknowledged" }, {})).status).toBe(401);
+    expect((await verify(D, { state: "acknowledged" }, { origin: coordinator.origin })).status).toBe(401);
+    expect((await verify(D, { state: "acknowledged" }, { ...coordinator, origin: "http://evil.test" })).status).toBe(403);
+    expect((await verify(D, { state: "acknowledged" }, signedIn("field_responder"))).status).toBe(403);
     expect((await verify(D, { state: "bogus" })).status).toBe(400);
     expect((await verify("3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1aff", { state: "confirmed" })).status).toBe(404);
     expect(events()).toHaveLength(before);
     expect(stateOf(D)).toBe("received");
+    expect((getDb().prepare("select count(*) c from events where report_id = ? and type = 'status_changed'").get(D) as { c: number }).c).toBe(0);
   });
 
   it("if the event row cannot be written, the new report is not stored", async () => {
@@ -231,7 +238,7 @@ describe("F-5: an event row is written in the same transaction as every insert a
   });
 });
 
-describe("F-11: server_time on status and hazards only", () => {
+describe("F-11: server_time on status and ops hazards only", () => {
   const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
   it("GET /api/status/:id has server_time, taken at response time, not stored", async () => {
@@ -244,7 +251,7 @@ describe("F-11: server_time on status and hazards only", () => {
     expect(first.received_at).toBe(second.received_at);
   });
 
-  it("GET /api/hazards has server_time, equal to as_of", async () => {
+  it("GET /api/ops/hazards has server_time, equal to as_of", async () => {
     const body = await hazards();
     expect(body.server_time).toMatch(ISO);
     expect(body.server_time).toBe(body.as_of);
@@ -258,9 +265,5 @@ describe("F-11: server_time on status and hazards only", () => {
     expect(Object.keys(JSON.parse(first))).toEqual(["node", "id", "state", "received_at"]);
   });
 
-  it("GET /api/reports is not given server_time", async () => {
-    const { GET } = await import("./reports/route");
-    const res = await GET(req("GET", "/api/reports", undefined, { "x-verifier-pin": PIN }));
-    expect(Object.keys(await res.json())).toEqual(["as_of", "reports"]);
-  });
+  // S3: "GET /api/reports is not given server_time" was retired with the PIN route /api/reports (no replacement).
 });

@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { EDGE_A } from "@/lib/__fixtures__/edges";
-import { POST as postAlert } from "./alert/[id]/route";
-import { GET as getHazards } from "./hazards/route";
+import { signedIn } from "./__helpers__/session";
+import { GET as getHazards } from "./ops/hazards/route";
+import { POST as postVerify } from "./ops/reports/[id]/verify/route";
 import { POST as postReport } from "./report/route";
-import { POST as postVerify } from "./verify/[id]/route";
 
-// Sprint checks for R4, R6 and R9 beyond the first fixes (3db1f64): unknown targets, deterministic ties, PIN ordering.
-
-const PIN = "reliab-pin-12345";
+// Sprint checks for R4, R6 and R9 beyond the first fixes (3db1f64): unknown targets, deterministic ties, auth ordering.
+// S3: verify and hazards moved under /api/ops and take a coordinator session instead of the retired verifier PIN.
 const base = {
   device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-03T10:00:00Z", lat: 23.7691, lon: 90.3668,
   accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0",
@@ -19,12 +18,12 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request("http://gateway.test" + p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 const post = (b: unknown) => postReport(req("POST", "/api/report", b));
-const verify = (id: string, b: unknown, headers: Record<string, string>) => postVerify(req("POST", `/api/verify/${id}`, b, headers), ctx(id));
-const alert = (id: string, headers: Record<string, string>) => postAlert(req("POST", `/api/alert/${id}`, undefined, headers), ctx(id));
-const good = { "x-verifier-pin": PIN };
+const verify = (id: string, b: unknown, headers: Record<string, string>) => postVerify(req("POST", `/api/ops/reports/${id}/verify`, b, headers), ctx(id));
+const hazardsGet = () => getHazards(req("GET", "/api/ops/hazards", undefined, good));
+let good: Record<string, string>;
 const count = (sql: string, ...a: unknown[]) => (getDb().prepare(sql).get(...a) as { c: number }).c;
 
-beforeEach(() => { vi.stubEnv("VERIFIER_PIN", PIN); closeDb(); });
+beforeEach(() => { closeDb(); good = signedIn(); });
 afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
 
 describe("R4: a clear that matches nothing never reports success", () => {
@@ -51,7 +50,7 @@ describe("R6: the choice between reports is deterministic, even on a tie", () =>
     await post({ ...base, id: ID(4), kind: "hazard", hazard_type: "flood", edge_id: EDGE_A });
     getDb().prepare("update reports set received_at = '2026-11-03T10:00:00.000Z'").run();
     for (let i = 0; i < 3; i++) {
-      const rows = (await (await getHazards()).json()).hazards;
+      const rows = (await (await hazardsGet()).json()).hazards;
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ hazard_type: "flood", received_at: "2026-11-03T10:00:00.000Z", report_count: 2 });
     }
@@ -59,26 +58,28 @@ describe("R6: the choice between reports is deterministic, even on a tie", () =>
   it("rows come back ordered by edge_id", async () => {
     const { REAL_EDGES } = await import("@/lib/__fixtures__/edges");
     for (const [i, e] of [...REAL_EDGES.slice(0, 4)].reverse().entries()) await post({ ...base, id: ID(10 + i), kind: "hazard", hazard_type: "blocked", edge_id: e });
-    const ids = (await (await getHazards()).json()).hazards.map((h: { edge_id: string }) => h.edge_id);
+    const ids = (await (await hazardsGet()).json()).hazards.map((h: { edge_id: string }) => h.edge_id);
     expect(ids).toEqual([...ids].sort());
   });
 });
 
-describe("R9: the PIN is checked before the id, on every PIN route", () => {
+describe("R9: the session is checked before the id", () => {
+  // S3: the alert/locate route and its cases were retired (not in plan v7); the PIN cases became session cases.
   it.each([
-    ["wrong PIN, malformed id", { "x-verifier-pin": "wrong-pin-000000" }, "not-a-uuid", 401],
-    ["missing PIN, malformed id", {}, "not-a-uuid", 401],
-    ["wrong PIN, unknown id", { "x-verifier-pin": "wrong-pin-000000" }, UNKNOWN, 401],
-    ["correct PIN, malformed id", good, "not-a-uuid", 400],
-    ["correct PIN, unknown id", good, UNKNOWN, 404],
+    ["no session, malformed id", () => ({ origin: good.origin }), "not-a-uuid", 401],
+    ["foreign session token, malformed id", () => ({ origin: good.origin, cookie: "qs_session=not-a-real-token" }), "not-a-uuid", 401],
+    ["no session, unknown id", () => ({ origin: good.origin }), UNKNOWN, 401],
+    ["foreign Origin, unknown id", () => ({ cookie: good.cookie, origin: "http://evil.test" }), UNKNOWN, 403],
+    ["a field responder, unknown id", () => signedIn("field_responder"), UNKNOWN, 403],
+    ["coordinator, malformed id", () => good, "not-a-uuid", 400],
+    ["coordinator, unknown id", () => good, UNKNOWN, 404],
   ] as const)("%s", async (_n, headers, id, expected) => {
-    expect((await verify(id, { state: "confirmed" }, { ...headers })).status).toBe(expected);
-    expect((await alert(id, { ...headers })).status).toBe(expected);
+    expect((await verify(id, { state: "confirmed" }, { ...headers() })).status).toBe(expected);
   });
-  it("a wrong PIN does not reveal whether the id exists", async () => {
+  it("no session does not reveal whether the id exists", async () => {
     await post({ ...base, id: ID(5), kind: "sos" });
-    const a = await alert(ID(5), { "x-verifier-pin": "wrong-pin-000000" });
-    const b = await alert(UNKNOWN, { "x-verifier-pin": "wrong-pin-000000" });
+    const a = await verify(ID(5), { state: "acknowledged" }, { origin: good.origin });
+    const b = await verify(UNKNOWN, { state: "acknowledged" }, { origin: good.origin });
     expect(a.status).toBe(b.status);
     expect(await a.text()).toBe(await b.text());
   });

@@ -52,10 +52,9 @@ Next.js 15 (App Router), TypeScript, Tailwind, better-sqlite3 (WAL mode), maplib
 ## Layout
 ```
 src/app/              page.tsx, report/, ops/ (from incidents/), field/, quakes/, map/, api/* (api/ops/* signed in), sw.ts
-src/demo/             scenario.ts (typed demo steps), recorded AI fixtures
 src/lib/              db.ts (SQLite), state.ts (transitions), queue.ts (IndexedDB), sync.ts, router.ts, geo.ts, quakes.ts (earthquake feed), strings.ts
 public/map/           ward.pmtiles, style.json, glyphs/
-public/               graph.json, facilities.json, manifest.json
+public/               graph.json, facilities.json (deferred: routing), sw.js (built)
 data/                 ward.json (bbox), build scripts (osmium, tippecanoe, osmnx)
 docs/                 MASTER-PLAN-v3.md, TASKS.md, test-log.md, eval.md
 ```

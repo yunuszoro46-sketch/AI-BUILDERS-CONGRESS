@@ -1,5 +1,7 @@
 # Proposed amendment: public web version (3 Nov 2026)
 
+> **Historical (4 Nov 2026).** Kept as a record; it does not describe the current system. Current direction: plan v7 in `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md`.
+
 Status: **approved by the team lead, 3 Nov 2026 ("approve"), with every proposal below as written.** Applied to `CLAUDE.md`, plan v5 (top of `docs/MASTER-PLAN-v3.md`) and `design-system/quakeshield/MASTER.md` in task W1.
 Decision record: `docs/DECISIONS.md`, entry "Public web version". Tasks: `docs/TASKS.md`, section "Public web version (W1–W7)".
 

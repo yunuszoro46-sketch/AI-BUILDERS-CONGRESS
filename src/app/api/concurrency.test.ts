@@ -5,15 +5,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { saveReport } from "@/lib/reports";
-import { POST as postAlert } from "./alert/[id]/route";
+import { signedIn } from "./__helpers__/session";
+import { POST as postVerify } from "./ops/reports/[id]/verify/route";
 import { POST as postReport } from "./report/route";
-import { POST as postVerify } from "./verify/[id]/route";
 import { EDGE_A, REAL_EDGES } from "@/lib/__fixtures__/edges";
 
 // Retries and races. The phone sends at least once, so the gateway must give the same answer however many
 // times, and however close together, the same POST arrives. The report id is the idempotency key (plan section 4).
 
-const PIN = "race-pin-12345";
 const base = {
   device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-03T10:00:00Z", lat: 23.7691, lon: 90.3668,
   accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0",
@@ -25,10 +24,12 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request("http://gateway.test" + p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 const post = (b: unknown) => postReport(req("POST", "/api/report", b));
-const verify = (id: string, b: unknown) => postVerify(req("POST", `/api/verify/${id}`, b, { "x-verifier-pin": PIN }), ctx(id));
+// S3: verify is the coordinator route (session cookie + allowed Origin), not the retired PIN route.
+let coordinator: Record<string, string>;
+const verify = (id: string, b: unknown) => postVerify(req("POST", `/api/ops/reports/${id}/verify`, b, coordinator), ctx(id));
 const count = (sql: string, ...args: unknown[]) => (getDb().prepare(sql).get(...args) as { c: number }).c;
 
-beforeEach(() => { vi.stubEnv("VERIFIER_PIN", PIN); closeDb(); });
+beforeEach(() => { closeDb(); coordinator = signedIn(); });
 afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
 
 describe("duplicate report POSTs", () => {
@@ -84,7 +85,7 @@ describe("duplicate report POSTs", () => {
   });
 });
 
-describe("concurrent verifier actions", () => {
+describe("concurrent coordinator verify actions", () => {
   it("10 identical confirms at once: all 200, one confirm event", async () => {
     await post(hazard(1));
     const res = await Promise.all(Array.from({ length: 10 }, () => verify(ID(1), { state: "confirmed" })));
@@ -101,13 +102,7 @@ describe("concurrent verifier actions", () => {
     for (let i = 1; i < ev.length; i++) expect(ev[i].from_state).toBe(ev[i - 1].to_state); // no gap, no backward step
     expect(ev[ev.length - 1].to_state).toBe(state);
   });
-  it("10 locate requests at once: one time, one event, same answer for everyone", async () => {
-    await post(sos(1));
-    const res = await Promise.all(Array.from({ length: 10 }, () => postAlert(req("POST", `/api/alert/${ID(1)}`, undefined, { "x-verifier-pin": PIN }), ctx(ID(1)))));
-    const bodies = await Promise.all(res.map((r) => r.text()));
-    expect(new Set(bodies).size).toBe(1);
-    expect(count("select count(*) c from report_events where report_id = ? and event = 'locate'", ID(1))).toBe(1);
-  });
+  // S3: "10 locate requests at once" was retired with the locate beacon (POST /api/alert/:id, not in plan v7).
   it("clearing one edge with several open reports at once clears each once", async () => {
     await Promise.all([post(hazard(1)), post(hazard(2)), post(hazard(3))]);
     await Promise.all([verify(ID(1), { state: "cleared", reason: "done" }), verify(ID(2), { state: "cleared", reason: "done" })]);

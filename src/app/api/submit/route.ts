@@ -1,5 +1,4 @@
 import { runAfterResponse } from "@/lib/after-response";
-import { stateWire } from "@/lib/assess-wire";
 import { assessmentState, autoAssess, autoDepsFromEnv } from "@/lib/auto-assess";
 import { getDb } from "@/lib/db";
 import { isKnownEdge } from "@/lib/graph-edges";
@@ -34,7 +33,10 @@ export async function POST(req: Request) {
       const deps = autoDepsFromEnv(process.env);
       runAfterResponse(() => autoAssess(getDb(), id, deps));
     }
-    return json({ receipt: JSON.parse(receiptText), assessment: stateWire(id, state) });
+    // N3 (S3): the citizen gets the receipt and the assessment's status only; never the assessment itself, which names
+    // other reports and is coordinator information.
+    const assessment_status = state.status === "ok" || state.status === "unavailable" ? state.status : "pending";
+    return json({ receipt: JSON.parse(receiptText), assessment_status });
   } catch (err) {
     return unavailable("/api/submit", err);
   }

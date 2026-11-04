@@ -3,8 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "QuakeShield",
-  description: "Earthquake incident triage for one Dhaka ward: citizen reports with an AI assessment for human responders.",
-  manifest: "/manifest.json",
+  description: "Earthquake reports from citizens, organised into incidents for an authorised organisation's coordinators. Demonstration: organisations and teams are simulated.",
 };
 
 export const viewport: Viewport = {

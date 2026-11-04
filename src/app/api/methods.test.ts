@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb } from "@/lib/db";
-import * as hazards from "./hazards/route";
+import * as hazards from "./ops/hazards/route";
+import * as verify from "./ops/reports/[id]/verify/route";
 import * as report from "./report/route";
-import * as reports from "./reports/route";
 import * as status from "./status/[id]/route";
-import * as verify from "./verify/[id]/route";
+import * as submit from "./submit/route";
 
 // F-14: a method a route does not support answers 405 with Allow and Cache-Control: no-store.
+// S3: /api/verify/:id and /api/hazards moved to /api/ops/reports/:id/verify and /api/ops/hazards; /api/reports was
+// retired with the PIN (no replacement route), so it is no longer listed.
 
 type Handler = (req: Request, ctx: { params: Promise<{ id: string }> }) => Promise<Response> | Response;
 const ID = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01";
@@ -16,16 +18,15 @@ const POST_ONLY = "POST, OPTIONS";
 const GET_ONLY = "GET, HEAD, OPTIONS";
 const routes: [string, Record<string, unknown>, string, string[]][] = [
   ["/api/report", report, POST_ONLY, ["GET", "HEAD", "PUT", "PATCH", "DELETE"]],
-  [`/api/verify/${ID}`, verify, POST_ONLY, ["GET", "HEAD", "PUT", "PATCH", "DELETE"]],
-  ["/api/hazards", hazards, GET_ONLY, ["POST", "PUT", "PATCH", "DELETE"]],
-  ["/api/reports", reports, GET_ONLY, ["POST", "PUT", "PATCH", "DELETE"]],
+  ["/api/submit", submit, POST_ONLY, ["GET", "HEAD", "PUT", "PATCH", "DELETE"]],
+  [`/api/ops/reports/${ID}/verify`, verify, POST_ONLY, ["GET", "HEAD", "PUT", "PATCH", "DELETE"]],
+  ["/api/ops/hazards", hazards, GET_ONLY, ["POST", "PUT", "PATCH", "DELETE"]],
   [`/api/status/${ID}`, status, GET_ONLY, ["POST", "PUT", "PATCH", "DELETE"]],
 ];
 
 beforeEach(() => {
-  // A broken database path and no PIN: a 405 must not need either.
+  // A broken database path and no session: a 405 must not need either.
   vi.stubEnv("DB_PATH", "/nonexistent-dir/for/quakeshield/gateway.db");
-  vi.stubEnv("VERIFIER_PIN", "");
   closeDb();
 });
 afterEach(() => {
@@ -35,7 +36,7 @@ afterEach(() => {
 });
 
 describe.each(routes)("%s", (path, mod, allow, unsupported) => {
-  it.each(unsupported)("%s answers 405 with Allow and no-store, without touching the database or the PIN", async (method) => {
+  it.each(unsupported)("%s answers 405 with Allow and no-store, without touching the database or the session", async (method) => {
     const handler = mod[method] as Handler | undefined;
     expect(handler, `${path} does not export ${method}`).toBeTypeOf("function");
     const err = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -1,6 +1,6 @@
-import { pinOk } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { badRequest, json, methodNotAllowed, optionsHandler, readJsonBody, unauthorized, unavailable } from "@/lib/http";
+import { badRequest, json, methodNotAllowed, optionsHandler, readJsonBody } from "@/lib/http";
+import { opsRoute } from "@/lib/ops-http";
 import { VERIFY_STATES, applyVerify, type VerifyState } from "@/lib/reports";
 import { isUuid } from "@/lib/validate";
 
@@ -9,12 +9,11 @@ export const dynamic = "force-dynamic";
 
 const REASON_MAX = 40;
 
-// The only way a report moves to acknowledged, confirmed or cleared (invariant 9). PIN first,
-// before the id or the body is even read. Lifecycle legality comes from transition() in state.ts;
-// report kind is checked in applyVerify.
+// The only way a report moves to acknowledged, confirmed or cleared (invariant 9). S3: a signed-in coordinator's session
+// (checked before the id or the body is read) replaces the retired verifier PIN; applyVerify checks the Actor itself.
+// Lifecycle legality comes from transition() in state.ts; report kind is checked in applyVerify.
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!pinOk(req)) return unauthorized();
-  try {
+  return opsRoute(req, "/api/ops/reports/:id/verify", true, async (actor) => {
     const { id } = await ctx.params;
     if (!isUuid(id)) return badRequest("id: must be a lowercase UUID");
 
@@ -35,11 +34,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
 
-    const result = applyVerify(getDb(), id, state as VerifyState, reason as string | undefined);
+    const result = applyVerify(getDb(), actor, id, state as VerifyState, reason as string | undefined);
     return json(result.body, result.status);
-  } catch (err) {
-    return unavailable("/api/verify/:id", err);
-  }
+  });
 }
 
 // Anything else answers 405 with Allow and no-store.

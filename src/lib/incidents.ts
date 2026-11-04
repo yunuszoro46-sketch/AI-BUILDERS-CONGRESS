@@ -68,6 +68,15 @@ export function recordReportEvent(db: Database.Database, actor: Actor, reportId:
   record(db, { reportId, type, actor, note, at });
 }
 
+// A coordinator changed a report's delivery state (acknowledged / confirmed / cleared, through state.ts). Recorded on the
+// report's current incident with the coordinator's name, so the history says who did it (report_events keeps the state
+// audit itself). Called inside the caller's transaction.
+export function recordReportStateChange(db: Database.Database, actor: Actor, reportId: string, from: string, to: string, note: string | null, at: string): void {
+  const coord = requireCoordinator(actor);
+  const incidentId = incidentOf(db, reportId);
+  record(db, { incidentId, reportId, type: "status_changed", actor: coord, from: `report ${from}`, to: `report ${to}`, note, at });
+}
+
 // ---- reads -----------------------------------------------------------------------------------------------------
 
 type IncidentRow = { id: string; status: IncidentStatus; priority: IncidentPriority | null; reopened: number; created_at: string; updated_at: string };

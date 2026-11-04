@@ -18,16 +18,15 @@ describe("detectLang (the report's lang field is filled from the text; no dropdo
   });
 });
 
-describe("aiView (what /report says about the assessment)", () => {
-  it("maps the server's status to a screen state; unclassified is its own state", () => {
-    expect(aiView("pending", undefined)).toBe("pending");
-    expect(aiView("ok", "fire")).toBe("ok");
-    expect(aiView("ok", "unclassified")).toBe("unclassified");
-    expect(aiView("unavailable", "unclassified")).toBe("unavailable");
+describe("aiView (what /report says about the assessment; S3: the status only, never AI content)", () => {
+  it("maps the server's assessment_status to a screen state", () => {
+    expect(aiView("pending")).toBe("pending");
+    expect(aiView("ok")).toBe("ok");
+    expect(aiView("unavailable")).toBe("unavailable");
   });
   it("anything unknown or missing is pending, never a result", () => {
-    expect(aiView(undefined, undefined)).toBe("pending");
-    expect(aiView("weird", "fire")).toBe("pending");
+    expect(aiView(undefined)).toBe("pending");
+    expect(aiView("weird")).toBe("pending");
   });
 });
 

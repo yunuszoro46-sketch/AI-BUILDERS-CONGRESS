@@ -22,8 +22,8 @@ const LETTERS: Record<Priority, string> = { urgent: "U", high: "H", medium: "M",
 export const priorityLetter = (p: Priority | null): string => LETTERS[p ?? "unknown"];
 export const PRIORITY_RANK: Record<Priority, number> = { urgent: 4, high: 3, medium: 2, low: 1, unknown: 0 };
 
-// What the browser receives from /api/incidents and /api/submit. Kept here, free of server modules, so client
-// components can import it.
+// The incident shape the shared map (MapView, workspace mode) draws as markers. Kept here, free of server modules, so
+// client components can import it. S8 adapts it to /api/ops/incidents.
 import type { IncidentAssessment } from "./assessment";
 export type AssessmentWire = {
   report_id: string;

@@ -5,14 +5,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { validateReport } from "@/lib/validate";
-import { GET as getHazards } from "./hazards/route";
+import { signedIn } from "./__helpers__/session";
+import { GET as getHazards } from "./ops/hazards/route";
+import { POST as postVerify } from "./ops/reports/[id]/verify/route";
 import { POST as postReport } from "./report/route";
-import { POST as postVerify } from "./verify/[id]/route";
 import { EDGE_A } from "@/lib/__fixtures__/edges";
 
 // Follow-ups R4, R5, R6, R8, R9, R10 from the T03 reviews (docs/TASKS.md). Each was picked up with a test first.
-
-const PIN = "followup-pin-123";
+// S3: verify and hazards are the /api/ops routes with a coordinator session (the verifier PIN is retired).
 const base = {
   device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-03T10:00:00Z", lat: 23.7691, lon: 90.3668,
   accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0",
@@ -23,9 +23,11 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request("http://gateway.test" + p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 const report = (b: unknown) => postReport(req("POST", "/api/report", b));
-const verify = (id: string, b: unknown, headers: Record<string, string> = { "x-verifier-pin": PIN }) => postVerify(req("POST", `/api/verify/${id}`, b, headers), ctx(id));
+let coordinator: Record<string, string>;
+const verify = (id: string, b: unknown, headers: Record<string, string> = coordinator) => postVerify(req("POST", `/api/ops/reports/${id}/verify`, b, headers), ctx(id));
+const hazards = () => getHazards(req("GET", "/api/ops/hazards", undefined, coordinator));
 
-beforeEach(() => { vi.stubEnv("VERIFIER_PIN", PIN); closeDb(); });
+beforeEach(() => { closeDb(); coordinator = signedIn(); });
 afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
 
 describe("R4: clearing a hazard whose edge_id is null", () => {
@@ -69,13 +71,13 @@ describe("R5: an old-schema file is refused before anything writes to it", () =>
   });
 });
 
-describe("R6: /api/hazards with two reports on one edge", () => {
+describe("R6: /api/ops/hazards with two reports on one edge", () => {
   it("hazard_type is from the newest report and received_at from the earliest, at the strongest state", async () => {
     await report(H(ID(1), "blocked"));
     const first = (getDb().prepare("select received_at from reports where id = ?").get(ID(1)) as { received_at: string }).received_at;
     await new Promise((r) => setTimeout(r, 5));
     await report(H(ID(2), "flood"));
-    const rows = (await (await getHazards()).json()).hazards;
+    const rows = (await (await hazards()).json()).hazards;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ edge_id: EDGE_A, hazard_type: "flood", state: "received", received_at: first, report_count: 2 });
   });
@@ -84,7 +86,7 @@ describe("R6: /api/hazards with two reports on one edge", () => {
     await new Promise((r) => setTimeout(r, 5));
     await report(H(ID(2), "flood"));
     await verify(ID(1), { state: "confirmed" });
-    const rows = (await (await getHazards()).json()).hazards;
+    const rows = (await (await hazards()).json()).hazards;
     expect(rows[0]).toMatchObject({ state: "confirmed", hazard_type: "blocked", report_count: 2 });
   });
 });
@@ -104,10 +106,10 @@ describe("R8: impossible calendar days and times", () => {
   });
 });
 
-describe("R9: the PIN is checked before the id", () => {
-  it("a bad id with a wrong PIN, or no PIN, is 401, not 400", async () => {
-    expect((await verify("not-a-uuid", { state: "confirmed" }, { "x-verifier-pin": "wrong-pin-000000" })).status).toBe(401);
-    expect((await verify("not-a-uuid", { state: "confirmed" }, {})).status).toBe(401);
+describe("R9: the session is checked before the id", () => {
+  it("a bad id with an unknown session, or no session, is 401, not 400", async () => {
+    expect((await verify("not-a-uuid", { state: "confirmed" }, { origin: coordinator.origin, cookie: "qs_session=wrong-token" })).status).toBe(401);
+    expect((await verify("not-a-uuid", { state: "confirmed" }, { origin: coordinator.origin })).status).toBe(401);
     expect((await verify("not-a-uuid", { state: "confirmed" })).status).toBe(400);
   });
 });

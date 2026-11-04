@@ -7,18 +7,16 @@ import { parseGraph } from "./graph";
 import { isSimulated, SIMULATED_PREFIX } from "./simulated";
 import { isUuid, validateReport } from "./validate";
 import { WARD, isInsideBbox } from "./ward";
-import { POST as postAlert } from "../app/api/alert/[id]/route";
 import { POST as postReport } from "../app/api/report/route";
-import { GET as getReports } from "../app/api/reports/route";
-import { POST as postVerify } from "../app/api/verify/[id]/route";
 
 // T20: scripts/seed-demo.mjs posts simulated SOS and hazard reports through the real API.
+// S3: it only reports. Its PIN-driven acknowledge/confirm/clear/locate step was retired with the verifier PIN and the
+// locate beacon (verifying is a signed-in coordinator's action, invariant 9), and so were the tests of that step.
 
 const root = path.resolve(import.meta.dirname, "../..");
 const graphJson = JSON.parse(fs.readFileSync(path.join(root, "public/graph.json"), "utf8"));
 const graph = parseGraph(graphJson);
 const BASE = new Date("2026-11-20T09:00:00.000Z");
-const PIN = "seed-pin-12345";
 
 describe("buildSeed", () => {
   const seed = buildSeed({ graph: graphJson, ward: WARD, seed: 1, now: BASE });
@@ -69,31 +67,24 @@ describe("buildSeed", () => {
   it("created_at is never in the future of the base time", () => {
     for (const r of seed.reports) expect(Date.parse(r.created_at)).toBeLessThanOrEqual(BASE.getTime());
   });
-  it("plans verifier actions that match the report kinds", () => {
-    for (const a of seed.verifier) {
-      const r = seed.reports.find((x: { id: string }) => x.id === a.id)!;
-      if (a.action === "acknowledged" || a.action === "locate") expect(r.kind).toBe("sos");
-      else expect(r.kind).toBe("hazard");
-    }
-    expect(seed.verifier.length).toBeGreaterThan(0);
+  it("plans no verifier actions: the seed is reports only", () => {
+    expect(Object.keys(seed)).toEqual(["seed", "reports"]);
   });
 });
 
 // The real route handlers answer a fake fetch, so no server or network is needed.
+const calls: string[] = [];
 const route = async (url: string, init: RequestInit = {}) => {
   const u = new URL(url);
   const headers = new Headers(init.headers);
   const request = new Request(url, { ...init, headers });
-  const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
-  const id = u.pathname.split("/")[3];
   if (u.pathname === "/api/report") return postReport(request);
-  if (u.pathname.startsWith("/api/verify/")) return postVerify(request, ctx(id));
-  if (u.pathname.startsWith("/api/alert/")) return postAlert(request, ctx(id));
+  calls.push(`${init.method ?? "GET"} ${u.pathname}`); // anything else the script tries to reach
   return new Response("{}", { status: 404 });
 };
 
 describe("runSeed against the real handlers", () => {
-  beforeEach(() => { vi.stubEnv("VERIFIER_PIN", PIN); closeDb(); });
+  beforeEach(() => { calls.length = 0; closeDb(); });
   afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
   const seed = buildSeed({ graph: graphJson, ward: WARD, seed: 1, now: BASE });
   const count = () => (getDb().prepare("select count(*) c from reports").get() as { c: number }).c;
@@ -112,28 +103,16 @@ describe("runSeed against the real handlers", () => {
     expect(count()).toBe(seed.reports.length);
     expect(b.receipts).toEqual(a.receipts);
   });
-  it("with the PIN it also acknowledges, confirms, clears and asks to locate, through the real routes", async () => {
-    const out = await runSeed({ fetch: route, gateway: "http://gw.test", seed, pin: PIN });
-    expect(out.verifier_failed).toBe(0);
-    const rows = (await (await getReports(new Request("http://gw.test/api/reports", { headers: { "x-verifier-pin": PIN } }))).json()).reports;
-    expect(rows.some((r: { state: string }) => r.state === "acknowledged")).toBe(true);
-    expect(rows.some((r: { state: string }) => r.state === "confirmed")).toBe(true);
-    expect(rows.some((r: { state: string }) => r.state === "cleared")).toBe(true);
-    expect(rows.some((r: { locate_requested_at: string | null }) => r.locate_requested_at)).toBe(true);
-    // Run again: verifier steps are repeats and change nothing.
-    const again = await runSeed({ fetch: route, gateway: "http://gw.test", seed, pin: PIN });
-    expect(again.verifier_failed).toBe(0);
-  });
-  it("without a PIN it skips verifier actions and says so", async () => {
-    const out = await runSeed({ fetch: route, gateway: "http://gw.test", seed });
-    expect(out.verifier_skipped).toBe(true);
+  it("only posts reports: calls nothing but /api/report and changes no report's state", async () => {
+    await runSeed({ fetch: route, gateway: "http://gw.test", seed });
+    expect(calls).toEqual([]);
     expect((getDb().prepare("select count(*) c from reports where state != 'received'").get() as { c: number }).c).toBe(0);
   });
-  it("a gateway that is down is reported, not thrown, and the log never contains the PIN", async () => {
+  it("a gateway that is down is reported, not thrown", async () => {
     const down = async () => { throw new TypeError("connect ECONNREFUSED"); };
-    const out = await runSeed({ fetch: down, gateway: "http://gw.test", seed, pin: PIN });
+    const out = await runSeed({ fetch: down, gateway: "http://gw.test", seed });
     expect(out.posted).toBe(0);
     expect(out.failed).toBe(seed.reports.length);
-    expect(JSON.stringify(out)).not.toContain(PIN);
+    expect(out.errors).toHaveLength(seed.reports.length);
   });
 });

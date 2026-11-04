@@ -9,7 +9,8 @@ import { validateReport } from "@/lib/validate";
 import { EDGE_A, EDGE_B, reversed } from "@/lib/__fixtures__/edges";
 import { POST as postReport } from "./report/route";
 import { GET as getReady } from "./ready/route";
-import { GET as getHazards } from "./hazards/route";
+import { signedIn } from "./__helpers__/session";
+import { GET as getHazards } from "./ops/hazards/route";
 
 // R12: a hazard's edge_id must be the canonical "min-max-key" id of an edge that exists in public/graph.json.
 // The wire format and the error shape ({error: "invalid_report", reason}) are unchanged.
@@ -94,7 +95,7 @@ describe("POST /api/report: the edge must exist in the ward graph", () => {
   it("an id with surrounding whitespace is stored trimmed", async () => {
     expect((await post(hazard(1, `  ${EDGE_B} `))).status).toBe(200);
     expect((getDb().prepare("select edge_id from reports").get() as { edge_id: string }).edge_id).toBe(EDGE_B);
-    const h = (await (await getHazards()).json()).hazards;
+    const h = (await (await getHazards(new Request("http://gateway.test/api/ops/hazards", { headers: signedIn() }))).json()).hazards; // S3: coordinator only
     expect(h.map((x: { edge_id: string }) => x.edge_id)).toEqual([EDGE_B]);
   });
   it("a syntactically valid edge that is not in the graph: 400 invalid_report naming edge_id, nothing stored", async () => {

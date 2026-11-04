@@ -7,7 +7,7 @@ import { isApiPath } from "./api-path";
 const u = (path: string) => new URL(path, "http://gateway.test");
 
 describe("isApiPath", () => {
-  it.each(["/api", "/api/", "/api/x", "/api/report", "/api/status/3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01", "/api/verify/x/y"])(
+  it.each(["/api", "/api/", "/api/x", "/api/report", "/api/status/3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01", "/api/ops/x/y"])(
     "%s is an API path",
     (path) => expect(isApiPath(u(path))).toBe(true),
   );

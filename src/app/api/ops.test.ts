@@ -88,6 +88,18 @@ describe("/api/ops incidents", () => {
     expect((await statusRoute(post(coordCookie, { to: "dismissed", expected_from: "verified", note: "Duplicate" }), ctx(a))).status).toBe(200);
   });
 
+  it("the coordinator views never carry device_id or the sensitive profile fields (name, blood group, age)", async () => {
+    const id = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f760309";
+    const v = validateReport({ id, kind: "sos", device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-07T10:00:00Z", lat: 23.7691, lon: 90.3668, accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0", note: "trapped", name: "Rahim Uddin", blood_group: "AB-", age: 47 });
+    if (!v.ok) throw new Error(v.reason);
+    saveReport(getDb(), v.report);
+    const listText = await (await list(get(coordCookie))).text();
+    const viewText = await (await view(get(coordCookie), ctx(incidentOf(getDb(), id)!))).text();
+    for (const text of [listText, viewText]) {
+      expect(text).not.toMatch(/device_id|9d1e7a52|Rahim|blood_group|AB-|"age"|"name"/);
+    }
+  });
+
   it("409 on a stale expectation, 404 on an unknown incident, 400 on a bad body", async () => {
     const a = incidentOf(getDb(), R[0])!;
     expect((await linkRoute(post(coordCookie, { report_id: R[1], expected_from: a }), ctx(a))).status).toBe(409);

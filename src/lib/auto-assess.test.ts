@@ -24,7 +24,7 @@ const goodRaw = {
 const provider = (assess: AiAssessmentProvider["assess"]): AiAssessmentProvider => ({ name: "fake", model: "fake-1", assess });
 const fast = { timeoutMs: 30, maxAttempts: 2, sleep: async () => {} };
 const reportRow = (id = ID) => getDb().prepare("select * from reports where id = ?").get(id) as Record<string, unknown>;
-const strip = (r: Record<string, unknown>) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "review_status"));
+const strip = (r: Record<string, unknown>) => r; // the whole report row must stay the same
 const rows = () => getDb().prepare("select * from assessments").all() as Record<string, unknown>[];
 // The report's own history (schema 7: events that belong to the report, not to an incident).
 const events = (id = ID) => (getDb().prepare("select type, note from events where report_id = ? and incident_id is null order by id").all(id) as { type: string; note: string | null }[]);

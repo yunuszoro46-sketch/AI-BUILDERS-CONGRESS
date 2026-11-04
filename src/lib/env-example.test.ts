@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-// .env.example is the template a teammate copies to .env.local (README, "Run it"). T01's Done-when
-// requires the VERIFIER_PIN= and GROQ_API_KEY= placeholders; CLAUDE.md requires placeholders only,
-// never a real key. Review finding 1 (2 Nov 2026): the file had been emptied by a bad edit.
+// .env.example is the template a teammate copies to .env.local (README, "Run it"). CLAUDE.md requires placeholders
+// only, never a real key. Review finding 1 (2 Nov 2026): the file had been emptied by a bad edit.
+// S3 (plan v7): VERIFIER_PIN is retired with the PIN routes; GROQ_* are removed (no Groq provider is planned).
 
 const file = path.resolve(import.meta.dirname, "../../.env.example");
 const text = fs.readFileSync(file, "utf8");
@@ -19,8 +19,13 @@ const assignments = new Map(
 );
 
 describe(".env.example", () => {
-  it.each(["VERIFIER_PIN", "GROQ_API_KEY", "GROQ_MODEL", "DB_PATH"])("declares %s", (key) => {
+  it.each(["DB_PATH", "AI_PROVIDER", "SEED_COORDINATOR_PASSWORD", "SEED_RESPONDER_PASSWORD"])("declares %s", (key) => {
     expect(assignments.has(key), `${key}= is missing`).toBe(true);
+  });
+
+  it.each(["VERIFIER_PIN", "GROQ_API_KEY", "GROQ_MODEL"])("no longer declares the retired %s", (key) => {
+    expect(assignments.has(key)).toBe(false);
+    expect(text).not.toContain(key);
   });
 
   it("DB_PATH is an absolute placeholder, so the file's own comment is true (R11)", () => {
@@ -31,18 +36,10 @@ describe(".env.example", () => {
     expect(assignments.get("AI_PROVIDER")).toBe("off");
   });
 
-  it("GROQ_API_KEY is empty (a real key must never be committed)", () => {
-    expect(assignments.get("GROQ_API_KEY")).toBe("");
-  });
-
   it("S1: the seed passwords are declared and empty (real ones go only in .env.local)", () => {
     expect(assignments.get("SEED_COORDINATOR_PASSWORD")).toBe("");
     expect(assignments.get("SEED_RESPONDER_PASSWORD")).toBe("");
     expect(text).toMatch(/ALLOWED_ORIGINS/);
-  });
-
-  it("VERIFIER_PIN is the documented placeholder, which the server refuses", () => {
-    expect(assignments.get("VERIFIER_PIN")).toBe("change-me");
   });
 
   it("no value looks like a real secret", () => {
@@ -52,9 +49,8 @@ describe(".env.example", () => {
     }
   });
 
-  it("explains the PIN rule and the DB_PATH rule", () => {
-    expect(text).toMatch(/at least 8 characters/i);
-    expect(text).toMatch(/change-me/);
+  it("explains the DB_PATH rule and the seed-password rule", () => {
     expect(text).toMatch(/absolute path/i);
+    expect(text).toMatch(/at least 12 characters/i);
   });
 });

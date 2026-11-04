@@ -1,6 +1,6 @@
 // AI-4: small pure helpers behind the /report screen. No I/O, safe in the browser.
 
-export type AiView = "pending" | "ok" | "unclassified" | "unavailable" | "slow" | "check_failed";
+export type AiView = "pending" | "ok" | "unavailable" | "slow" | "check_failed";
 
 const BANGLA = /[ঀ-৿]/u;
 
@@ -10,9 +10,10 @@ export function detectLang(text: string): "bn" | "en" {
   return BANGLA.test(text) ? "bn" : "en";
 }
 
-// What the screen says about the assessment. Only a stored status can turn into a result; anything else is pending.
-export function aiView(status: string | undefined, incidentType: string | undefined): AiView {
-  if (status === "ok") return incidentType === "unclassified" ? "unclassified" : "ok";
+// What the screen says about the assessment, from the server's assessment_status only (S3, N3: a citizen never sees AI
+// content, not even "unclassified"). Anything unknown is pending, never a result.
+export function aiView(status: string | undefined): AiView {
+  if (status === "ok") return "ok";
   if (status === "unavailable") return "unavailable";
   return "pending";
 }

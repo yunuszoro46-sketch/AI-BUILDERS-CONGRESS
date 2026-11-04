@@ -1,5 +1,7 @@
 # Amendment: AI-first web triage (plan v4 has landed; CLAUDE.md is still pending)
 
+> **Historical (4 Nov 2026).** Kept as a record; it does not describe the current system. Current direction: plan v7 in `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md`.
+
 On 3 Nov 2026 the team lead chose **"Replace the plan"** for the AI-triage direction and then wrote **Master Plan v4** at the
 top of `docs/MASTER-PLAN-v3.md` (commits `bf7368f` and `ab6f11c`, repo owner's account). Plan v4 says it is authoritative and
 wins over older text. This file now records how the built code lines up with it, what still needs the team lead, and the

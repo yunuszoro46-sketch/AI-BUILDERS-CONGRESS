@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
-import { GET as getHazards } from "./hazards/route";
+import { signedIn } from "./__helpers__/session";
+import { GET as getHazards } from "./ops/hazards/route";
+import { POST as postVerify } from "./ops/reports/[id]/verify/route";
 import { POST as postReport } from "./report/route";
-import { GET as getReports } from "./reports/route";
 import { GET as getStatus } from "./status/[id]/route";
-import { POST as postVerify } from "./verify/[id]/route";
 import { EDGE_A, EDGE_B } from "@/lib/__fixtures__/edges";
 
 // Expected behaviour comes from docs/MASTER-PLAN-v3.md section 4, "Gateway API contract (T03)".
 // Handlers are called directly with real Request objects against a real in-memory SQLite DB.
-
-const PIN = "test-pin-1234";
+// S3: verify and hazards are POST /api/ops/reports/:id/verify and GET /api/ops/hazards with a coordinator session (the
+// verifier PIN is retired); GET /api/reports is retired with no replacement.
 const ID1 = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a01";
 const ID2 = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a02";
 const ID3 = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1a03";
@@ -37,19 +37,18 @@ function req(method: string, path: string, body?: unknown, headers: Record<strin
   return new Request(BASE + path, { method, body: raw, headers: { "content-type": "application/json", ...headers } });
 }
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
-const pinHeader = { "x-verifier-pin": PIN };
+let coordinator: Record<string, string>;
 
 const report = (body: unknown) => postReport(req("POST", "/api/report", body));
 const status = (id: string) => getStatus(req("GET", `/api/status/${id}`), ctx(id));
-const verify = (id: string, body: unknown, headers: Record<string, string> = pinHeader) =>
-  postVerify(req("POST", `/api/verify/${id}`, body, headers), ctx(id));
-const reports = (headers: Record<string, string> = pinHeader) => getReports(req("GET", "/api/reports", undefined, headers));
-const hazards = () => getHazards();
+const verify = (id: string, body: unknown, headers: Record<string, string> = coordinator) =>
+  postVerify(req("POST", `/api/ops/reports/${id}/verify`, body, headers), ctx(id));
+const hazards = (headers: Record<string, string> = coordinator) => getHazards(req("GET", "/api/ops/hazards", undefined, headers));
 const rowCount = () => (getDb().prepare("select count(*) as c from reports").get() as { c: number }).c;
 
 beforeEach(() => {
-  vi.stubEnv("VERIFIER_PIN", PIN);
   closeDb();
+  coordinator = signedIn();
 });
 afterEach(() => {
   closeDb();
@@ -108,9 +107,9 @@ describe("POST /api/report: receipt", () => {
     expect((await (await status(ID2)).json()).state).toBe("received");
   });
 
-  it("stores the report so /api/reports shows it", async () => {
+  it("stores the report", async () => {
     await report({ ...SOS, note: "second floor", people: "2-5", situation: "trapped" });
-    const list = (await (await reports()).json()).reports;
+    const list = getDb().prepare("select id, kind, state, note, people from reports").all(); // S3: was read through /api/reports
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: ID1, kind: "sos", state: "received", note: "second floor", people: "2-5" });
   });
@@ -185,12 +184,13 @@ describe("GET /api/status/[id]", () => {
       state: "received",
       received_at: receipt.received_at,
       locate_requested_at: null, // added by T17
+      assessment_status: "pending", // added by S3; nothing has assessed a report sent to /api/report
       server_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("reflects a verifier's change", async () => {
+  it("reflects a coordinator's change", async () => {
     await report(SOS);
     await verify(ID1, { state: "acknowledged" });
     expect((await (await status(ID1)).json()).state).toBe("acknowledged");
@@ -208,7 +208,7 @@ describe("GET /api/status/[id]", () => {
   });
 });
 
-describe("GET /api/hazards", () => {
+describe("GET /api/ops/hazards", () => {
   it("empty gateway: the as_of and hazards shape, no rows", async () => {
     const res = await hazards();
     expect(res.status).toBe(200);
@@ -272,91 +272,47 @@ describe("GET /api/hazards", () => {
     expect((await (await status(ID3)).json()).state).toBe("cleared");
   });
 
-  it("needs no PIN", async () => {
-    expect((await getHazards()).status).toBe(200);
-  });
-});
-
-describe("GET /api/reports: needs the PIN", () => {
-  it.each([
-    ["no header", {}],
-    ["wrong pin", { "x-verifier-pin": "wrong" }],
-    ["empty pin", { "x-verifier-pin": "" }],
-    ["the pin with extra characters", { "x-verifier-pin": PIN + "x" }],
-    ["a prefix of the pin", { "x-verifier-pin": PIN.slice(0, -1) }],
-  ])("401 with %s", async (_n, headers) => {
-    await report(SOS);
-    const res = await reports(headers);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(JSON.stringify(await res.json())).not.toContain(ID1);
-  });
-
-  it("a PIN in a query string is not accepted", async () => {
-    const res = await getReports(req("GET", `/api/reports?pin=${PIN}`));
-    expect(res.status).toBe(401);
-  });
-
-  async function expectAllPinRoutes401() {
-    expect((await reports({ "x-verifier-pin": "" })).status).toBe(401);
-    expect((await reports({})).status).toBe(401);
-    expect((await verify(ID1, { state: "acknowledged" }, { "x-verifier-pin": "" })).status).toBe(401);
-    expect((await verify(ID1, { state: "acknowledged" }, {})).status).toBe(401);
-  }
-
-  it("401 for every PIN route when VERIFIER_PIN is empty", async () => {
-    vi.stubEnv("VERIFIER_PIN", "");
-    await report(SOS);
-    await expectAllPinRoutes401();
-    expect((await (await status(ID1)).json()).state).toBe("received");
-  });
-
-  it("401 for every PIN route when VERIFIER_PIN is unset", async () => {
-    delete process.env.VERIFIER_PIN;
-    await report(SOS);
-    await expectAllPinRoutes401();
-    expect((await (await status(ID1)).json()).state).toBe("received");
-  });
-
-  it("200 with the PIN: newest received_at first, with the fields the dashboard needs", async () => {
-    await report(SOS);
-    await new Promise((r) => setTimeout(r, 5));
+  // S3: "needs no PIN" became: hazard locations are coordinator information.
+  it("needs a coordinator session: 401 without one, 403 for a field responder, and no rows either way", async () => {
     await report(HAZARD);
-    await verify(ID2, { state: "confirmed" });
-    await verify(ID2, { state: "cleared", reason: "removed" });
-    const res = await reports();
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(typeof body.as_of).toBe("string");
-    expect(body.reports.map((r: { id: string }) => r.id)).toEqual([ID2, ID1]);
-    expect(body.reports[0]).toMatchObject({
-      id: ID2, kind: "hazard", state: "cleared", cleared_reason: "removed",
-      created_at: "2026-11-02T10:00:00Z", edge_id: EDGE_A, hazard_type: "blocked",
-    });
-    expect(typeof body.reports[0].received_at).toBe("string");
+    const none = await hazards({});
+    expect(none.status).toBe(401);
+    expect(JSON.stringify(await none.json())).not.toContain(EDGE_A);
+    const responder = await hazards(signedIn("field_responder"));
+    expect(responder.status).toBe(403);
+    expect(JSON.stringify(await responder.json())).not.toContain(EDGE_A);
+    expect((await hazards()).status).toBe(200);
   });
 });
 
-describe("POST /api/verify/[id]: PIN and request checks", () => {
+// S3: the "GET /api/reports: needs the PIN" cases (wrong, empty, unset PIN, PIN in a query string, the listing itself)
+// were retired with the PIN and that route; session auth is tested in session.test.ts, ops.test.ts and below.
+
+describe("POST /api/ops/reports/[id]/verify: session and request checks", () => {
   it.each([
-    ["no header", {}],
-    ["wrong pin", { "x-verifier-pin": "wrong" }],
-  ])("401 with %s, and the report is unchanged", async (_n, headers) => {
+    ["no session", () => ({ origin: coordinator.origin }), 401],
+    ["an unknown session token", () => ({ origin: coordinator.origin, cookie: "qs_session=wrong" }), 401],
+    ["a foreign Origin", () => ({ cookie: coordinator.cookie, origin: "http://evil.test" }), 403],
+    ["no Origin at all", () => ({ cookie: coordinator.cookie }), 403],
+    ["a field responder", () => signedIn("field_responder"), 403],
+  ] as const)("%s is refused (%s), and the report is unchanged", async (_n, headers, expected) => {
     await report(SOS);
-    const res = await verify(ID1, { state: "acknowledged" }, headers);
-    expect(res.status).toBe(401);
+    const res = await verify(ID1, { state: "acknowledged" }, headers());
+    expect(res.status).toBe(expected);
     expect((await (await status(ID1)).json()).state).toBe("received");
   });
 
   it("401 comes before everything else: unknown id, bad JSON, bad state", async () => {
-    expect((await verify(UNKNOWN, { state: "confirmed" }, {})).status).toBe(401);
-    expect((await verify(ID1, "{bad", {})).status).toBe(401);
-    expect((await verify(ID1, { state: "bogus" }, {})).status).toBe(401);
+    const none = { origin: coordinator.origin };
+    expect((await verify(UNKNOWN, { state: "confirmed" }, none)).status).toBe(401);
+    expect((await verify(ID1, "{bad", none)).status).toBe(401);
+    expect((await verify(ID1, { state: "bogus" }, none)).status).toBe(401);
   });
 
-  it("T6: a wrong PIN can never confirm a hazard", async () => {
+  it("T6: without a coordinator session a hazard can never be confirmed", async () => {
     await report(HAZARD);
-    expect((await verify(ID2, { state: "confirmed" }, { "x-verifier-pin": "guess" })).status).toBe(401);
+    expect((await verify(ID2, { state: "confirmed" }, { origin: coordinator.origin, cookie: "qs_session=guess" })).status).toBe(401);
+    expect((await verify(ID2, { state: "confirmed" }, signedIn("field_responder"))).status).toBe(403);
     expect((await (await hazards()).json()).hazards[0].state).toBe("received");
   });
 
@@ -389,7 +345,7 @@ describe("POST /api/verify/[id]: PIN and request checks", () => {
   });
 });
 
-describe("POST /api/verify/[id]: lifecycle via transition()", () => {
+describe("POST /api/ops/reports/[id]/verify: lifecycle via transition()", () => {
   it("SOS: received to acknowledged", async () => {
     await report(SOS);
     const res = await verify(ID1, { state: "acknowledged" });
@@ -456,7 +412,7 @@ describe("POST /api/verify/[id]: lifecycle via transition()", () => {
   });
 });
 
-describe("POST /api/verify/[id]: clear needs a one-word reason", () => {
+describe("POST /api/ops/reports/[id]/verify: clear needs a one-word reason", () => {
   async function confirmedHazard() {
     await report(HAZARD);
     await verify(ID2, { state: "confirmed" });

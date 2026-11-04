@@ -17,10 +17,9 @@ import { uiText } from "@/lib/strings";
 import { WARD } from "@/lib/ward";
 import { readToken } from "./tokens";
 
-// The one ward map, used by the responder workspace (/incidents) and, in "picker" mode, by /report.
-// Tiles, glyphs and style are local (public/map), so the base map needs no internet. Report markers come from the
-// gateway feed, are coloured by AI priority and always carry a letter (colour is never the only signal). They are
-// unverified suggestions: nothing here says an area is safe. Hazard lines come from /api/hazards and the ward graph.
+// The one ward map. Today only /report uses it ("picker" mode); its "workspace" mode (incident markers coloured by
+// priority, always with a letter so colour is never the only signal, and hazard lines) is what S8 builds /ops on.
+// Tiles, glyphs and style are local (public/map), so the base map needs no internet. Nothing here says an area is safe. Hazard lines come from /api/ops/hazards (coordinators) and the ward graph.
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
 let protocolRegistered = false;
@@ -210,7 +209,7 @@ export default function MapView({ mode = "workspace", incidents = null, selected
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, loaded]);
 
-  // Hazard overlay (existing /api/hazards + ward graph). An unreadable feed shows a notice, never "no hazards".
+  // Hazard overlay (/api/ops/hazards, coordinators only + ward graph). An unreadable feed shows a notice, never "no hazards".
   useEffect(() => {
     if (!loaded || !showHazards) return;
     let alive = true;
@@ -218,7 +217,7 @@ export default function MapView({ mode = "workspace", incidents = null, selected
     const load = async () => {
       try {
         graph ??= parseGraph(await (await fetch("/graph.json")).json());
-        const res = await fetch("/api/hazards", { cache: "no-store" });
+        const res = await fetch("/api/ops/hazards", { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
         const body = (await res.json()) as { hazards: HazardApi[] };
         if (!alive) return;

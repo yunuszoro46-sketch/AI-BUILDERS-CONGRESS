@@ -31,10 +31,22 @@ Open inputs: the second labeller for the eval set (needed before S5); owner avai
   - Tests: `incidents.test.ts`, `api/ops.test.ts`, `db.schema7.test.ts`; the existing submit, assess, auto-assess and two-process tests updated to the new history.
   - Still open:
     - the "refuse a link that would orphan missions or observations" rule lands with missions in S6;
-    - the public `/api/incidents*` feed and the PIN routes stay until S3;
+    - the public `/api/incidents*` feed and the PIN routes stayed until S3 (now retired);
     - local demo databases from schema 6 must be moved aside (kept, not deleted).
-- [ ] **S3 Route dispositions and privacy (Tue 10 Nov).** SPEC §3 for every route, `/api/ops/*`, status route gains `assessment_status`, `/report` polls it, route-inventory test.
+- [x] **S3 Route dispositions and privacy (built 4 Nov).** SPEC §3 for every route, `/api/ops/*`, status route gains `assessment_status`, `/report` polls it, route-inventory test.
   Done when: the route inventory passes (N3); an anonymous browser gets nothing by URL or API; `/report` still shows its progress.
+  **Built 4 Nov 2026, awaiting browser confirmation.** Full record: `docs/CLEANUP-2026-11-04.md`.
+  - Retired routes answer 410 Gone: `/api/reports`, `/api/verify`, `/api/alert`, `/api/assess`, `/api/incidents*`, public `/api/hazards`.
+  - Verify and hazards moved to `/api/ops/*`; `applyVerify` and `listHazards` take an `Actor`, and each report state change is written to the history with the coordinator's name.
+  - Citizen answers: `/api/submit` returns `{receipt, assessment_status}`; `/api/status/:id` adds `assessment_status`.
+  - `/report` polls the status route and shows no AI content; `/` redirects to `/report`, `/incidents` to `/ops`.
+  - Removed: the old workspace, the PWA install files, `auth.ts`, `report-feed.ts`, `assess-wire.ts`, dead filter code, 119 unused strings, and the `VERIFIER_PIN` and `GROQ_*` env keys.
+  - Tests: `route-inventory.test.ts` (new) checks every route and every citizen answer field. Twelve suites were moved off the PIN; each retired case has a `// S3:` note.
+  - Owner decisions open:
+    - `locate_requested_at` is still in the locked status answer (always null);
+    - the locked chip texts still say "verifier";
+    - unused report columns;
+    - `router.ts`, `facilities.json` and `simulated.ts` are deferred.
 - [ ] **S4 People counts and conflicts (Wed 11 Nov).** Stored buckets as sourced values, side by side, conflicts, AI-suggested vs coordinator priority.
   Done when: tests prove no derived count is rendered and a conflict keeps the more urgent suggested priority; the panel shows "2–5 possibly trapped (report R1) · 1 (report R2) · conflict".
 - [ ] **S5 `intelligence` (Thu 12 Nov).** `uncertainty` + `summary`, hedge-aware mock, link and priority suggestions with accept/reject, N5 import rule, own-text evidence check, startup sweep, 30-item eval (frozen before mock changes).

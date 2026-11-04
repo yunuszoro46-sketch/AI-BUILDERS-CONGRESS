@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
-// The responder workspace is the home screen.
+// The public entry point is the report form (citizens never need an account). Coordinators sign in at /login and work
+// in /ops.
 export default function Home() {
-  redirect("/incidents");
+  redirect("/report");
 }

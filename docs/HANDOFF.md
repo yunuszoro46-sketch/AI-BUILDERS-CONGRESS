@@ -1,5 +1,7 @@
 # Backend handoff
 
+> **Historical (4 Nov 2026).** Kept as a record; it does not describe the current system. Current direction: plan v7 in `docs/MASTER-PLAN-v3.md` and `docs/SPEC.md`.
+
 Updated after each backend slice. Read this first if you are picking up backend work.
 
 ## Latest: AI triage slice 1 (contract, provider boundary, assess endpoint), 3 Nov 2026

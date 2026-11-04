@@ -116,8 +116,9 @@ describe("UI labels", () => {
     }
   });
 
-  it("the responder screens exist as labels, and the SOS button label is gone", () => {
-    for (const key of ["nav_report", "nav_incidents", "ai_advisory", "human_review_required", "ai_unavailable", "priority_urgent", "priority_unknown", "type_unclassified", "report_submit"]) {
+  it("the labels the current screens use exist, and the SOS button label is gone", () => {
+    // S3: the old workspace's labels (nav, AI badge, priority words) were removed with it.
+    for (const key of ["report_submit", "rp_ai_advisory", "rp_ai_pending", "op_title", "lg_title"]) {
       expect(uiText(key, "en")).toBeTruthy();
     }
     expect(uiText("sos", "en")).toBeNull();

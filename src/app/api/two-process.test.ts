@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { EDGE_A } from "@/lib/__fixtures__/edges";
+import { signedIn } from "./__helpers__/session";
 import { GET as getReady } from "./ready/route";
 import { POST as postReport } from "./report/route";
 
@@ -21,7 +22,6 @@ import { POST as postReport } from "./report/route";
 // two processes. Production runs one `next start` process; this documents that two would still be safe on a
 // local disk. Every wait here is bounded (barrier file, per-test timeout), so a hang fails the test.
 
-const PIN = "two-proc-pin-123";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const FIX = path.join(ROOT, "src/lib/__fixtures__");
 const REGISTER = pathToFileURL(path.join(FIX, "ts-register.mjs")).href;
@@ -42,14 +42,17 @@ type Worker = { proc: ChildProcess; lines: Line[]; ready: Promise<void>; exited:
 let dir: string;
 let dbFile: string;
 let goFile: string;
+// S3: the verify route needs a coordinator session (the PIN is retired). The parent creates the user and the session in
+// the shared file before spawning; the children send its cookie and an allowed Origin.
+let auth: { cookie: string; origin: string };
 const live: ChildProcess[] = [];
 
 function startWorker(name: string, ops: object[]): Worker {
   const specFile = path.join(dir, `${name}.json`);
-  fs.writeFileSync(specFile, JSON.stringify({ go: goFile, ops }));
+  fs.writeFileSync(specFile, JSON.stringify({ go: goFile, ops, auth }));
   const proc = spawn(process.execPath, ["--experimental-transform-types", "--import", REGISTER, WORKER], {
     cwd: ROOT,
-    env: { ...process.env, DB_PATH: dbFile, VERIFIER_PIN: PIN, QS_SPEC: specFile, NODE_NO_WARNINGS: "1" },
+    env: { ...process.env, DB_PATH: dbFile, QS_SPEC: specFile, NODE_NO_WARNINGS: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   live.push(proc);
@@ -115,9 +118,9 @@ beforeEach(() => {
   dbFile = path.join(dir, "gateway.db");
   goFile = path.join(dir, "go");
   vi.stubEnv("DB_PATH", dbFile);
-  vi.stubEnv("VERIFIER_PIN", PIN);
   closeDb();
   getDb(); // create the schema once, so the workers race on data, not on creating the file
+  auth = signedIn(); // a coordinator and a session in the shared file
   closeDb();
 });
 afterEach(() => {
@@ -167,7 +170,7 @@ describe("two processes, one database file", () => {
     expectConsistent();
   });
 
-  it("verifier actions from both processes on one hazard: legal end state, a continuous event chain, no repeated events", { timeout: 40_000 }, async () => {
+  it("coordinator verify actions from both processes on one hazard: legal end state, a continuous event chain, no repeated events", { timeout: 40_000 }, async () => {
     expect((await postReport(new Request("http://gw.test/api/report", { method: "POST", body: JSON.stringify(hazard(1)), headers: { "content-type": "application/json" } }))).status).toBe(200);
     closeDb();
     const script = [
@@ -186,6 +189,10 @@ describe("two processes, one database file", () => {
     for (let i = 1; i < ev.length; i++) expect(ev[i].from_state).toBe(ev[i - 1].to_state);
     expect(ev.filter((e) => e.event === "clear")).toHaveLength(1);
     expect(ev.filter((e) => e.event === "confirm").length).toBeLessThanOrEqual(1);
+    // S3: each state change is also in the attributed history, in the same transaction: one row per change, no more.
+    const attributed = inspect((db) => db.prepare("select actor_kind, username from events where report_id = ? and type = 'status_changed'").all(ID(1))) as { actor_kind: string; username: string }[];
+    expect(attributed).toHaveLength(ev.length - 1);
+    expect(attributed.every((a) => a.actor_kind === "coordinator" && a.username === "test.coordinator")).toBe(true);
     expectConsistent();
   });
 });

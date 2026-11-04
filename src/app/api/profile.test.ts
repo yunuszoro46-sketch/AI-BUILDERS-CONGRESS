@@ -6,12 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, getDb } from "@/lib/db";
 import { validateReport } from "@/lib/validate";
 import { POST as postReport } from "./report/route";
-import { GET as getReports } from "./reports/route";
 import { GET as getStatus } from "./status/[id]/route";
 
 // T16: optional SOS-only name, blood_group, age (plan section 1a contract change, schema version 3).
-
-const PIN = "test-pin-1234";
+// S3: /api/reports (the PIN list that returned the profile) is retired with no replacement, so the round trip reads the
+// stored row directly.
 const ID1 = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1b01";
 const ID2 = "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f6e1b02";
 const SOS = {
@@ -32,9 +31,9 @@ const HAZARD = { ...SOS, id: ID2, kind: "hazard", hazard_type: "blocked", edge_i
 const req = (method: string, p: string, body?: unknown, headers: Record<string, string> = {}) =>
   new Request("http://gateway.test" + p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 const post = (b: unknown) => postReport(req("POST", "/api/report", b));
-const reports = () => getReports(req("GET", "/api/reports", undefined, { "x-verifier-pin": PIN }));
+const stored = () => getDb().prepare("select name, blood_group, age from reports").all() as { name: string | null; blood_group: string | null; age: number | null }[];
 
-beforeEach(() => { vi.stubEnv("VERIFIER_PIN", PIN); closeDb(); });
+beforeEach(() => { closeDb(); });
 afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
 
 describe("validateReport: profile fields", () => {
@@ -77,18 +76,14 @@ describe("validateReport: profile fields", () => {
 });
 
 describe("gateway round trip (T16 Done-when)", () => {
-  it("an SOS with the three fields is stored and returned by /api/reports, without device_id", async () => {
+  // S3: the "/api/reports omits device_id" half of this case was retired with that route.
+  it("an SOS with the three fields is stored", async () => {
     expect((await post({ ...SOS, ...PROFILE })).status).toBe(200);
-    const rows = (await (await reports()).json()).reports;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject(PROFILE);
-    expect(rows[0].device_id).toBeUndefined();
-    expect(JSON.stringify(rows)).not.toContain(SOS.device_id);
+    expect(stored()).toEqual([PROFILE]);
   });
-  it("an SOS without them returns null for each (columns are always present)", async () => {
+  it("an SOS without them stores null for each (columns are always present)", async () => {
     await post(SOS);
-    const row = (await (await reports()).json()).reports[0];
-    expect(row).toMatchObject({ name: null, blood_group: null, age: null });
+    expect(stored()).toEqual([{ name: null, blood_group: null, age: null }]);
   });
   it("a hazard carrying one gets 400 naming the field, and nothing is stored", async () => {
     const res = await post({ ...HAZARD, blood_group: "O+" });
@@ -102,7 +97,7 @@ describe("gateway round trip (T16 Done-when)", () => {
     const c = await (await post({ ...SOS, name: "Someone Else", age: 99 })).text();
     expect(b).toBe(a);
     expect(c).toBe(a);
-    expect((await (await reports()).json()).reports[0].name).toBe("Rahim Uddin");
+    expect(stored()).toEqual([PROFILE]);
   });
   it("/api/status does not return the profile", async () => {
     await post({ ...SOS, ...PROFILE });

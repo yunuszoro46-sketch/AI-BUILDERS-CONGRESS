@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hhmmDhaka } from "@/lib/quake-view";
 import { aiView, boundsCentre, detectLang, type AiView, type Bounds } from "@/lib/report-view";
@@ -28,9 +27,8 @@ function deviceId(): string {
 }
 
 type Done = { id: string; receivedAt: string };
-type AiWire = { status: "pending" | "ok" | "unavailable"; assessment?: { incident_type: string } };
-// AI-3b: after the save, the assessment runs on the server. This asks GET /api/incidents/:id every 1.5 s for up to
-// 45 s and only reports progress. The public never sees the AI's classification here; responders do.
+// AI-3b: after the save, the assessment runs on the server. This asks GET /api/status/:id (the citizen's own report,
+// S3) every 1.5 s for up to 45 s and only reports progress. The public never sees AI content here; coordinators do.
 function useAssessmentProgress(id: string | null, first: AiView): AiView {
   const [view, setView] = useState<AiView>(first);
   useEffect(() => {
@@ -41,11 +39,11 @@ function useAssessmentProgress(id: string | null, first: AiView): AiView {
     const started = Date.now();
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/incidents/${id}`, { cache: "no-store" });
+        const res = await fetch(`/api/status/${id}`, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        const j = (await res.json()) as { incident: { assessment_status: string; assessment: { assessment: { incident_type: string } } | null } };
+        const j = (await res.json()) as { assessment_status?: string };
         failures = 0;
-        const next = aiView(j.incident.assessment_status, j.incident.assessment?.assessment.incident_type);
+        const next = aiView(j.assessment_status);
         if (!live) return;
         if (next !== "pending") {
           setView(next);
@@ -133,8 +131,8 @@ export default function ReportPage() {
       } else if (!res.ok) {
         setErrors({ submit: t("rp_failed") });
       } else {
-        const j = (await res.json()) as { receipt: { id: string; received_at: string }; assessment?: AiWire };
-        setFirstAi(aiView(j.assessment?.status, j.assessment?.assessment?.incident_type));
+        const j = (await res.json()) as { receipt: { id: string; received_at: string }; assessment_status?: string };
+        setFirstAi(aiView(j.assessment_status));
         setDone({ id: j.receipt.id, receivedAt: j.receipt.received_at });
         pending.current = null;
       }
@@ -148,7 +146,6 @@ export default function ReportPage() {
   const header = (
     <header className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
       <h1 className="text-lg font-bold">{t("report_title")}</h1>
-      <Link href="/incidents" className="rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-raised">{t("nav_incidents")}</Link>
     </header>
   );
 
@@ -169,7 +166,6 @@ export default function ReportPage() {
           </div>
           <p className="text-sm text-ink-muted">{t("rp_done_next")}</p>
           <div className="flex flex-wrap gap-3 text-sm">
-            <Link className="rounded-md bg-action px-4 py-2 font-semibold text-action-ink" href={`/incidents#${done.id}`} data-testid="see-incidents">{t("rp_open_incident")}</Link>
             <button type="button" className="rounded-md border border-line-strong px-4 py-2" onClick={() => { setDone(null); setNote(""); setCategory("unknown"); setWhere(null); }}>{t("report_another")}</button>
           </div>
         </main>

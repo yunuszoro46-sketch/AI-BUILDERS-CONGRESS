@@ -1,12 +1,12 @@
 // Seeds a running gateway with simulated reports through the real API (T20). No dependencies: Node's fetch.
 //
 //   node scripts/seed-demo.mjs [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
-//   VERIFIER_PIN=... node scripts/seed-demo.mjs        # with the PIN it also acknowledges, confirms, clears, locates
 //
 // Every report's note starts with "SIMULATED: ", the only mark the report contract allows (device_id is never
 // shown on the dashboard). Ids come from a seeded generator, so running it twice is a set of repeats: no new
-// rows and byte-identical receipts. Hazards sit on real edges of public/graph.json. The PIN is read from the
-// environment, sent as a header, and never printed or logged.
+// rows and byte-identical receipts. Hazards sit on real edges of public/graph.json. It only reports, as a citizen
+// would: verifying, confirming and clearing are a signed-in coordinator's actions (invariant 9; S3 retired the
+// verifier PIN and the locate beacon this script used to drive).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -35,7 +35,7 @@ const PEOPLE = ["1", "2-5", "6+"];
 const HAZARD_TYPES = ["blocked", "flood", "fire"];
 const BLOOD = ["A+", "B+", "O+", "AB+", "O-", "unknown"];
 
-/** Builds the reports and the planned verifier actions. Pure and deterministic for (graph, seed, now). */
+/** Builds the reports. Pure and deterministic for (graph, seed, now). */
 export function buildSeed({ graph, ward, seed = 1, now = new Date() }) {
   const rnd = mulberry32(seed * 7919 + 17);
   const { west, south, east, north } = ward.bbox;
@@ -98,17 +98,7 @@ export function buildSeed({ graph, ward, seed = 1, now = new Date() }) {
     });
   }
 
-  const sos = reports.filter((r) => r.kind === "sos");
-  const haz = reports.filter((r) => r.kind === "hazard");
-  const verifier = [
-    { id: sos[0].id, action: "acknowledged" },
-    { id: sos[1].id, action: "acknowledged" },
-    { id: sos[1].id, action: "locate" },
-    { id: haz[0].id, action: "confirmed" },
-    { id: haz[1].id, action: "confirmed" },
-    { id: haz[2].id, action: "cleared", reason: "dismissed" },
-  ];
-  return { seed, reports, verifier };
+  return { seed, reports };
 }
 
 async function call(fetchFn, url, init) {
@@ -120,10 +110,10 @@ async function call(fetchFn, url, init) {
   }
 }
 
-/** Posts the seed through the API. Never throws; returns counts. The PIN is never put in the result. */
-export async function runSeed({ fetch: fetchFn = fetch, gateway, seed, pin, assess = false }) {
+/** Posts the seed through the API. Never throws; returns counts. */
+export async function runSeed({ fetch: fetchFn = fetch, gateway, seed, assess = false }) {
   const root = gateway.replace(/\/$/, "");
-  const out = { posted: 0, failed: 0, receipts: {}, verifier_done: 0, verifier_failed: 0, verifier_skipped: !pin, errors: [] };
+  const out = { posted: 0, failed: 0, receipts: {}, errors: [] };
   for (const r of seed.reports) {
     const res = await call(fetchFn, `${root}/api/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
     if (res.status === 200) {
@@ -134,19 +124,6 @@ export async function runSeed({ fetch: fetchFn = fetch, gateway, seed, pin, asse
     } else {
       out.failed++;
       out.errors.push(`report ${r.id}: ${res.status === 0 ? "no answer" : "HTTP " + res.status}`);
-    }
-  }
-  if (!pin) return out;
-  for (const a of seed.verifier) {
-    const headers = { "Content-Type": "application/json", "X-Verifier-Pin": pin };
-    const res =
-      a.action === "locate"
-        ? await call(fetchFn, `${root}/api/alert/${a.id}`, { method: "POST", headers })
-        : await call(fetchFn, `${root}/api/verify/${a.id}`, { method: "POST", headers, body: JSON.stringify({ state: a.action, ...(a.reason ? { reason: a.reason } : {}) }) });
-    if (res.status === 200) out.verifier_done++;
-    else {
-      out.verifier_failed++;
-      out.errors.push(`${a.action} ${a.id}: ${res.status === 0 ? "no answer" : "HTTP " + res.status}`);
     }
   }
   return out;
@@ -164,19 +141,18 @@ async function main() {
   const graph = JSON.parse(fs.readFileSync(path.join(root, "public/graph.json"), "utf8"));
   const ward = JSON.parse(fs.readFileSync(path.join(root, "data/ward.json"), "utf8"));
   const seed = buildSeed({ graph, ward, seed: seedNo, now: new Date() });
-  const pin = process.env.VERIFIER_PIN || undefined;
-  console.log(`Seeding ${gateway}: ${seed.reports.length} simulated reports${pin ? ", with verifier actions" : " (set VERIFIER_PIN to also acknowledge, confirm, clear and locate)"}`);
-  const out = await runSeed({ gateway, seed, pin, assess: args.includes("--assess") });
-  console.log(`posted ${out.posted}, failed ${out.failed}` + (pin ? `, verifier done ${out.verifier_done}, failed ${out.verifier_failed}` : ""));
+  console.log(`Seeding ${gateway}: ${seed.reports.length} simulated reports`);
+  const out = await runSeed({ gateway, seed, assess: args.includes("--assess") });
+  console.log(`posted ${out.posted}, failed ${out.failed}`);
   for (const e of out.errors) console.log("  " + e);
   if (!args.includes("--no-log")) {
     const logPath = path.resolve(opt("--log", path.join(root, "docs/demo-output/seed-log.json")));
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
-    const log = { seed: seedNo, gateway, at: new Date().toISOString(), posted: out.posted, failed: out.failed, verifier_done: out.verifier_done, verifier_failed: out.verifier_failed, ids: seed.reports.map((r) => ({ id: r.id, kind: r.kind })) };
+    const log = { seed: seedNo, gateway, at: new Date().toISOString(), posted: out.posted, failed: out.failed, ids: seed.reports.map((r) => ({ id: r.id, kind: r.kind })) };
     fs.writeFileSync(logPath, JSON.stringify(log, null, 2) + "\n");
     console.log(`log: ${path.relative(root, logPath)}`);
   }
-  if (out.failed || out.verifier_failed) process.exitCode = 1;
+  if (out.failed) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
