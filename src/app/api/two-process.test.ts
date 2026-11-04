@@ -160,6 +160,17 @@ describe("two processes, one database file", () => {
     expectConsistent();
   });
 
+  // S7.1: every process runs the additive schema step when it first opens the file. Before S7.1 that step dropped and
+  // recreated a trigger, so two processes starting together could interleave and one failed with "trigger already exists".
+  it("eight processes opening the same file at once all start cleanly: no request fails on the schema step", { timeout: 40_000 }, async () => {
+    const workers = Array.from({ length: 8 }, (_, n) => startWorker(`w${n}`, [postOp(sos(300 + n))]));
+    await runTogether(workers);
+    const all = workers.flatMap((w) => ops(w));
+    expect(all.map((o) => o.status), JSON.stringify(workers.map((w) => w.stderr()))).toEqual(Array(8).fill(200));
+    expect(q("select count(*) c from reports")).toBe(8);
+    expectConsistent();
+  });
+
   it("40 different reports written from both processes at once: none lost, none doubled", { timeout: 40_000 }, async () => {
     const a = startWorker("a", Array.from({ length: 20 }, (_, i) => postOp(i % 2 ? hazard(100 + i) : sos(100 + i))));
     const b = startWorker("b", Array.from({ length: 20 }, (_, i) => postOp(i % 2 ? hazard(200 + i) : sos(200 + i))));
@@ -183,7 +194,8 @@ describe("two processes, one database file", () => {
     const b = startWorker("b", script);
     await runTogether([a, b]);
     const statuses = [...ops(a), ...ops(b)].map((o) => o.status);
-    expect(statuses.every((s) => s === 200 || s === 409)).toBe(true); // never 500, never a stray 503
+    // never 500, never a stray 503; on failure, show which answers came back and what the workers logged
+    expect(statuses.every((s) => s === 200 || s === 409), JSON.stringify({ ops: [...ops(a), ...ops(b)].map((o) => [o.status, o.text, o.ms]), stderr: [a.stderr(), b.stderr()] })).toBe(true);
     expect(inspect((db) => (db.prepare("select state from reports").get() as { state: string }).state)).toBe("cleared");
     const ev = inspect((db) => db.prepare("select event, from_state, to_state from report_events where report_id = ? order by id").all(ID(1))) as { event: string; from_state: string | null; to_state: string }[];
     for (let i = 1; i < ev.length; i++) expect(ev[i].from_state).toBe(ev[i - 1].to_state);

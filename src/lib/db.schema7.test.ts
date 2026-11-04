@@ -49,3 +49,42 @@ describe("schema 7", () => {
     expect(fs.existsSync(f + "-wal")).toBe(false);
   });
 });
+
+// S7.1: every process runs the additive schema step when it opens the file. Re-opening an up-to-date file must change no
+// schema at all: a drop-and-recreate on every open let two processes starting together interleave, and one failed with
+// "trigger already exists" (a stray 503 in the two-process verify test). Only an outdated trigger is replaced, atomically.
+describe("opening an up-to-date file changes nothing", () => {
+  const schemaVersion = (f: string) => { const d = new Database(f); try { return d.pragma("schema_version", { simple: true }); } finally { d.close(); } };
+
+  it("a second open leaves sqlite's schema_version unchanged", () => {
+    const f = tmpFile();
+    vi.stubEnv("DB_PATH", f);
+    getDb();
+    closeDb();
+    const before = schemaVersion(f);
+    getDb();
+    closeDb();
+    expect(schemaVersion(f)).toBe(before);
+  });
+
+  it("an older missions trigger (without the requester columns) is replaced once, then left alone", () => {
+    const f = tmpFile();
+    vi.stubEnv("DB_PATH", f);
+    getDb();
+    closeDb();
+    const d = new Database(f);
+    d.exec(`drop trigger missions_only_status;
+      create trigger missions_only_status before update on missions
+      when new.id is not old.id or new.status is null
+      begin select raise(abort, 'old'); end;`);
+    d.close();
+    getDb();
+    closeDb();
+    const sql = () => { const x = new Database(f); try { return (x.prepare("select sql from sqlite_master where name = 'missions_only_status'").get() as { sql: string }).sql; } finally { x.close(); } };
+    expect(sql()).toContain("requested_organisation");
+    const after = schemaVersion(f);
+    getDb();
+    closeDb();
+    expect(schemaVersion(f)).toBe(after);
+  });
+});

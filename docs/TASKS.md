@@ -124,14 +124,25 @@ below is replaced by these tickets:
     - leftover hazard code removed from the sync test.
   - **Known debt and limits:**
     - The page itself is not cached for offline: a report saved offline waits on the phone, but `/report` cannot be opened without a connection (the service-worker offline pack is roadmap, DECISIONS).
-    - `queue.ts` still holds the unused hazards store.
     - New citizen strings are English only (Bangla pending, as for all UI strings).
     - `GET /api/status/:id` still returns `assessment_status`, which the citizen page no longer uses.
     - `/api/submit` has no page using it now.
-    - The two-process verify test failed once in three full runs (a status other than 200/409 under load) and passed every time on its own; to watch.
+    - The two-process verify test failure: root cause found and fixed in S7.1.
   - **Owner decisions needed:**
-    - "Your reports on this phone" keeps every past report's note on the device with no way to clear it. On a shared phone the next person can read it. Options: a "remove from this phone" for received reports, or show only the last 24 h.
-    - Approve removing the hazard-list pull from `sync.ts` and its two tests (the route was retired in S3).
+    - Both decided in S7.1: "Remove from this phone" for received reports, and the hazard-list removal approved.
+- [x] **S7.1 Citizen privacy, queue cleanup, reliability (built 4 Nov).** Owner-approved follow-up to S7.
+  **Built, awaiting browser confirmation.**
+  - **Remove from this phone:** a button on reports the server has received (or a coordinator has seen), with a confirmation that says the report stays on the QuakeShield server. `queue.removeReceived()` refuses queued and refused reports, in one transaction, and never touches the network. A sync answer for a removed report brings nothing back.
+  - **Hazard list removed from the phone:** IndexedDB version 2 drops the `hazards` store and its methods; reports, their states and meta survive the upgrade (tested from a version-1 database). Kept: hazard reports, `/api/ops/hazards`, the map's hazard layers, `router.ts`, and `gateway_last_seen`.
+  - **Wording:** unchanged; SPEC §5's line is the approved one (DECISIONS, 4 Nov).
+  - **Flaky two-process test, root cause:** every process opening the database dropped and recreated the missions trigger (added in S6). Two processes starting together could interleave, and one failed with "trigger already exists": a 503 logged as `SQLITE_ERROR`. Reproduced once in 6 parallel runs. Fix: the trigger is created `if not exists`, and an outdated one is replaced once in a single write-locked transaction, so opening an up-to-date file changes no schema (`db.schema7.test.ts`). After the fix: 12 parallel runs of the two-process file, all green. A new 8-process start-up test was added.
+  - **Changed by the independent review (Standards and Spec):**
+    - The IndexedDB `blocking` handler was removed. It closed the open page's database when another tab upgraded it, so the next save would wrongly say storage is blocked.
+    - One `onServer()` rule is shared by the queue and the page.
+    - Removal says which failure happened ("it changed or is already gone" vs "storage did not respond").
+    - A double tap is guarded with a ref, and the buttons come back even if the refresh fails.
+    - Focus returns to "Remove from this phone" after "Keep it", and the notice region is always present so screen readers announce it.
+  - **Known limit:** while a newer page upgrades the phone database, it waits for older tabs of the site to close. This only happens once, when a version changes.
 - [ ] **S8 Map + rescue operations board, 250 m grid (Wed 11 – Thu 12 Nov).** The old S8, plus the grid, now required, with its legend.
 - [ ] **S9 AI v2 (Fri 13 – Sat 14 Nov).** Coordinator-requested deeper analysis; disaster-level and rescue-coordination intelligence (advisory); real provider for synthetic, labelled data only, with mock fallback, caching and rate limits; flood and cyclone examples. Needs an API key, or it ships on the mock.
 - [ ] **S10 Shyamoli demo scenario (Sun 15 Nov).** Replay/reset through the real workflows, simulated labels, a live public report possible.

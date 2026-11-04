@@ -158,6 +158,7 @@ Questions for counsel: whether s.24(1)(ঙ) covers a non-medical responder tool;
 
 ## 5. Offline and delivery (citizen)
 
+- **Remove from this phone (S7.1):** a citizen can remove a report's local copy once the server has received it (`gateway` or `acknowledged`); `queue.removeReceived()` checks this in one transaction. Queued and refused reports cannot be removed (nor a hazard report in `confirmed`/`cleared`; the citizen page lists SOS reports only). The server's report is unaffected. The phone database is version 2 (the unused `hazards` store dropped; reports and meta kept).
 - The form saves to the IndexedDB queue first (built `queue.ts`). The sync loop (built `sync.ts`) sends to `/api/report` while the page is open and online. Only a receipt with `node === "gateway"` moves a report on (invariant 1). The server then schedules the assessment (finding 1).
 - Display mapping (ADR 0003, N4). **Built S7** (`citizenStatus()`), owner-approved; the final wording is in `strings.ts` (`cs_*`). The acknowledged line carries no time, because the server does not return one, and adds "This does not mean a team is on the way". The original proposal:
 

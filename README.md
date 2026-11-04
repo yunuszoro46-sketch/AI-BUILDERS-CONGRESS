@@ -15,7 +15,7 @@ uses QuakeShield.
 > Tickets S4–S11: top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 4 Nov 2026, after S7 (citizen flow: 999, one-tap report, location consent, offline queue). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 4 Nov 2026, after S7.1 (remove a received report from the phone, queue cleanup, a start-up race fixed). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -104,6 +104,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 | S5 | AI assessment with uncertainty and summary, evidence must quote the report, hedge-aware mock, suggestions a coordinator accepts or rejects, 30-report eval (`npm run eval`) | Built 4 Nov, awaiting confirmation |
 | S6 | Rescue missions with simulated teams, `/field` for responders, mission controls on `/ops`, rescued counts kept apart | Built 4 Nov, awaiting confirmation |
 | S7 | Citizen flow: 999 box, one-tap report with per-report location consent, map or form, saved on the phone first and synced while the page is open, honest status lines, "Mark report as seen" on `/ops` | Built 4 Nov, awaiting confirmation |
+| S7.1 | "Remove from this phone" for received reports (the server keeps them); the phone's unused hazard store removed (IndexedDB v2, reports kept); a start-up race between two server processes fixed | Built 4 Nov, awaiting confirmation |
 
 ### AI assessment (kept from plan v6)
 
@@ -187,7 +188,7 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | Page | For | What it does |
 | --- | --- | --- |
 | `/` | — | Redirects to `/report` |
-| `/report` | Citizens (no account) | 999 box; one-tap report (location only after the tap, for that report); or map pin / map centre / location, text in any language, type, people. Lists this phone's reports and their status. No AI content |
+| `/report` | Citizens (no account) | 999 box; one-tap report (location only after the tap, for that report); or map pin / map centre / location, text in any language, type, people. Lists this phone's reports and their status; a received report can be removed from the phone (the server keeps it). No AI content |
 | `/login` | Coordinators, field responders | Sign in and out; shows role, organisation and team (all simulated in the demo) |
 | `/ops` | Coordinators | Incident list and panel: reports, AI suggestion (labelled advisory), link / unlink, verify, dismiss / resolve / close, priority, history with names. S8 makes it map-first |
 | `/field` | Field responders | Their own team's missions (simulated): what reporters said, where, the next step (acknowledge → on the way → on site → report completion with a rescued count), history |

@@ -452,6 +452,27 @@ describe("no public hazard list (S3 retired GET /api/hazards; S7 removed the pul
   });
 });
 
+describe("removed from this phone while a sync runs (S7.1)", () => {
+  it("a status answer for a report removed meanwhile changes nothing and brings nothing back", async () => {
+    const gw = fakeGateway();
+    const r = await q.save(sos);
+    const other = await q.save(sos);
+    const sync = createSync({ queue: q, gatewayFetch: gw.fetchFn, now: t0 });
+    await sync(); // both received
+    gw.rows.get(r.id)!.state = "acknowledged";
+    gw.rows.get(other.id)!.state = "acknowledged";
+    // The citizen removes r after the run has listed it but before its answer is applied.
+    const racing: GatewayFetch = async (path, init) => {
+      if (path === `/api/status/${r.id}`) await q.removeReceived(r.id);
+      return gw.fetchFn(path, init);
+    };
+    await createSync({ queue: q, gatewayFetch: racing, now: t0 })();
+    expect(await q.get(r.id)).toBeNull();
+    expect((await q.get(other.id))?.state).toBe("acknowledged");
+    expect((await q.list()).map((x) => x.id)).toEqual([other.id]);
+  });
+});
+
 describe("freshness", () => {
   it("gateway off: chips unchanged and the strip keeps the last-seen time", async () => {
     const gw = fakeGateway();

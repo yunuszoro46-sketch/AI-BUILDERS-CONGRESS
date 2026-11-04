@@ -143,6 +143,13 @@ begin select raise(abort, 'suggestions is append-only'); end;
 // Teams and missions (schema 7, S6; SPEC §2). Additive like PEOPLE. Every team is simulated in the demo (the CHECK says
 // so). A mission row holds its current status, which only moves forward through missions.ts; its history is
 // mission_updates (append-only, who and when). Missions are never deleted.
+// Only a mission's status may change (S6; the requester columns were added by the S6 review).
+const MISSIONS_ONLY_STATUS = `create trigger if not exists missions_only_status before update on missions
+when new.id is not old.id or new.incident_id is not old.incident_id or new.team is not old.team or new.brief is not old.brief
+  or new.requested_user_id is not old.requested_user_id or new.requested_username is not old.requested_username
+  or new.requested_organisation is not old.requested_organisation or new.created_at is not old.created_at
+begin select raise(abort, 'only a mission''s status changes; missions are never rewritten'); end;`;
+
 const MISSIONS = `
 create table if not exists teams (
   name          text primary key check (length(name) between 1 and 120),
@@ -164,12 +171,7 @@ create table if not exists missions (
 );
 create index if not exists missions_incident on missions (incident_id);
 create index if not exists missions_team on missions (team, status);
-drop trigger if exists missions_only_status;
-create trigger missions_only_status before update on missions
-when new.id is not old.id or new.incident_id is not old.incident_id or new.team is not old.team or new.brief is not old.brief
-  or new.requested_user_id is not old.requested_user_id or new.requested_username is not old.requested_username
-  or new.requested_organisation is not old.requested_organisation or new.created_at is not old.created_at
-begin select raise(abort, 'only a mission''s status changes; missions are never rewritten'); end;
+${MISSIONS_ONLY_STATUS}
 create trigger if not exists missions_no_delete before delete on missions
 begin select raise(abort, 'missions are never deleted (append-only history)'); end;
 create table if not exists mission_updates (
@@ -328,6 +330,22 @@ function createSchema(db: Database.Database): void {
   }
 }
 
+// A file made before the S6 review has the missions trigger without the requester columns. Replace it once, inside one
+// write-locked transaction that checks again first, so two processes opening the file together never interleave the
+// drop and the create. An up-to-date file is left untouched: opening it changes no schema.
+function upgradeMissionsTrigger(db: Database.Database): void {
+  const outdated = () => {
+    const row = db.prepare("select sql from sqlite_master where type = 'trigger' and name = 'missions_only_status'").get() as { sql: string } | undefined;
+    return !!row && !row.sql.includes("requested_organisation"); // the column the S6 review added marks the current version
+  };
+  if (!outdated()) return;
+  db.transaction(() => {
+    if (!outdated()) return;
+    db.exec("drop trigger missions_only_status");
+    db.exec(MISSIONS_ONLY_STATUS);
+  }).immediate();
+}
+
 export function getDb(): Database.Database {
   const dbPath = resolveDbPath();
   const open = holder.__quakeshieldDb;
@@ -355,6 +373,7 @@ export function getDb(): Database.Database {
     db.exec(PEOPLE); // idempotent; see PEOPLE above
     db.exec(SUGGESTIONS); // idempotent; see SUGGESTIONS above
     db.exec(MISSIONS); // idempotent; see MISSIONS above
+    upgradeMissionsTrigger(db);
   } catch (err) {
     db.close();
     throw err;

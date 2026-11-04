@@ -4,6 +4,15 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-04 — S7.1: "Remove from this phone"; hazard-list store removed
+
+- **Decision:**
+  - A citizen can remove a report's copy from their phone, but only after the server has received it (`gateway` or `acknowledged`). `queue.ts` enforces this, not just the screen. A queued or refused report cannot be removed. The server's report, its incident, any acknowledgement and any mission are never touched; the phone has no way to delete server data.
+  - The phone's hazard list (IndexedDB store `hazards`, `replaceHazards()`, `hazards()`) is removed; the retired `/api/hazards` pull was already gone in S7. The phone database moves to version 2, which drops only that store and keeps reports and meta.
+  - The citizen's "saved" line stays as approved in SPEC §5: "Saved on this phone. It goes to the server when this page is open and you are online." The wording "It will be sent…" was never in the repository and would break invariant 7 ("sent" is banned on screen).
+- **Why:** on a shared phone the next person could read earlier reports. Before the server has a report, the phone's copy may be the only one, so it cannot be removed. The hazards store had no reader since S3.
+- **Decided by:** owner, in chat, 4 Nov 2026 (S7.1 brief).
+
 ## 2026-11-04 — Add the "I'm trapped" signal (W8); no other Sismik extras
 
 - **Decision:** add task W8, an "I'm trapped" button on the emergency screen that flashes the screen and plays a tone while the app is open and saves a report through the existing queue. Felt reports, the 14-day history replay, the location risk profile and custom alerts are not added.

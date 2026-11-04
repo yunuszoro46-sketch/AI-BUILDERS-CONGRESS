@@ -1,11 +1,12 @@
 // The phone-side store (T06, logic half). Browser only: it uses IndexedDB through `idb`.
 //
 // Owns: this phone's device id, the reports it has saved, their local state, their delivery bookkeeping (a
-// permanent rejection awaiting review, D1), the hazard list copied from the gateway, and a few small meta values.
+// permanent rejection awaiting review, D1), removing a received report's local copy (S7.1), and a few small meta values.
 // Must not: call fetch (invariant 3), write `gateway` on its own (invariant 1: only sync() does, through
 // apply("gateway_receipt")), move a state backwards (invariant 2), or change a report's id (invariant 4).
 // Every state change goes through transition() in state.ts.
-// To extend: add a store in `upgrade` and bump DB_VERSION; never edit an existing store in place.
+// To extend: add a step in `upgrade` and bump DB_VERSION; never edit an existing store in place. Version 2 (S7.1) dropped
+// the hazards store that held the retired /api/hazards list.
 
 import { openDB, type IDBPDatabase } from "idb";
 import { IllegalTransitionError, transition, type Event, type State } from "./state";
@@ -24,6 +25,11 @@ export type StoredReport = Report & {
   past_rejections?: (Rejection & { retried_at: string })[];
 };
 
+// S7.1: the server has this report (receipt, or a coordinator has seen it), so its copy may leave this phone.
+export function onServer(r: Pick<StoredReport, "state">): boolean {
+  return r.state === "gateway" || r.state === "acknowledged";
+}
+
 export type Rejection = { rejected_at: string; http_status: 400 | 422; error: string; reason: string | null };
 
 // Delivery is separate from the five locked report states. It is derived, not stored, so it can never disagree
@@ -34,13 +40,13 @@ export function deliveryStatus(r: StoredReport): DeliveryStatus {
   if (r.state !== "saved") return "at_gateway";
   return r.rejection ? "requires_review" : "pending";
 }
-export type HazardRow = {
-  edge_id: string;
-  hazard_type: "blocked" | "flood" | "fire";
-  state: "received" | "confirmed";
-  received_at: string;
-  report_count: number;
-};
+// S7.1: removeReceived refused because of the report itself (already gone, or not on the server yet), not storage.
+export class NotRemovableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotRemovableError";
+  }
+}
 
 export class QueueUnavailableError extends Error {
   constructor() {
@@ -49,26 +55,12 @@ export class QueueUnavailableError extends Error {
   }
 }
 
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const KINDS_FOR_EVENT: Partial<Record<Event, "sos" | "hazard">> = {
   acknowledge: "sos",
   confirm: "hazard",
   clear: "hazard",
 };
-
-function validHazardRow(r: unknown): r is HazardRow {
-  if (!r || typeof r !== "object") return false;
-  const h = r as Record<string, unknown>;
-  return (
-    typeof h.edge_id === "string" &&
-    h.edge_id.length > 0 &&
-    (h.hazard_type === "blocked" || h.hazard_type === "flood" || h.hazard_type === "fire") &&
-    (h.state === "received" || h.state === "confirmed") &&
-    typeof h.received_at === "string" &&
-    Number.isInteger(h.report_count) &&
-    (h.report_count as number) >= 1
-  );
-}
 
 export type Queue = Awaited<ReturnType<typeof openQueue>>;
 
@@ -80,10 +72,13 @@ export async function openQueue(opts: { phone?: string; now?: () => Date } = {})
   let db: IDBPDatabase;
   try {
     db = await openDB(name, DB_VERSION, {
-      upgrade(d) {
-        d.createObjectStore("reports", { keyPath: "id" }).createIndex("created_at", "created_at");
-        d.createObjectStore("hazards", { keyPath: "edge_id" });
-        d.createObjectStore("meta", { keyPath: "key" });
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          d.createObjectStore("reports", { keyPath: "id" }).createIndex("created_at", "created_at");
+          d.createObjectStore("meta", { keyPath: "key" });
+        }
+        // v1 -> v2: only the unused hazards store goes; reports and meta are kept untouched.
+        if (oldVersion < 2 && d.objectStoreNames.contains("hazards")) d.deleteObjectStore("hazards");
       },
     });
   } catch {
@@ -238,17 +233,20 @@ export async function openQueue(opts: { phone?: string; now?: () => Date } = {})
       return (await this.list()).filter((r) => r.locate_requested_at && !r.locate_stopped_at);
     },
 
-    // The phone's hazard list is the gateway's list: replaced whole, all or nothing (plan section 4).
-    async replaceHazards(rows: HazardRow[]): Promise<void> {
-      for (const r of rows) if (!validHazardRow(r)) throw new Error(`invalid hazard row: ${JSON.stringify(r)}`);
-      const tx = db.transaction("hazards", "readwrite");
-      await tx.store.clear();
-      for (const r of rows) await tx.store.put(r);
+    // S7.1 (shared phones): remove a report's copy from this phone. Only once the server has it (gateway or
+    // acknowledged); before that this copy may be the only one. Checked here, in one transaction, against the stored state
+    // now, so a sync running at the same time cannot make it remove a report that is not received. The server's report is
+    // never touched: this module has no network access (invariant 3).
+    async removeReceived(id: string): Promise<void> {
+      const tx = db.transaction("reports", "readwrite");
+      const r = (await tx.store.get(id)) as StoredReport | undefined;
+      if (!r || !onServer(r)) {
+        tx.abort();
+        await tx.done.catch(() => {});
+        throw new NotRemovableError(r ? `report ${id} is not received by the server yet (${r.state})` : `report not found: ${id}`);
+      }
+      await tx.store.delete(id);
       await tx.done;
-    },
-
-    async hazards(): Promise<HazardRow[]> {
-      return (await db.getAll("hazards")) as HazardRow[];
     },
 
     close() {

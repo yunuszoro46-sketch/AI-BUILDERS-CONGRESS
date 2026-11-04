@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openQueue, type NewReport, type Queue, type StoredReport } from "@/lib/queue";
+import { NotRemovableError, onServer, openQueue, type NewReport, type Queue, type StoredReport } from "@/lib/queue";
 import { boundsCentre, citizenStatus, detectLang, type Bounds } from "@/lib/report-view";
 import { uiText } from "@/lib/strings";
 import { browserLoopEnv, createSync, startSyncLoop } from "@/lib/sync";
@@ -41,6 +41,10 @@ export default function ReportPage() {
   const [noStorage, setNoStorage] = useState(false);
   const [mine, setMine] = useState<StoredReport[]>([]);
   const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null); // report id awaiting "Remove from this phone?"
+  const [removing, setRemoving] = useState(false);
+  const removingNow = useRef(false); // guards a double tap before the re-render disables the button
+  const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
   const [note, setNote] = useState("");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("unknown");
@@ -179,6 +183,30 @@ export default function ReportPage() {
     }
   }
 
+  // S7.1: remove a received report's copy from this phone. queue.ts checks the state again and refuses anything the
+  // server does not have yet; the server's report is never touched.
+  async function removeLocal(id: string) {
+    if (removingNow.current || !queue.current) return;
+    removingNow.current = true;
+    setRemoving(true);
+    try {
+      await queue.current.removeReceived(id);
+      setNotice({ text: t("rp_removed"), ok: true });
+    } catch (e) {
+      setNotice({ text: t(e instanceof NotRemovableError ? "rp_remove_changed" : "rp_remove_failed"), ok: false });
+    }
+    setConfirming(null);
+    try {
+      await refresh();
+    } catch {
+      // the list stays as last shown; the notice above already says what happened
+    } finally {
+      setRemoving(false);
+      removingNow.current = false;
+    }
+    requestAnimationFrame(() => document.getElementById("remove-notice")?.focus());
+  }
+
   // D1: an explicit retry of a refused report (same id, same body). If it cannot be marked, the list simply stays as it is.
   async function retry(id: string) {
     try {
@@ -205,6 +233,10 @@ export default function ReportPage() {
 
         {noStorage && <p role="alert" className="rounded-md bg-danger-bg p-3 text-sm text-danger-ink" data-testid="no-storage">{t("rp_no_storage")}</p>}
 
+        {/* Always present, so a screen reader announces the text when it appears. */}
+        <p id="remove-notice" tabIndex={-1} role="status" className={notice ? `rounded-md p-3 text-sm outline-none ${notice.ok ? "bg-raised" : "bg-warn-bg text-warn-ink"}` : "sr-only"} data-testid="remove-notice">
+          {notice?.text}
+        </p>
         {mine.length > 0 && (
           <section aria-labelledby="mine" className="space-y-2" data-testid="mine">
             <h2 id="mine" tabIndex={-1} className="text-base font-semibold outline-none">{t("rp_mine_title")}</h2>
@@ -219,6 +251,17 @@ export default function ReportPage() {
                     <p className="font-medium">{r.note ?? t(r.situation && r.situation !== "unknown" ? `cat_${r.situation}` : "rp_situation_unknown")}</p>
                     <p data-testid="my-status">{t(s.key, { time: s.time ?? "", reason: s.reason ?? "" })}</p>
                     {s.key === "cs_refused" && <button type="button" className={`mt-2 ${secondary}`} onClick={() => retry(r.id)} data-testid="my-retry">{t("rp_retry")}</button>}
+                    {onServer(r) && (confirming === r.id ? (
+                      <div className="mt-2 space-y-2 rounded-md bg-raised p-2" role="group" aria-labelledby={`rm-${r.id}`} data-testid="remove-confirm">
+                        <p id={`rm-${r.id}`}>{t("rp_remove_confirm")}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" className={secondary} disabled={removing} onClick={() => removeLocal(r.id)} data-testid="remove-yes">{t("rp_remove_yes")}</button>
+                          <button type="button" className={secondary} disabled={removing} autoFocus onClick={() => { setConfirming(null); requestAnimationFrame(() => document.getElementById(`remove-${r.id}`)?.focus()); }} data-testid="remove-no">{t("rp_remove_no")}</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button type="button" id={`remove-${r.id}`} className={`mt-2 ${secondary}`} disabled={removing} onClick={() => { setNotice(null); setConfirming(r.id); }} data-testid="remove">{t("rp_remove")}</button>
+                    ))}
                     <p className="mt-1 text-xs text-ink-muted">{t("report_id_label")}: <span className="tabular break-all">{r.id}</span></p>
                   </li>
                 );

@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
+import { openDB } from "idb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deliveryStatus, openQueue, QueueUnavailableError, type NewReport, type Rejection } from "./queue";
+import { deliveryStatus, NotRemovableError, openQueue, QueueUnavailableError, type NewReport, type Rejection } from "./queue";
 import { IllegalTransitionError } from "./state";
 import { isUuid } from "./validate";
 
@@ -274,33 +275,95 @@ describe("delivery status and permanent rejection (D1)", () => {
   });
 });
 
-describe("hazards store (replaced whole, in one transaction)", () => {
-  const row = (edge_id: string, state: "received" | "confirmed" = "received") => ({
-    edge_id,
-    hazard_type: "blocked" as const,
-    state,
-    received_at: "2026-11-03T10:00:00.000Z",
-    report_count: 1,
-  });
-  it("replaces the previous list entirely; an edge missing from the new list disappears", async () => {
+// S7.1: the hazards store held the retired /api/hazards list. Version 2 drops it; reports and meta stay as they are.
+describe("upgrade from version 1 (the hazards store is dropped, nothing else)", () => {
+  it("a version-1 database keeps its reports, their states and its meta; the hazards store is gone", async () => {
+    const old = await openDB("quakeshield-default", 1, {
+      upgrade(d) {
+        d.createObjectStore("reports", { keyPath: "id" }).createIndex("created_at", "created_at");
+        d.createObjectStore("hazards", { keyPath: "edge_id" });
+        d.createObjectStore("meta", { keyPath: "key" });
+      },
+    });
+    const queued = { ...sos, id: "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f780001", device_id: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", created_at: "2026-11-03T10:00:00.000Z", state: "saved", received_at: null };
+    const received = { ...queued, id: "3f2b1c9e-5a7d-4e61-9b0a-2c8d4f780002", created_at: "2026-11-03T10:01:00.000Z", state: "gateway", received_at: "2026-11-03T10:01:05.000Z" };
+    await old.put("reports", queued);
+    await old.put("reports", received);
+    await old.put("hazards", { edge_id: "1-2-0", hazard_type: "blocked", state: "received", received_at: "2026-11-03T10:00:00.000Z", report_count: 1 });
+    await old.put("meta", { key: "device_id", value: "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10" });
+    old.close();
+
     const q = await openQueue();
-    await q.replaceHazards([row("1-2-0"), row("2-3-0")]);
-    await q.replaceHazards([row("2-3-0", "confirmed")]);
-    const h = await q.hazards();
-    expect(h.map((x) => x.edge_id)).toEqual(["2-3-0"]);
-    expect(h[0].state).toBe("confirmed");
+    expect(await q.get(queued.id)).toEqual(queued);
+    expect(await q.get(received.id)).toEqual(received);
+    expect((await q.listPending()).map((r) => r.id)).toEqual([queued.id]); // the queued report is still sent
+    expect(await q.deviceId()).toBe("9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10");
+    q.close();
+    const after = await openDB("quakeshield-default");
+    expect([...after.objectStoreNames].sort()).toEqual(["meta", "reports"]);
+    after.close();
   });
-  it("keeps the old list if any new row is invalid", async () => {
-    const q = await openQueue();
-    await q.replaceHazards([row("1-2-0")]);
-    await expect(q.replaceHazards([row("5-6-0"), { ...row("7-8-0"), state: "cleared" } as never])).rejects.toThrow();
-    expect((await q.hazards()).map((x) => x.edge_id)).toEqual(["1-2-0"]);
+  it("a new database has only reports and meta", async () => {
+    (await openQueue()).close();
+    const d = await openDB("quakeshield-default");
+    expect([...d.objectStoreNames].sort()).toEqual(["meta", "reports"]);
+    d.close();
   });
-  it("an empty list clears the store", async () => {
+});
+
+// S7.1 (shared phones): a citizen may remove a report's local copy, but only once the server has it. Before that, the
+// phone's copy may be the only one. Nothing here touches the network: the server's report is never affected.
+describe("remove from this phone", () => {
+  const RECEIVED = "2026-11-03T10:00:05.000Z";
+  it("a received report and an acknowledged report can be removed; the other reports and meta stay", async () => {
     const q = await openQueue();
-    await q.replaceHazards([row("1-2-0")]);
-    await q.replaceHazards([]);
-    expect(await q.hazards()).toEqual([]);
+    const a = await q.save(sos);
+    const b = await q.save(sos);
+    const keep = await q.save(sos);
+    await q.apply(a.id, "gateway_receipt", RECEIVED);
+    await q.apply(b.id, "gateway_receipt", RECEIVED);
+    await q.apply(b.id, "acknowledge");
+    await q.setMeta("persist_asked", "yes");
+    const device = await q.deviceId();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    await q.removeReceived(a.id);
+    await q.removeReceived(b.id);
+
+    expect(await q.get(a.id)).toBeNull();
+    expect(await q.get(b.id)).toBeNull();
+    expect(await q.get(keep.id)).toMatchObject({ id: keep.id, state: "saved" });
+    expect((await q.list()).map((r) => r.id)).toEqual([keep.id]);
+    expect(await q.getMeta("persist_asked")).toBe("yes");
+    expect(await q.deviceId()).toBe(device);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("a report still on the phone (queued) or refused by the server (awaiting review) cannot be removed", async () => {
+    const q = await openQueue();
+    const queued = await q.save(sos);
+    const refused = await q.save(sos);
+    await q.markRequiresReview(refused.id, { rejected_at: RECEIVED, http_status: 400, error: "invalid_report", reason: "x" });
+    await expect(q.removeReceived(queued.id)).rejects.toThrow(/not received/);
+    await expect(q.removeReceived(refused.id)).rejects.toThrow(/not received/);
+    await expect(q.removeReceived(queued.id)).rejects.toBeInstanceOf(NotRemovableError); // the page says "it changed", not "storage failed"
+    expect(await q.get(queued.id)).not.toBeNull();
+    expect(await q.get(refused.id)).toMatchObject({ rejection: { reason: "x" } });
+  });
+
+  it("a report already gone is a clear error, never a silent success", async () => {
+    const q = await openQueue();
+    await expect(q.removeReceived("3f2b1c9e-5a7d-4e61-9b0a-2c8d4f789999")).rejects.toThrow(/not found/);
+    await expect(q.removeReceived("3f2b1c9e-5a7d-4e61-9b0a-2c8d4f789999")).rejects.toBeInstanceOf(NotRemovableError);
+  });
+
+  it("once removed, it stays removed after the page reopens", async () => {
+    const q = await openQueue();
+    const r = await q.save(sos);
+    await q.apply(r.id, "gateway_receipt", RECEIVED);
+    await q.removeReceived(r.id);
+    q.close();
+    expect(await (await openQueue()).get(r.id)).toBeNull();
   });
 });
 
