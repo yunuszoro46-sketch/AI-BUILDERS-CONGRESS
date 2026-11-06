@@ -2,7 +2,7 @@
 
 **AI-Powered Disaster Intelligence** (AI Builders Congress, Climate Shield challenge): turning fragmented emergency
 information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Shyamoli, Dhaka is the full
-demonstration; flood and cyclone are examples.
+demonstration; flood and cyclone are examples
 
 Citizens report emergencies in Bangla, English or both. QuakeShield organises those reports into **incidents** with an
 uncertainty-aware AI assessment. A coordinator of an authorised organisation verifies them and requests missions from
