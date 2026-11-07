@@ -185,6 +185,7 @@ describe("GET /api/status/[id]", () => {
       received_at: receipt.received_at,
       locate_requested_at: null, // added by T17
       assessment_status: "pending", // added by S3; nothing has assessed a report sent to /api/report
+      mission: null, // added by S8b (owner-approved): no team for this report yet
       server_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
     expect(res.headers.get("cache-control")).toBe("no-store");

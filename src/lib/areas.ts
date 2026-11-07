@@ -67,3 +67,8 @@ export function styleForArea<S extends { sources: { area: { url?: string } } }>(
 export function areaFiles(id: string): { tiles: string; build: string; graph: string; landmarks: string } {
   return { tiles: `pmtiles:///map/areas/${id}/area.pmtiles`, build: `/map/areas/${id}/build.json`, graph: `/map/areas/${id}/graph.json`, landmarks: `/map/areas/${id}/landmarks.json` };
 }
+
+// S8b: the area whose box holds a point (the citizen's report), else the default.
+export function areaAt(lat: number, lon: number): Area {
+  return AREAS.find((a) => isInsideBbox(lat, lon, a.bbox)) ?? areaOrDefault(null);
+}

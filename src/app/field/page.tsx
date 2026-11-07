@@ -6,19 +6,26 @@ import { ageText } from "@/lib/incident-view";
 import { uiText } from "@/lib/strings";
 import LastUpdate from "../components/LastUpdate";
 import MissionSteps from "../components/MissionSteps";
+import TeamTools, { type ToolMission } from "./TeamTools";
 
 // S6: the field responder's page. Phone first: one card per mission of the signed-in responder's team, the incident
 // context a team needs on site (what reporters said, where, the people bucket), one big button for the next step, and the
 // history. The server decides what this person may see and do (missions.ts); this page only shows it. A client-fetched
-// shell: the HTML holds no mission data. Teams and places are simulated; no position is tracked.
+// shell: the HTML holds no mission data. Teams and places are simulated. S8b: while en route the team may share this
+// phone's position (a switch) or run the SIMULATED demo walk; a person nearby may signal, and the card says so.
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
+// S8b: the completion button names the count as it is typed ("Found: 2 people").
+const foundLabel = (raw: string | undefined) => {
+  const n = raw && /^\d+$/.test(raw) ? Number(raw) : null;
+  return n === null ? t("fd_do_found") : n === 1 ? t("fd_do_found_1") : t("fd_do_found_n", { n });
+};
 type Update = { from_status: string | null; to_status: string; rescued: number | null; note: string | null; username: string; organisation: string; at: string };
 type Mission = {
   id: string; team: string; status: string; brief: string; next: string | null; updated_at: string;
   incident: { id: string; status: string; reports: { note: string | null; lat: number; lon: number; people: string | null; situation: string | null; received_at: string }[] };
   updates: Update[];
-};
+} & Pick<ToolMission, "position" | "signal" | "base">;
 type Who = { kind: string; team: string | null };
 
 // UI pass: big targets for gloved, hurried hands; the next step is one large button.
@@ -37,6 +44,7 @@ export default function FieldPage() {
   const [changed, setChanged] = useState<Record<string, true>>({});
   const seen = useRef<Map<string, string>>(new Map());
   const own = useRef<string | null>(null); // the mission this page just moved itself
+  const [found, setFound] = useState<Record<string, string>>({}); // the count typed on each card, shown on its button
   const now = Date.now();
 
   const load = useCallback(async () => {
@@ -61,7 +69,7 @@ export default function FieldPage() {
       .then(async (r) => setWho(r.ok ? ((await r.json()) as { actor: Who }).actor : null))
       .catch(() => setWho(null));
     void load();
-    const timer = setInterval(load, 10_000);
+    const timer = setInterval(load, 5000); // S8b: a person's signal shows within about 5 s
     return () => clearInterval(timer);
   }, [load]);
 
@@ -139,17 +147,19 @@ export default function FieldPage() {
                 {m.incident.reports.some((r) => r.people) && <p>{t("fd_people", { people: m.incident.reports.map((r) => r.people ?? "?").join(" · ") })}</p>}
               </section>}
 
+              <TeamTools m={m} now={now} />
+
               {msg?.id === m.id && <p role={msg.ok ? "status" : "alert"} className={`rounded-md p-2 text-sm ${msg.ok ? "bg-raised" : "bg-danger-bg text-danger-ink"}`} data-testid="field-msg">{msg.text}</p>}
 
               {m.next ? (
                 <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void step(m, e.currentTarget); }}>
                   {m.next === "completion_reported" && (
-                    <label className="block text-sm font-medium">{t("fd_rescued")}
-                      <input name="rescued" type="number" inputMode="numeric" min={0} max={10000} step={1} required className={field} data-testid="field-rescued" />
+                    <label className="block text-lg font-semibold">{t("fd_found")}
+                      <input name="rescued" type="number" inputMode="numeric" min={0} max={10000} step={1} required className={field} value={found[m.id] ?? ""} onChange={(e) => setFound((f) => ({ ...f, [m.id]: e.target.value }))} data-testid="field-rescued" />
                     </label>
                   )}
                   <label className="block text-base">{t("fd_note")}<input name="note" className={field} data-testid="field-note" /></label>
-                  <button type="submit" className={big} disabled={busy || !!changed[m.id]} data-testid="field-next">{t(`fd_do_${m.next}`)}</button>
+                  <button type="submit" className={big} disabled={busy || !!changed[m.id]} data-testid="field-next">{m.next === "completion_reported" ? foundLabel(found[m.id]) : t(`fd_do_${m.next}`)}</button>
                 </form>
               ) : m.status === "completion_reported" ? (
                 <p className="text-sm text-ink-muted">{t("fd_wait")}</p>

@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { badRequest, json, methodNotAllowed, notFound, optionsHandler, unavailable } from "@/lib/http";
 import { assessmentState } from "@/lib/auto-assess";
 import { getStatus } from "@/lib/reports";
+import { citizenMission } from "@/lib/team";
 import { isUuid } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -19,7 +20,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // another report. server_time is the gateway clock now, not stored: a phone compares it with its own clock.
     const st = assessmentState(db, id).status;
     const assessment_status = st === "ok" || st === "unavailable" ? st : "pending";
-    return json({ ...status, assessment_status, server_time: new Date().toISOString() });
+    // S8b (owner-approved contract change, 7 Nov 2026): the team on its way to this report's incident, or null.
+    return json({ ...status, assessment_status, mission: citizenMission(db, id), server_time: new Date().toISOString() });
   } catch (err) {
     return unavailable("/api/status/:id", err);
   }

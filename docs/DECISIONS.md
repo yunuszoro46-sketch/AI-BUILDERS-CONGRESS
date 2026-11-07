@@ -4,6 +4,15 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — S8b: the citizen sees the team (contract changes)
+
+- **Decision:**
+  - `GET /api/status/:id` gains `mission`: for an en_route or on_site mission, the team (SIMULATED), its state, a straight-line distance and estimated minutes (75 m/min), the team's position and the time of its last update. For a completed or aborted mission only the team, the state and the time. Null while the team is not yet on its way. Nothing about other reports or citizens.
+  - New citizen route `POST /api/signal/:id` (the report id is the key; only while a team is en route or on site; one stored signal per 10 s) with an append-only `signals` table.
+  - New `POST /api/ops/missions/:id/position` (the team or a coordinator; only while en route) with an append-only `team_positions` table, used by the field phone's GPS switch and by the SIMULATED demo walk.
+  - W8 was never built, so S8b builds the flash (2 per second), tone and vibration on `/report`.
+- **Decided by:** owner, in chat, 7 Nov 2026 (three approvals).
+
 ## 2026-11-07 — S8 part 2: field-assessed cells; Bangla landmark names
 
 - **Decision:** a grid cell is "field-assessed" only when a team submitted a field observation (a note with "on site" or with the completion report) or a rescued count there, with that time. A team that is only on site shows "Reports · team on site", not assessed. Landmarks may use OSM's main `name` when it is written in Bangla script, as well as `name:bn`.

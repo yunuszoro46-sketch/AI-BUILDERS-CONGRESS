@@ -20,7 +20,7 @@ const routes = (dir = API, base = "/api"): string[] =>
     return [...here, ...routes(sub, `${base}/${e.name}`)];
   });
 
-const PUBLIC = ["/api/health", "/api/ready", "/api/quakes", "/api/report", "/api/submit", "/api/status/[id]", "/api/session"];
+const PUBLIC = ["/api/health", "/api/ready", "/api/quakes", "/api/report", "/api/submit", "/api/status/[id]", "/api/signal/[id]", "/api/session"]; // signal: S8b, owner-approved
 
 describe("route inventory", () => {
   it("every route is either a listed public route or under /api/ops (signed in)", () => {
@@ -89,7 +89,8 @@ describe("citizen answers (N3)", () => {
     expect(Object.keys(sub).sort()).toEqual(["assessment_status", "receipt"]);
     expect(sub.assessment_status).toBe("ok");
     const st = JSON.parse(texts[1]);
-    expect(Object.keys(st).sort()).toEqual(["assessment_status", "id", "kind", "locate_requested_at", "node", "received_at", "server_time", "state"]);
+    expect(Object.keys(st).sort()).toEqual(["assessment_status", "id", "kind", "locate_requested_at", "mission", "node", "received_at", "server_time", "state"]);
+    expect(st.mission).toBeNull(); // S8b: only the team on its way to this report, when there is one (team.test.ts)
   });
 
   it("POST /api/report answers the receipt only: the citizen's own id, nothing about any other report", async () => {

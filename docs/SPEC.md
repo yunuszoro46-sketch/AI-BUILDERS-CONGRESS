@@ -126,7 +126,8 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | --- | --- | --- | --- |
 | `POST /api/submit` | public, returns stored assessment | public; returns `{receipt, assessment_status}` only — **done S3** | yes (response shape, approved) |
 | `POST /api/report` | public, no AI | public; also schedules the assessment — **done S7**. Neither it nor `/api/submit` is rate limited yet; the phone treats a 429 as "try later" | no (behaviour only) |
-| `GET /api/status/:id` | public | public bearer; adds `assessment_status` (pending / ok / unavailable) — **done S3** | additive field (approved) |
+| `GET /api/status/:id` | public | public bearer; adds `assessment_status` (pending / ok / unavailable) — **done S3**; adds `mission` (the team on its way; DECISIONS 7 Nov) — **done S8b** | additive fields (approved) |
+| new `POST /api/signal/:id` | — | public bearer (the report id); a person signals the team at their report, only while a team is en route or on site — **S8b** | new (approved 7 Nov) |
 | `GET /api/hazards` | public, precise edges | coordinator-only (`/api/ops/hazards`) — **done S3** | **yes, locked endpoint** (approved) |
 | `GET /api/reports`, `POST /api/verify/:id`, `POST /api/alert/:id`, `POST /api/assess/:id` | PIN | **done S3:** deleted; they answer **410 Gone** with a reason (middleware). Verify moved to `POST /api/ops/reports/:id/verify` (coordinator); reports, alert and assess removed (`docs/CLEANUP-2026-11-04.md`). `VERIFIER_PIN` removed | **yes, locked endpoints** (approved) |
 | `GET /api/incidents`, `/:id`, `/:id/review` (GET/POST) | public / no auth | **done:** review route removed in S2, the feed in S3; replaced by `/api/ops/*` | yes |

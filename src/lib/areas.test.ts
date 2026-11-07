@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AREAS, DEFAULT_AREA_ID, areaById, areaFiles, areaOrDefault, bboxCenter, distanceM, isInsideBbox, validateBbox, type Bbox } from "./areas";
+import { AREAS, DEFAULT_AREA_ID, areaAt, areaById, areaFiles, areaOrDefault, bboxCenter, distanceM, isInsideBbox, validateBbox, type Bbox } from "./areas";
 
 // S8a (Plan v9): any area. Each area is data/areas/<id>.json, built by `npm run area -- <id>` into
 // public/map/areas/<id>/. Old Dhaka (Buriganga riverfront) is the main demo area; Shyamoli, the first area (chosen from
@@ -27,6 +27,11 @@ describe("the area registry", () => {
     expect(areaOrDefault("mirpur").id).toBe("old-dhaka");
     expect(areaOrDefault(null).id).toBe("old-dhaka");
     expect(areaOrDefault("shyamoli").id).toBe("shyamoli");
+  });
+  it("areaAt finds the area holding a point, else the default (S8b: the citizen's team map)", () => {
+    expect(areaAt(23.769, 90.366).id).toBe("shyamoli");
+    expect(areaAt(23.712, 90.405).id).toBe("old-dhaka");
+    expect(areaAt(23.9, 90.5).id).toBe("old-dhaka");
   });
   it("the built files live under /map/areas/<id>/", () => {
     expect(areaFiles("old-dhaka")).toEqual({ tiles: "pmtiles:///map/areas/old-dhaka/area.pmtiles", build: "/map/areas/old-dhaka/build.json", graph: "/map/areas/old-dhaka/graph.json", landmarks: "/map/areas/old-dhaka/landmarks.json" });

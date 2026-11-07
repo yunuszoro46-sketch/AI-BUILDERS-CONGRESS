@@ -217,6 +217,8 @@ Every API response is JSON with `Cache-Control: no-store` and an `X-Request-Id`.
 | `POST /api/ops/suggestions/:id/decision` | coordinator | S5: accept or reject one AI suggestion `{decision, note?}`, once; accepting runs the normal link / priority write under the coordinator's name |
 | `POST /api/ops/incidents/:id/missions`, `GET /api/ops/teams` | coordinator | S6: request a simulated team `{team, brief}`; the incident moves to in_response |
 | `GET /api/ops/missions`, `POST /api/ops/missions/:id/updates` | coordinator; responder of the assigned team | S6: list (a responder sees only their team's); one step `{to, expected_from, rescued?, note?}` — approve and abort are coordinator-only |
+| `POST /api/ops/missions/:id/position` | responder of the assigned team; coordinator | S8b: the team's position while en route `{lat, lon, source: "gps" \| "simulated"}` |
+| `POST /api/signal/:id` | anyone with the report id | S8b: the person signals the team on its way to their report (only while en route or on site) |
 | `POST /api/ops/reports/:id/verify` | coordinator | report delivery state: `acknowledged` (SOS), `confirmed` / `cleared` (hazard), through `state.ts` |
 | `GET /api/ops/hazards` | coordinator | hazards per street with state and age |
 | `GET /api/quakes` | anyone | `{source: "USGS", source_url, fetched_at, stale, quakes}`; 503 `feed_unavailable` when no copy exists (never an empty list) |

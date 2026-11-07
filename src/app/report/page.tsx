@@ -7,6 +7,7 @@ import { NotRemovableError, onServer, openQueue, type NewReport, type Queue, typ
 import { boundsCentre, citizenStatus, detectLang, reportStep, type Bounds } from "@/lib/report-view";
 import { uiText } from "@/lib/strings";
 import { browserLoopEnv, createSync, startSyncLoop } from "@/lib/sync";
+import TeamPanel from "./TeamPanel";
 
 // S7: the citizen's page. One-tap "report an emergency here" (location only after a tap, for that one report) or a short
 // description with a place on the map. Every report is saved on this phone first (queue.ts) and the sync loop (sync.ts)
@@ -266,6 +267,7 @@ export default function ReportPage() {
                     </ol>
                     <p data-testid="my-status">{t(s.key, { time: s.time ?? "", reason: s.reason ?? "" })}</p>
                     {s.key === "cs_refused" && <button type="button" className={`mt-2 ${secondary}`} onClick={() => retry(r.id)} data-testid="my-retry">{t("rp_retry")}</button>}
+                    {onServer(r) && <TeamPanel reportId={r.id} lat={r.lat} lon={r.lon} />}
                     {onServer(r) && (confirming === r.id ? (
                       <div className="mt-2 space-y-2 rounded-md bg-raised p-2" role="group" aria-labelledby={`rm-${r.id}`} data-testid="remove-confirm">
                         <p id={`rm-${r.id}`}>{t("rp_remove_confirm")}</p>

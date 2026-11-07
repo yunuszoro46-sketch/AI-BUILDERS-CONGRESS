@@ -143,6 +143,38 @@ begin select raise(abort, 'suggestions is append-only'); end;
 // Teams and missions (schema 7, S6; SPEC §2). Additive like PEOPLE. Every team is simulated in the demo (the CHECK says
 // so). A mission row holds its current status, which only moves forward through missions.ts; its history is
 // mission_updates (append-only, who and when). Missions are never deleted.
+// S8b (owner, 7 Nov 2026): a team's shared position while en route (the field phone's GPS, or the SIMULATED demo walk),
+// and a citizen's signal to the team at their report. Both are append-only history.
+const TRACKING = `
+create table if not exists team_positions (
+  id          integer primary key autoincrement,
+  mission_id  text not null references missions (id),
+  lat         real not null check (lat between -90 and 90),
+  lon         real not null check (lon between -180 and 180),
+  source      text not null check (source in ('gps', 'simulated')),
+  user_id     text not null,
+  username    text not null,
+  at          text not null
+);
+create index if not exists team_positions_mission on team_positions (mission_id, id);
+create trigger if not exists team_positions_no_update before update on team_positions
+begin select raise(abort, 'team_positions is append-only'); end;
+create trigger if not exists team_positions_no_delete before delete on team_positions
+begin select raise(abort, 'team_positions is append-only'); end;
+create table if not exists signals (
+  id          integer primary key autoincrement,
+  report_id   text not null references reports (id),
+  mission_id  text not null references missions (id),
+  at          text not null
+);
+create index if not exists signals_report on signals (report_id, id);
+create index if not exists signals_mission on signals (mission_id, id);
+create trigger if not exists signals_no_update before update on signals
+begin select raise(abort, 'signals is append-only'); end;
+create trigger if not exists signals_no_delete before delete on signals
+begin select raise(abort, 'signals is append-only'); end;
+`;
+
 // Only a mission's status may change (S6; the requester columns were added by the S6 review).
 const MISSIONS_ONLY_STATUS = `create trigger if not exists missions_only_status before update on missions
 when new.id is not old.id or new.incident_id is not old.incident_id or new.team is not old.team or new.brief is not old.brief
@@ -390,6 +422,7 @@ export function getDb(): Database.Database {
     db.exec(MISSIONS); // idempotent; see MISSIONS above
     upgradeMissionsTrigger(db);
     addTeamBaseColumns(db);
+    db.exec(TRACKING); // idempotent; see TRACKING above
   } catch (err) {
     db.close();
     throw err;

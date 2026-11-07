@@ -137,6 +137,10 @@ export type FieldMission = {
   next: MissionStatus | null; // the next field step, if any (null when only a coordinator can act)
   incident: { id: string; status: string; reports: { note: string | null; lat: number; lon: number; people: string | null; situation: string | null; received_at: string }[] }; // reports empty once the mission is final
   updates: { from_status: string | null; to_status: string; rescued: number | null; note: string | null; username: string; organisation: string; at: string }[];
+  // S8b: the team's last shared position, and the latest signal from a person at this incident (where they reported).
+  position: { lat: number; lon: number; source: "gps" | "simulated"; at: string } | null;
+  signal: { at: string; lat: number; lon: number } | null;
+  base: TeamBase | null; // the team's own SIMULATED base, where the demo walk starts
 };
 
 // A coordinator sees every mission; a field responder only their own team's. The incident context is what a team needs
@@ -152,6 +156,9 @@ export function listMissions(db: Database.Database, actor: Actor): FieldMission[
   const reports = db.prepare(
     "select r.note, r.lat, r.lon, r.people, r.situation, r.received_at from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid",
   );
+  const position = db.prepare("select lat, lon, source, at from team_positions where mission_id = ? order by id desc limit 1");
+  const signal = db.prepare("select s.at, r.lat, r.lon from signals s join reports r on r.id = s.report_id where s.mission_id = ? order by s.id desc limit 1");
+  const baseOf = db.prepare("select base_lat as lat, base_lon as lon, base_label as label from teams where name = ? and base_lat is not null");
   return rows.map((m) => {
     const fieldNext = NEXT[m.status];
     return {
@@ -160,6 +167,9 @@ export function listMissions(db: Database.Database, actor: Actor): FieldMission[
       // A finished mission keeps its history but no longer shows the team what is reported at the incident now.
       incident: { ...(incident.get(m.incident_id) as { id: string; status: string }), reports: FINAL.has(m.status) ? [] : (reports.all(m.incident_id) as FieldMission["incident"]["reports"]) },
       updates: missionUpdates(db, m.id),
+      position: (position.get(m.id) as FieldMission["position"]) ?? null,
+      signal: FINAL.has(m.status) ? null : ((signal.get(m.id) as FieldMission["signal"]) ?? null),
+      base: (baseOf.get(m.team) as TeamBase | undefined) ?? null,
     };
   });
 }
