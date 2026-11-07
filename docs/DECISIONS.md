@@ -9,7 +9,7 @@ Earlier decisions (state names and events for T02, the Bangla chip text, the rec
 - **Decision:** Plan v10 ([docs/PLAN-v10.md](PLAN-v10.md)) supersedes Plan v9 for everything after S8. The product becomes **Rokkha (রক্ষা)**: know the risk, predict (flood, 72 h), warn (a coordinator issues), respond and find (built). Flood leads; earthquake stays as the second hazard and is never forecast.
 - **Schedule** (Plan v10 §4): before the preliminary — S8b 7–9 Nov (built), R1 rename 10 Nov, S9a-1 flood forecast per cell 10–13 Nov (with the grid export first, for the model teammate), K1 city risk view 14 Nov, K2 "What if?" 15 Nov, D1 deploy 15–17 Nov, P1 preliminary package 18–20 Nov. Final build — S9a-2 warnings 21–26 Nov, S9c flood-aware access 27 Nov – 2 Dec, M1 trained model and "where water collects" 3–6 Dec, S9b real language model on synthetic data 7–12 Dec, S10 demo scenario 13–17 Dec, S11 proof and freeze 18–20 Dec. Cut order if late: opening animation, earthquake vulnerability index, K2 polish, S9b duplicate merging, M1 flow layer. Never cut: S8b, S9a-1, D1, P1, S9a-2.
 - **Specs:** [S9a-flood](specs/S9a-flood.md), [X1-first-impression](specs/X1-first-impression.md) (X1 has no date in Plan v10 yet).
-- **Invariants 11 and 12** (Plan v10 §6) are drafted, not yet in CLAUDE.md; they wait for the owner's approval of the exact text.
+- **Invariants 11 and 12** are in CLAUDE.md: the owner chose the merged text (Plan v10 §6 plus the S9a spec §1 rules, with the legend line "Low forecast risk does not mean no flooding."), 7 Nov.
 - **S8b** approved by the owner, including: a mission stopped before the team set off shows the citizen nothing.
 - **Decided by:** owner, in chat, 7 Nov 2026.
 

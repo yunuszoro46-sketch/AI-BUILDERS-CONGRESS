@@ -29,6 +29,8 @@ Preliminary submission **Fri 20 Nov 2026, 23:59 BST** (written sections + workin
 8. Every hazard shows its state and age. "No reports" never means "clear".
 9. Only a signed-in coordinator can verify, set `confirmed` or `cleared`, link reports, set an incident's priority, or request and approve missions. Automation and AI can only suggest. The public only reports. (Amended from "verifier (PIN)" by the owner, 4 Nov 2026.)
 10. Earthquake data always shows its source and when it was fetched. No connection never means "no earthquakes".
+11. Every forecast and scenario shows its source and the time it was made. Without a connection: the last copy and its age; no connection never means "no flood risk". The legend always says "Low forecast risk does not mean no flooding." Forecasts and models only suggest; only a signed-in coordinator issues a warning (invariant 9). Risk levels are computed, never written by a language model, and every level shows its reasons. REPLAY (with its original date) and SCENARIO are always labelled. Earthquakes are never forecast: for earthquakes Rokkha shows vulnerability, not prediction. (Plan v10; owner, 7 Nov 2026.)
+12. Exposure is shown as counts of mapped things (buildings, hospitals, roads), never as an estimate of people, casualties or money. (Plan v10; owner, 7 Nov 2026.)
 
 ## Locked contracts — do not change without asking
 - Report object, chip text, gateway states, endpoints, clock rules: `docs/MASTER-PLAN-v3.md` section 4. Approved changes (4 Nov 2026): PIN routes retired, `/api/hazards` coordinator-only, `/api/status/:id` gains `assessment_status`, `/api/submit` returns only the receipt and that status (SPEC §3).

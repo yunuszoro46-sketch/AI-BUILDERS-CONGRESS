@@ -7,7 +7,7 @@ Session opener, every time:
 
 ## Plan v10 — Rokkha (owner, 7 Nov 2026) — this block wins over everything below
 Plan: [docs/PLAN-v10.md](PLAN-v10.md). Decision: `docs/DECISIONS.md` (7 Nov). Supersedes Plan v9 for everything after S8; S0–S8b stay as built. Deadlines unchanged (preliminary Fri 20 Nov 23:59 BST; freeze Sun 20 Dec 18:00; final Thu 24 Dec 24:00 BST; Congress Day Sat 26 Dec).
-Invariants 11 and 12 are drafted and wait for owner approval before they go into CLAUDE.md.
+Invariants 11 and 12 are in CLAUDE.md (owner, 7 Nov: merged text).
 
 Before the preliminary:
 - [x] **S8b** Citizen sees the team (7–9 Nov). Built and approved by the owner 7 Nov.
