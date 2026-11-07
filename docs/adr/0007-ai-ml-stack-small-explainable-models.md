@@ -1,0 +1,6 @@
+---
+status: proposed (owner's direction, 7 Nov 2026; engineer's write-up)
+---
+# Small explainable models, rules first; language models write words only
+
+Rokkha's AI is a set of small models with one job each (PLAN-v10 §9: flood susceptibility M-A, rain-to-flood M-B, report understanding M-C, duplicate clustering M-D, SOS surge M-E, HAND extents, team allocation, and warning or briefing drafts). Each starts as a transparent rule, is replaced by a trained model only when it beats the rule on held-out events, and always shows its version, source, test metric and reasons, because a coordinator must be able to say why the screen says what it says and the Feni miss (ADR 0006) shows a confident number can be wrong. Models are trained outside the app and delivered as files (`data/areas/<id>.flood-model.json`) that the app validates and falls back from, so a bad file shows the labelled baseline, not a crash or a silent guess. Language models only turn computed facts into words (warning drafts, briefings) and read reports into a fixed schema; they never set a risk level, a priority or a route (invariants 6, 9 and 11; N5: AI code cannot import the database or the incident, mission or access modules). We considered one large end-to-end model; we rejected it because it cannot be explained, tested per job or swapped safely in five weeks.

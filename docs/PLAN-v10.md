@@ -104,3 +104,24 @@ Opening animation → earthquake vulnerability index → K2 scenario runner poli
 A judge opening the prototype link can, in five minutes: see the city risk view, run a "What if?", see the forecast
 risk map with its sources, send an SOS and watch it reach the map, and see a team sent. Warnings and flood-aware
 routing follow in December.
+
+## 9. The AI + ML stack (owner, 7 Nov 2026; ADR 0007)
+
+Small, explainable models that each do one job, behind the rules in section 6: every output is advisory, shows its
+source, version and reasons, and a coordinator decides. Models are trained outside the app (Colab or data scripts);
+the app only reads their files. Language models write words; they never set a level, a priority or a route.
+
+| Id | Job | Method | Inputs | Output on screen | Status |
+| --- | --- | --- | --- | --- | --- |
+| **M-A** | Flood susceptibility per 250 m cell (how prone the ground is) | Logistic regression (spec S9a §4), spatial-block cross-validation | Elevation, slope, distance to river, building and road density, flow accumulation; labels from past flood records | Probability 0–1 with the top 2 contributing features; version and test metric (AUC) | Baseline rule live; model drop-in built (M2); file from the teammate |
+| **M-B** | Rain-to-flood forecaster (will this cell flood in 24/48/72 h) | Gradient-boosted trees or logistic regression on past events | Forecast rain (local and **upstream**, F1.5), river flow percentile, M-A susceptibility, HAND level | Level per cell and window, with reasons; replaces `flood-rules-1` only after it beats it on held-out events (Remal 2024, Feni Aug 2024) | Planned (after M1) |
+| **M-C** | Report understanding (Bangla, Banglish, English) | Language model with a fixed schema, mock fallback; injection screen | The report's own text and fields | Incident type, people count, needs, with evidence quoted from the report; "unclassified" when unsure (invariant 6) | Mock built; real model S9b on synthetic data only |
+| **M-D** | Duplicate clustering (same building, same people) | Distance + time + text similarity; rules first, embeddings later | Reports within 100 m and 2 h | "Possibly the same incident" link suggestions; a coordinator links | Rule + mock built |
+| **M-E** | SOS surge detection | Per-cell rate rule: SOS in the last 10 min against that cell's recent rate (Poisson-style threshold) | Report times and cells | "Unusual surge: N SOS in 10 min", with its rule, on Do this next; red outline as a priority signal | Building now |
+| **HAND** | Approximate flood extent | Height above nearest drainage from the 30 m DEM and the river/khal network | Copernicus DEM GLO-30, OSM waterways | "Likely flooded" polygons at 0.5/1/2/3 m above the channel, labelled approximate; never depth per building | Building now (M2) |
+| **Allocation** | Which team for which incident | Optimisation (assignment problem): street distance avoiding flooded streets, team capability, workload | Teams, bases, incidents, street graph, flood extent | "Suggested: <team>, <distance> by street" with why; a coordinator requests | Nearest free team built; optimiser after S9c |
+| **Words** | Warning drafts and briefings | Language model, words only | The computed levels, reasons and counts (never raw reports of other people) | A draft warning in Bangla and English and a shift briefing; a coordinator edits and issues | Planned (S9a-2, S9b) |
+
+Every model ships with a model card (`docs/models/MODEL-CARD-TEMPLATE.md`): data and labels with sources, method,
+test metric on held-out data, known failures (for flood: the Feni Aug 2024 miss, ADR 0006), and what it must never be
+used for. Real citizen data never goes to an external model until a legal review allows it.
