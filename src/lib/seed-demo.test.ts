@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildSeed, runSeed, SIMULATED_PREFIX as SCRIPT_PREFIX } from "../../scripts/seed-demo.mjs";
+import { buildSeed, buildSurge, runSeed, SIMULATED_PREFIX as SCRIPT_PREFIX } from "../../scripts/seed-demo.mjs";
+import { buildGrid } from "./grid";
+import { mentionsWater } from "./flood";
 import { closeDb, getDb } from "./db";
 import { parseGraph } from "./graph";
 import { isSimulated, SIMULATED_PREFIX } from "./simulated";
@@ -128,6 +130,28 @@ describe.each([
     expect(building).toBeDefined();
     const people = new Set(building!.map((r) => r.people));
     expect(people.has("1") && people.has("6+")).toBe(true);
+  });
+});
+
+describe("buildSurge (M-E demo: --surge): 5 SIMULATED SOS about water in one Feni cell, just now", () => {
+  const FENI = areaById("feni")!;
+  const surge = buildSurge({ graph: graphOf("feni"), area: FENI, seed: 1, now: BASE });
+  it("5 valid SOS, labelled SIMULATED, all in one 250 m cell, from 5 phones, all about water", () => {
+    expect(surge.reports).toHaveLength(5);
+    for (const r of surge.reports) {
+      expect(validateReport(r).ok).toBe(true);
+      expect(isSimulated(r.note)).toBe(true);
+      expect(r.kind).toBe("sos");
+      expect(mentionsWater(r.note)).toBe(true);
+    }
+    const { cellAt } = buildGrid(FENI.bbox);
+    expect(new Set(surge.reports.map((r: { lat: number; lon: number }) => cellAt(r.lat, r.lon))).size).toBe(1);
+    expect(new Set(surge.reports.map((r: { device_id: string }) => r.device_id)).size).toBe(5);
+  });
+  it("shares no id with Feni's seed; another --seed gives new ids (to run it again in a demo)", () => {
+    const base = new Set(buildSeed({ graph: graphOf("feni"), area: FENI, seed: 1, now: BASE }).reports.map((r: { id: string }) => r.id));
+    expect(surge.reports.some((r: { id: string }) => base.has(r.id))).toBe(false);
+    expect(buildSurge({ graph: graphOf("feni"), area: FENI, seed: 2, now: BASE }).reports[0].id).not.toBe(surge.reports[0].id);
   });
 });
 

@@ -6,6 +6,7 @@ export type SeedReport = {
 };
 export type Seed = { seed: number; reports: SeedReport[] };
 export function buildSeed(o: { graph: unknown; area: { id: string; bbox: { west: number; south: number; east: number; north: number } }; seed?: number; now?: Date }): Seed;
+export function buildSurge(o: { graph: unknown; area: { id: string; bbox: { west: number; south: number; east: number; north: number } }; seed?: number; now?: Date }): Seed;
 export function runSeed(o: { fetch?: (url: string, init?: RequestInit) => Promise<Response>; gateway: string; seed: Seed; assess?: boolean }): Promise<{
   posted: number; failed: number; receipts: Record<string, string>; errors: string[];
 }>;

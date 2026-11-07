@@ -1,6 +1,7 @@
 // Seeds a running gateway with simulated reports through the real API (T20). No dependencies: Node's fetch.
 //
 //   node scripts/seed-demo.mjs [--area old-dhaka|feni|shyamoli] [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
+//   node scripts/seed-demo.mjs --area feni --surge [--seed 2]     M-E demo: 5 SOS in one Feni cell now (a new --seed to repeat)
 //
 // Every report's note starts with "SIMULATED: ", the only mark the report contract allows (device_id is never
 // shown on the dashboard). Ids come from a seeded generator, so running it twice is a set of repeats: no new
@@ -120,6 +121,29 @@ function writtenSeed({ graph, seed, now }, SOS, HAZARDS, salt) {
   return { seed, reports };
 }
 
+// M-E demo (`--surge`): five SOS about water from five phones in one Feni cell, all sent "just now", so the cell shows an
+// unusual surge on /ops. Placed at the street node nearest a point in the low land east of the town (OSM, 7 Nov 2026).
+const FENI_SURGE_AT = [23.0245, 91.4105];
+const FENI_SURGE = [
+  "water coming into the house fast, children on the bed",
+  "পানি দ্রুত বাড়ছে, ঘরে কোমর পানি, বের হতে পারছি না",
+  "pani khub druto barche, amra chade uthsi",
+  "flood water at the door, my mother cannot walk",
+  "ঘরে পানি ঢুকছে, বৃদ্ধ বাবা আটকা",
+];
+export function buildSurge({ graph, area, seed = 1, now = new Date() }) {
+  if (area.id !== "feni") throw new Error("--surge is written for Feni");
+  const rnd = mulberry32(seed * 7919 + 17 + 271_828);
+  const [lat0, lon0] = FENI_SURGE_AT;
+  const n = graph.nodes.reduce((best, x) => ((x[1] - lat0) ** 2 + (x[2] - lon0) ** 2 < (best[1] - lat0) ** 2 + (best[2] - lon0) ** 2 ? x : best));
+  const reports = FENI_SURGE.map((note, i) => ({
+    id: uuid(rnd), kind: "sos", device_id: uuid(rnd), created_at: new Date(now.getTime() - (5 - i) * 60_000).toISOString(),
+    lat: round6(n[1] + (i % 3) * 0.00003), lon: round6(n[2] + (i % 2) * 0.00003), accuracy_m: 12 + i * 3, location_source: "gnss",
+    app_version: "demo", situation: "trapped", note: `${SIMULATED_PREFIX}${note}`, lang: /[ঀ-৿]/u.test(note) ? "bn" : "en",
+  }));
+  return { seed, reports };
+}
+
 /** Builds the reports. Pure and deterministic for (graph, area, seed, now). */
 export function buildSeed({ graph, area, seed = 1, now = new Date() }) {
   if (area.id === "old-dhaka") return writtenSeed({ graph, seed, now }, OLD_DHAKA, OLD_DHAKA_HAZARDS, 0);
@@ -229,7 +253,7 @@ async function main() {
   const areaId = opt("--area", "old-dhaka");
   const graph = JSON.parse(fs.readFileSync(path.join(root, `public/map/areas/${areaId}/graph.json`), "utf8"));
   const area = JSON.parse(fs.readFileSync(path.join(root, `data/areas/${areaId}.json`), "utf8"));
-  const seed = buildSeed({ graph, area, seed: seedNo, now: new Date() });
+  const seed = (args.includes("--surge") ? buildSurge : buildSeed)({ graph, area, seed: seedNo, now: new Date() });
   console.log(`Seeding ${gateway}: ${seed.reports.length} simulated reports in ${area.name}`);
   const out = await runSeed({ gateway, seed, assess: args.includes("--assess") });
   console.log(`posted ${out.posted}, failed ${out.failed}`);

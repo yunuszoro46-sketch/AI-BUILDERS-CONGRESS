@@ -11,6 +11,7 @@ import { HAZARD_COLOR } from "@/lib/map-theme";
 import type { MapLayers } from "../map/MapView";
 import FloodPanel, { type FloodView } from "./FloodPanel";
 import { EXTENT_COLOR, FLOOD_COLORS } from "@/lib/flood-view";
+import { surgeFeatures } from "@/lib/surge-view";
 import LastUpdate from "../components/LastUpdate";
 import MissionSteps from "../components/MissionSteps";
 import { ageText, priorityColor, priorityLetter } from "@/lib/incident-view";
@@ -30,6 +31,7 @@ const AREA_KEY = "qs_ops_area_f1"; // this browser's last chosen area (a conveni
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
 type Listed = BoardIncident & { status: Status; reopened: boolean; reports: { id: string; note: string | null; received_at: string; lat: number; lon: number }[] };
 type Layers = MapLayers;
+type SurgeCard = { cell: string; n: number; expected: number; p: number; since: string; latest_incident: string | null };
 type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number; summary: string; evidence: string[]; uncertainty: string[]; missing_information: string[]; recommended_human_action: string; provider: string; model: string; prompt_version?: string } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
 type Ev = { id: number; type: string; actor_kind: string; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string; report_id: string | null };
 type Source = { kind: "report" | "mission"; sourceId: string; min: number | null; max: number | null; at: string; team?: string; mission_status?: string };
@@ -84,7 +86,7 @@ export default function OpsPage() {
     }
   }, []);
   const area = opsAreaOrDefault(areaId);
-  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true, flood: false, extent: false, buildings: false });
+  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true, surge: true, flood: false, extent: false, buildings: false });
   const [flood, setFlood] = useState<FloodView | null>(null);
   // M2: 3D buildings on by default only on wide screens (a phone keeps the flat map; checked at 390 px).
   const [three, setThree] = useState(false);
@@ -92,7 +94,20 @@ export default function OpsPage() {
     try { setThree(window.matchMedia("(min-width: 1024px)").matches); } catch { /* keep 2D */ }
   }, []);
   const floodOn = !!(layers.flood || layers.extent || layers.buildings);
+  // M-E: unusual SOS surges in the shown area, refreshed with the list (src/lib/surge.ts; the rule is on each card).
+  const [surges, setSurges] = useState<SurgeCard[]>([]);
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      const r = await fetch(`/api/ops/surges?area=${area.id}`, { cache: "no-store" }).catch(() => null);
+      if (live && r?.ok) setSurges(((await r.json()) as { surges: SurgeCard[] }).surges);
+    };
+    void load();
+    const timer = setInterval(load, 5000);
+    return () => { live = false; clearInterval(timer); };
+  }, [area.id]);
   const grid = useMemo(() => buildGrid(area.bbox), [area.bbox]);
+  const surgeData = useMemo(() => surgeFeatures(grid, surges), [grid, surges]);
   function chooseArea(id: string) {
     setAreaId(opsAreaOrDefault(id).id);
     try {
@@ -224,7 +239,7 @@ export default function OpsPage() {
           {floodOn && flood?.impact && <p className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium" role="status" data-testid="ops-impact">{t(flood.impact.key, flood.impact.vars)}</p>}
           <div className="h-80 overflow-hidden rounded-md border border-line-strong lg:h-[58vh]" data-testid="ops-area-map" data-area={area.id}>
             <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData}
-              flood={flood?.cells ?? null} extent={flood?.extentGeometry ?? null} buildings={flood ? { levels: flood.cellLevels, extent: flood.extent } : null} three={three}
+              surge={surgeData} flood={flood?.cells ?? null} extent={flood?.extentGeometry ?? null} buildings={flood ? { levels: flood.cellLevels, extent: flood.extent } : null} three={three}
               layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
           </div>
           <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} three={three} onThree={setThree} />
@@ -233,7 +248,7 @@ export default function OpsPage() {
 
         <aside className={`min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block ${tab === "next" || tab === "list" ? "" : "hidden"}`} aria-label={t("op_side_panel")}>
           <div className={`lg:block ${tab === "next" ? "" : "hidden"}`}>
-            <DoNext decisions={decisions} byId={byId} teams={teams} busy={busy} onOpen={open} act={act} />
+            <DoNext decisions={decisions} surges={surges} byId={byId} teams={teams} busy={busy} onOpen={open} act={act} />
           </div>
           <nav aria-labelledby="ops-all-h" className={`lg:block ${tab === "list" ? "" : "hidden"}`}>
             <h2 id="ops-all-h" className="mb-2 font-semibold">{t("op_title")}</h2>
@@ -500,6 +515,7 @@ function MapLegend({ layers, onChange, summary, three, onThree }: { layers: Laye
         {row("hazards", <span className="h-1 w-6 border-t-4 border-dashed" style={{ borderColor: HAZARD_COLOR }} />, t("op_legend_hazards"))}
         {row("missions", <span className="h-3 w-3 rounded-full border-2 border-ink" />, t("op_legend_missions"))}
         {row("landmarks", <span className="rounded-sm bg-ink px-1 text-xs text-canvas">{t("op_legend_landmark_swatch")}</span>, t("op_legend_landmarks"))}
+        {row("surge", <span className="h-4 w-6 rounded-sm border-2" style={{ borderColor: "var(--qs-p-urgent)" }} />, t("su_legend"))}
         {row("flood", <span className="h-4 w-6 rounded-sm" style={{ background: `linear-gradient(90deg, ${FLOOD_COLORS.low}, ${FLOOD_COLORS.very_high})` }} />, t("fl_legend"))}
         {row("extent", <span className="h-4 w-6 rounded-sm border border-[#93c5fd]" style={{ background: EXTENT_COLOR, opacity: 0.7 }} />, t("fm_legend_extent"))}
         {row("buildings", <span className="h-4 w-6 rounded-sm" style={{ background: `linear-gradient(90deg, ${FLOOD_COLORS.low}, ${FLOOD_COLORS.very_high})`, outline: "1px solid currentColor" }} />, t("fm_legend_buildings"))}
@@ -520,7 +536,7 @@ function MapLegend({ layers, onChange, summary, three, onThree }: { layers: Laye
 
 // "Do this next": the decisions waiting, in order (src/lib/board.ts), each with its why, the AI's part labelled AI, and
 // one button. Requesting a team pre-selects the nearest free SIMULATED team; the coordinator confirms.
-function DoNext({ decisions, byId, teams, busy, onOpen, act }: { decisions: Decision[]; byId: Map<string, Listed>; teams: Team[]; busy: boolean; onOpen: (id: string) => void; act: (url: string, body: unknown) => Promise<boolean> }) {
+function DoNext({ decisions, surges, byId, teams, busy, onOpen, act }: { decisions: Decision[]; surges: SurgeCard[]; byId: Map<string, Listed>; teams: Team[]; busy: boolean; onOpen: (id: string) => void; act: (url: string, body: unknown) => Promise<boolean> }) {
   const [requesting, setRequesting] = useState<string | null>(null); // incident id with the request form open
   // After an action the card leaves the list; keep keyboard focus on the list, not the page body.
   const done = (ok: boolean) => { if (ok) { setRequesting(null); requestAnimationFrame(() => document.getElementById("ops-next-h")?.focus()); } };
@@ -528,7 +544,20 @@ function DoNext({ decisions, byId, teams, busy, onOpen, act }: { decisions: Deci
     <section aria-labelledby="ops-next-h" data-testid="ops-next">
       <h2 id="ops-next-h" tabIndex={-1} className="font-semibold outline-none">{t("op_next_title")}</h2>
       <p className="text-xs text-ink-muted">{t("op_next_note")}</p>
-      {decisions.length === 0 && <p className="mt-2 text-sm" data-testid="ops-next-none">{t("op_next_none")}</p>}
+      {decisions.length === 0 && surges.length === 0 && <p className="mt-2 text-sm" data-testid="ops-next-none">{t("op_next_none")}</p>}
+      {surges.length > 0 && (
+        // M-E: surges first. A signal, not a decision taken: the button only opens the latest report's incident.
+        <ol className="mt-2 space-y-2" aria-label={t("su_legend")}>
+          {surges.map((s) => (
+            <li key={s.cell} className="rounded-lg border-2 bg-surface p-4 text-sm shadow-sm" style={{ borderColor: "var(--qs-p-urgent)" }} data-testid="ops-surge-card">
+              <p className="text-base font-semibold">{t("su_card", { n: s.n })}</p>
+              <p className="mt-1">{t("su_why", { cell: s.cell, expected: s.expected })}</p>
+              <p className="mt-1 text-xs text-ink-muted">{t("su_rule")}</p>
+              {s.latest_incident && <button type="button" className="mt-3 min-h-12 w-full rounded-md bg-action px-3 py-2 font-semibold text-action-ink" onClick={() => onOpen(s.latest_incident!)} data-testid="ops-surge-open">{t("su_open")}</button>}
+            </li>
+          ))}
+        </ol>
+      )}
       <ol className="mt-2 space-y-2">
         {decisions.map((d) => {
           const i = byId.get(d.incidentId);

@@ -37,8 +37,8 @@ uses Rokkha.
 | Item | Status |
 | --- | --- |
 | Direction | **Plan v10 (Rokkha, flood first)** with the compressed schedule (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). Feni is the main flood area, Old Dhaka the earthquake and waterlogging area. [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **F1.5** ("the forecast missed": upstream rain, forecast vs observed), then the AI + ML stack docs, **M2** (the flood map) and **M-E** (SOS surge). F1 accepted 7 Nov. |
-| Automated checks | `npm run check` is green: type check, lint (0 warnings), **81 test files, 1456 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
+| Next task | Owner's browser check of **F1.5**, **M2** and **M-E** (built 7 Nov, committed locally). F1 accepted 7 Nov. |
+| Automated checks | `npm run check` is green: type check, lint (0 warnings), **85 test files, 1517 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
 | Deadlines | **Preliminary** submission **Fri 20 Nov 2026, 23:59 BST** (written sections + working prototype link). **Final** submission **Thu 24 Dec 2026, 24:00 BST** (demo link, repo, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance). Feature freeze **Sun 20 Dec 18:00**. Congress Day **Sat 26 Dec 2026** (live 3-minute pitch). |
@@ -112,6 +112,9 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 | S8 | Map-first `/ops` on Old Dhaka: 250 m report grid, hazards, landmarks in English and Bangla, legend and layer switches, AI marks, SIMULATED bases | Built 7 Nov (part 1 confirmed) |
 | S8b | The citizen sees the team: on the way, estimated distance and time, age of the update, map, "Signal the team" (flash, tone, vibration), arrived, complete or stopped; `/field` signal alert, GPS or SIMULATED walk, "Found: N people" | Built 7 Nov, awaiting confirmation |
 | S9a-1 | Flood risk (forecast) per 250 m cell for 24/48/72 h from Open-Meteo GFS + GloFAS, baseline susceptibility, report boost, layer on `/ops`, REPLAY of Cyclone Remal's forecast (26 May 2024) | Built 7 Nov, awaiting confirmation |
+| F1.5 | The forecast missed Feni: upstream rain not forecast either; REPLAY compares the forecast at the time with the rain that fell (ERA5); ADR 0006 | Built 7 Nov, awaiting confirmation |
+| M2 | Flood map: HAND extents (Copernicus DEM), stage table, building risk, time slider with Play, 2D/3D buildings, impact strip, model drop-in | Built 7 Nov, awaiting confirmation |
+| M-E | SOS surge detection: rule, card on Do this next, red outline on the map | Built 7 Nov, awaiting confirmation |
 | F1 | Feni, the main flood area: area pack, `/ops` opens on Feni (Old Dhaka selectable), REPLAY of the forecast issued 19 Aug 2024 (rain only; every cell Low), 12 SIMULATED Feni reports, Feni team bases, `/report` on the citizen's area (or `DEMO_AREA`) | Accepted 7 Nov |
 
 ### AI assessment (kept from plan v6)
@@ -221,7 +224,8 @@ Every API response is JSON with `Cache-Control: no-store` and an `X-Request-Id`.
 | `POST /api/ops/incidents/:id/people` | coordinator | S4: record a verified count `{condition, min, max (null = or more), note}`; append-only; reports' counts stay beside it |
 | `POST /api/ops/suggestions/:id/decision` | coordinator | S5: accept or reject one AI suggestion `{decision, note?}`, once; accepting runs the normal link / priority write under the coordinator's name |
 | `POST /api/ops/incidents/:id/missions`, `GET /api/ops/teams` | coordinator | S6: request a simulated team `{team, brief}`; the incident moves to in_response |
-| `GET /api/ops/flood?area=&mode=live\|replay` | coordinator | S9a: flood risk (forecast) per 250 m cell for 24/48/72 h with reasons, sources and times; REPLAY of the GFS forecast issued 26 May 2024 18:00 Dhaka (Cyclone Remal) |
+| `GET /api/ops/flood?area=&mode=live\|replay\|observed` | coordinator | S9a: flood risk (forecast) per 250 m cell for now/24/48/72 h with reasons, sources and times, and the HAND water level (M2); REPLAY of a saved past forecast; `observed` (F1.5) the rain that fell (ERA5) |
+| `GET /api/ops/surges?area=` | coordinator | M-E: unusual SOS surges per 250 m cell now, with the rule |
 | `GET /api/ops/missions`, `POST /api/ops/missions/:id/updates` | coordinator; responder of the assigned team | S6: list (a responder sees only their team's); one step `{to, expected_from, rescued?, note?}` — approve and abort are coordinator-only |
 | `POST /api/ops/missions/:id/position` | responder of the assigned team; coordinator | S8b: the team's position while en route `{lat, lon, source: "gps" \| "simulated"}` |
 | `POST /api/signal/:id` | anyone with the report id | S8b: the person signals the team on its way to their report (only while en route or on site) |

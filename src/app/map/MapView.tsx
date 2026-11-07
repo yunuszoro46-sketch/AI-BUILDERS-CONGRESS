@@ -49,13 +49,14 @@ export type MapIncident = { id: string; lat: number; lon: number; priority: Prio
 export type MapMission = { id: string; lat: number; lon: number; label: string; active: boolean };
 // S8: a SIMULATED team's declared base (a fixed attribute, never a tracked position), labelled "SIMULATED base".
 export type MapBase = { id: string; lat: number; lon: number; label: string };
-export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean; flood?: boolean; extent?: boolean; buildings?: boolean };
+export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean; surge?: boolean; flood?: boolean; extent?: boolean; buildings?: boolean };
 type Landmark = { name: string; name_bn: string | null; lat: number; lon: number; kind: "place" | "ghat" };
 
 const LAYER_IDS: Record<Exclude<keyof MapLayers, "landmarks" | "buildings">, string[]> = {
   grid: ["grid-fill", "grid-line", "grid-label"],
   flood: ["flood-fill", "flood-line"],
   extent: ["extent-fill", "extent-line"],
+  surge: ["surge-line", "surge-label"],
   incidents: ["incident-clusters", "incident-cluster-count", "incident-cluster-ai", "incident-selected", "incident-points", "incident-letters", "incident-ai"],
   hazards: ["hazard-casing", "hazard-confirmed", "hazard-reported"],
   missions: ["mission-labels", "base-points", "base-labels"],
@@ -122,6 +123,8 @@ export type MapViewProps = {
   grid?: GeoJSON.FeatureCollection | null;
   /** S9a: the flood risk (forecast) cells, from lib/flood-view.ts */
   flood?: GeoJSON.FeatureCollection | null;
+  /** M-E: unusual SOS surge cells, outlined in red (a priority signal), from lib/surge-view.ts */
+  surge?: GeoJSON.FeatureCollection | null;
   /** M2: the likely flood extent (HAND) at the current water level, or null for none */
   extent?: GeoJSON.Geometry | null;
   /** M2: building risk inputs: each cell's level now and the current water level (lib/flood-map.ts buildingRisk) */
@@ -132,7 +135,7 @@ export type MapViewProps = {
   layers?: MapLayers;
 };
 
-export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, flood = null, extent = null, buildings = null, three = false, bases = null, layers }: MapViewProps) {
+export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, surge = null, flood = null, extent = null, buildings = null, three = false, bases = null, layers }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -195,6 +198,11 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
         map.addLayer({ id: "grid-fill", type: "fill", source: "grid", paint: { "fill-color": dark ? "#c9d1d9" : "#4b5563", "fill-opacity": ["match", ["get", "state"], "reports", 0.22, "field", 0.08, 0] } });
         map.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": dark ? "#8b949e" : "#6b7280", "line-opacity": ["match", ["get", "state"], "field", 0.9, 0.35], "line-width": ["match", ["get", "state"], "field", 2, 0.6], "line-dasharray": ["literal", [2, 2]] } });
         map.addLayer({ id: "grid-label", type: "symbol", source: "grid", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-allow-overlap": false }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 1.5, "text-opacity": 0.9 } });
+
+        // M-E: surge cells, a red outline over the grid (red = priority), labelled with the count.
+        map.addSource("surge", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "surge-line", type: "line", source: "surge", paint: { "line-color": readToken("--qs-p-urgent"), "line-width": 4 } });
+        map.addLayer({ id: "surge-label", type: "symbol", source: "surge", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-allow-overlap": true }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2 } });
 
         map.addSource("hazards", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "hazard-casing", type: "line", source: "hazards", paint: { "line-color": halo, "line-width": 9, "line-opacity": 0.9 } });
@@ -335,6 +343,12 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
     if (!map || !loaded) return;
     (map.getSource("bases") as GeoJSONSource | undefined)?.setData(baseFeatures(bases));
   }, [bases, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("surge") as GeoJSONSource | undefined)?.setData(surge ?? { type: "FeatureCollection", features: [] });
+  }, [surge, loaded]);
 
   useEffect(() => {
     const map = mapRef.current;

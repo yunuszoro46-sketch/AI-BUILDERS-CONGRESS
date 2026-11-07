@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — M-E: SOS surge detection (engineer's choices)
+
+- **Rule** (`src/lib/surge.ts`, on every card): per 250 m cell, the SOS received (server clock) in the last 10 minutes against that cell's rate in the hour before, as a Poisson mean per 10 minutes, never below 0.2; a surge is 3 or more SOS with P(X ≥ n) < 0.01. Hazard reports do not count. Automatic, so it only flags (invariant 9): it sets no priority and opens nothing.
+- **On screen:** "Unusual surge: N SOS in 10 min" first on Do this next, with the cell, what was expected, the rule and one button (open the latest report's incident); on the map a red outline, a priority signal (owner's choice, 7 Nov: red stays priority; the flood cells keep their cyan scale and rise a level with reports of water). New route `GET /api/ops/surges?area=` (coordinators only, reads only).
+- **Demo** (owner's choice: the latest forecast, so REPLAY stays untouched by today's reports): `node scripts/seed-demo.mjs --area feni --surge [--seed N]` posts 5 SIMULATED SOS about water from 5 phones in one cell in the low land east of the town. Checked: before, Feni Low 137 / Moderate 7; after, a surge card for cell r8c7 (5 SOS, 0.2 expected) and the cell outlined red and raised to Moderate. The latest forecast is now asked again every 30 s (was 10 min) so new reports show; Open-Meteo is still fetched at most hourly.
+
 ## 2026-11-07 — M2: the flood map (engineer's choices; sources)
 
 - **Elevation:** Copernicus DEM GLO-30 (30 m), read from the public cloud-optimised GeoTIFFs at `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N23_00_E091_00_DEM/…` (and the N22/E090 tiles as needed; no account; https://registry.opendata.aws/copernicus-dem/, https://copernicus-dem-30m.s3.amazonaws.com/readme.html). Licence: free for the general public under the Copernicus DEM licence (https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM). Only the clip per area is committed: `data/areas/<id>.dem.tif` (box + 1.5 km, 86–141 KB).

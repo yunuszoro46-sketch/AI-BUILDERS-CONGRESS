@@ -13,11 +13,11 @@ import { uiText } from "@/lib/strings";
 // saved REPLAY (F1.5: compared with the rain that fell, ERA5), the time (M2: now, +24, +48, +72 h, with Play), the
 // source and its time, the river line, how susceptibility was worked out, the HAND water level the forecast points to,
 // and the level key. Fetches GET /api/ops/flood only while a flood layer is on; the latest forecast is asked again every
-// 10 minutes (the server fetches Open-Meteo at most once an hour). The HAND extents come from the area pack.
+// 30 seconds, so new reports show (the server fetches Open-Meteo at most once an hour). The HAND extents come from the area pack.
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
 const say = (l: Line) => t(l.key, l.vars);
-const REFRESH_MS = 10 * 60_000;
+const REFRESH_MS = 30_000; // M-E: reports raise cells, so the latest forecast is asked again often (Open-Meteo is fetched at most hourly)
 const PLAY_MS = 1500;
 type Failure = "forecast_unavailable" | "no_replay" | "load_failed";
 
