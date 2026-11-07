@@ -40,11 +40,13 @@ function round4(n: number): number {
   return Math.round(n * 10_000) / 10_000;
 }
 
-export type Area = { id: string; name: string; name_bn: string | null; bbox: Bbox; center: { lat: number; lon: number } };
+// river (S9a): the GloFAS cell used for the river forecast, or null when the area has no usable one.
+export type River = { lat: number; lon: number; note: string };
+export type Area = { id: string; name: string; name_bn: string | null; bbox: Bbox; center: { lat: number; lon: number }; river: River | null };
 
-function area(json: { id: string; name: string; name_bn?: string | null; bbox: Bbox }): Area {
+function area(json: { id: string; name: string; name_bn?: string | null; bbox: Bbox; river?: River }): Area {
   const bbox = validateBbox(json.bbox);
-  return { id: json.id, name: json.name, name_bn: json.name_bn ?? null, bbox, center: bboxCenter(bbox) };
+  return { id: json.id, name: json.name, name_bn: json.name_bn ?? null, bbox, center: bboxCenter(bbox), river: json.river ?? null };
 }
 
 export const AREAS: readonly Area[] = [area(oldDhaka), area(shyamoli)];

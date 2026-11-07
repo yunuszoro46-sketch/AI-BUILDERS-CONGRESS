@@ -17,5 +17,10 @@
     "Chawkbazar",
     "Ahsan Manzil",
     "Sadar Ghat"
-  ]
+  ],
+  "river": {
+    "lat": 23.675,
+    "lon": 90.375,
+    "note": "The GloFAS cell about 3 km south-west of the area that carries the Buriganga-Dhaleshwari channel (about 380 m³/s in August 2025). The cell inside the area carries only a small stream (under 10 m³/s). GloFAS cells are about 5 km wide, so this is the channel's flow, not a gauge at Sadarghat. Checked 7 Nov 2026."
+  }
 }

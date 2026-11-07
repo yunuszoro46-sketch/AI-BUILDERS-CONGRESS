@@ -7,7 +7,8 @@
 #
 # Input: data/areas/<id>.json (id, name, bbox). The extract it cuts is committed as data/areas/<id>.osm.pbf, so a
 # rebuild needs no internet.
-# Outputs, in public/map/areas/<id>/: area.pmtiles, build.json, graph.json, landmarks.json (S8).
+# Outputs, in public/map/areas/<id>/: area.pmtiles, build.json, graph.json, landmarks.json (S8); in data/areas/:
+# <id>.cells.geojson and <id>.cell-features.json (S9a flood baseline).
 # Tools: osmium-tool, tippecanoe, pmtiles, curl (only with --fetch), and the .venv with osmnx (data/requirements.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -70,6 +71,9 @@ osmium export -f geojsonseq -x print_record_separator=false --geometry-types=poi
   "$PBF" -o "$TMP/all.geojsonseq" --overwrite
 python3 data/osm-to-geojson.py < "$TMP/all.geojsonseq" > "$TMP/layers.geojsonseq"
 python3 data/landmarks.py "$TMP/all.geojsonseq" "$AREA" "$OUT/landmarks.json"
+# S9a: the 250 m cells (same ids as grid.ts) and the per-cell facts the flood baseline uses.
+npm run -s grid:export -- "$ID"
+"$PY" data/cell-features.py "$TMP/all.geojsonseq" "$AREA" "data/areas/$ID.cells.geojson" "data/areas/$ID.cell-features.json"
 tippecanoe --force -o "$OUT/area.pmtiles" \
   -n "QuakeShield $ID" -A "© OpenStreetMap contributors" \
   -Z 13 -z 16 --clip-bounding-box="$W,$S,$E,$N" \

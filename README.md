@@ -219,6 +219,7 @@ Every API response is JSON with `Cache-Control: no-store` and an `X-Request-Id`.
 | `POST /api/ops/incidents/:id/people` | coordinator | S4: record a verified count `{condition, min, max (null = or more), note}`; append-only; reports' counts stay beside it |
 | `POST /api/ops/suggestions/:id/decision` | coordinator | S5: accept or reject one AI suggestion `{decision, note?}`, once; accepting runs the normal link / priority write under the coordinator's name |
 | `POST /api/ops/incidents/:id/missions`, `GET /api/ops/teams` | coordinator | S6: request a simulated team `{team, brief}`; the incident moves to in_response |
+| `GET /api/ops/flood?area=&mode=live\|replay` | coordinator | S9a: flood risk (forecast) per 250 m cell for 24/48/72 h with reasons, sources and times; REPLAY of the GFS forecast issued 26 May 2024 18:00 Dhaka (Cyclone Remal) |
 | `GET /api/ops/missions`, `POST /api/ops/missions/:id/updates` | coordinator; responder of the assigned team | S6: list (a responder sees only their team's); one step `{to, expected_from, rescued?, note?}` — approve and abort are coordinator-only |
 | `POST /api/ops/missions/:id/position` | responder of the assigned team; coordinator | S8b: the team's position while en route `{lat, lon, source: "gps" \| "simulated"}` |
 | `POST /api/signal/:id` | anyone with the report id | S8b: the person signals the team on its way to their report (only while en route or on site) |

@@ -46,11 +46,12 @@ export type MapIncident = { id: string; lat: number; lon: number; priority: Prio
 export type MapMission = { id: string; lat: number; lon: number; label: string; active: boolean };
 // S8: a SIMULATED team's declared base (a fixed attribute, never a tracked position), labelled "SIMULATED base".
 export type MapBase = { id: string; lat: number; lon: number; label: string };
-export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean };
+export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean; flood?: boolean };
 type Landmark = { name: string; name_bn: string | null; lat: number; lon: number; kind: "place" | "ghat" };
 
 const LAYER_IDS: Record<Exclude<keyof MapLayers, "landmarks">, string[]> = {
   grid: ["grid-fill", "grid-line", "grid-label"],
+  flood: ["flood-fill", "flood-line"],
   incidents: ["incident-clusters", "incident-cluster-count", "incident-cluster-ai", "incident-selected", "incident-points", "incident-letters", "incident-ai"],
   hazards: ["hazard-casing", "hazard-confirmed", "hazard-reported"],
   missions: ["mission-labels", "base-points", "base-labels"],
@@ -116,11 +117,13 @@ export type MapViewProps = {
   /** S8 (/ops): the dark map with a short opening zoom from Dhaka, and these overlays */
   theme?: "light" | "dark";
   grid?: GeoJSON.FeatureCollection | null;
+  /** S9a: the flood risk (forecast) cells, from lib/flood-view.ts */
+  flood?: GeoJSON.FeatureCollection | null;
   bases?: MapBase[] | null;
   layers?: MapLayers;
 };
 
-export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, bases = null, layers }: MapViewProps) {
+export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, flood = null, bases = null, layers }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -128,8 +131,8 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
   const [buildDate, setBuildDate] = useState<string | null>(null);
   const [hazardsFailed, setHazardsFailed] = useState(false);
   // Latest props for handlers created once.
-  const live = useRef({ incidents, missions, grid, bases, layers, onSelect, onBounds, onPick, mode });
-  live.current = { incidents, missions, grid, bases, layers, onSelect, onBounds, onPick, mode };
+  const live = useRef({ incidents, missions, grid, flood, bases, layers, onSelect, onBounds, onPick, mode });
+  live.current = { incidents, missions, grid, flood, bases, layers, onSelect, onBounds, onPick, mode };
   const landmarkRef = useRef<{ marker: maplibregl.Marker; kind: Landmark["kind"] }[]>([]);
   const dark = theme === "dark";
 
@@ -164,6 +167,11 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
         map.addSource("me", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "me-accuracy", type: "fill", source: "me", filter: ["==", ["get", "kind"], "accuracy"], paint: { "fill-color": readToken("--qs-action"), "fill-opacity": 0.15 } });
         map.addLayer({ id: "me-dot", type: "circle", source: "me", filter: ["==", ["get", "kind"], "dot"], paint: { "circle-radius": 7, "circle-color": readToken("--qs-action"), "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
+
+        // S9a: the flood risk (forecast) cells, under the report grid. Colour and opacity rise with the level.
+        map.addSource("flood", { type: "geojson", data: live.current.flood ?? { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "flood-fill", type: "fill", source: "flood", layout: { visibility: live.current.layers?.flood ? "visible" : "none" }, paint: { "fill-color": ["get", "color"], "fill-opacity": ["match", ["get", "level"], "very_high", 0.6, "high", 0.5, "moderate", 0.38, 0.25] } });
+        map.addLayer({ id: "flood-line", type: "line", source: "flood", layout: { visibility: live.current.layers?.flood ? "visible" : "none" }, paint: { "line-color": ["get", "color"], "line-width": 0.8, "line-opacity": 0.8 } });
 
         // S8: the 250 m report grid, under everything else. Neutral greys only; the label carries the count.
         map.addSource("grid", { type: "geojson", data: live.current.grid ?? { type: "FeatureCollection", features: [] } });
@@ -212,6 +220,12 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
           if (f === undefined || typeof clusterId !== "number") return;
           const zoom = await (map.getSource("incidents") as GeoJSONSource).getClusterExpansionZoom(clusterId);
           map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom, duration: prefersReducedMotion() ? 0 : 400 });
+        });
+        // S9a: a flood cell's level and reasons, unless the tap was on a marker above it.
+        map.on("click", "flood-fill", (e) => {
+          const above = map.queryRenderedFeatures(e.point, { layers: ["incident-points", "incident-clusters", "hazard-confirmed", "hazard-reported"].filter((l) => map.getLayer(l)) });
+          const text = e.features?.[0]?.properties?.text;
+          if (!above.length && typeof text === "string") new maplibregl.Popup({ closeButton: true, maxWidth: "280px" }).setLngLat(e.lngLat).setText(text).addTo(map);
         });
         for (const layer of ["hazard-confirmed", "hazard-reported"]) {
           map.on("click", layer, (e) => {
@@ -292,6 +306,12 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
     if (!map || !loaded) return;
     (map.getSource("grid") as GeoJSONSource | undefined)?.setData(grid ?? { type: "FeatureCollection", features: [] });
   }, [grid, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("flood") as GeoJSONSource | undefined)?.setData(flood ?? { type: "FeatureCollection", features: [] });
+  }, [flood, loaded]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -10,7 +10,8 @@ import { AREAS, DEFAULT_AREA_ID, areaAt, areaById, areaFiles, areaOrDefault, bbo
 const root = path.resolve(import.meta.dirname, "../..");
 const readJson = (p: string) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
 const facilitiesJson = readJson("data/facilities.json");
-const areaFilesOnDisk = fs.readdirSync(path.join(root, "data/areas")).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
+// Area files are <id>.json; derived files (cells, cell features, a flood model) are <id>.<kind>.json(on).
+const areaFilesOnDisk = fs.readdirSync(path.join(root, "data/areas")).filter((f) => /^[a-z0-9-]+\.json$/.test(f)).map((f) => f.replace(/\.json$/, "")).sort();
 
 describe("the area registry", () => {
   it("lists every data/areas/*.json file, once, and nothing else", () => {
@@ -146,6 +147,16 @@ describe("data/facilities.json agrees with Shyamoli (facilities are deferred; S8
 
   it("ids are unique", () => {
     expect(new Set(list.map((f) => f.id)).size).toBe(list.length);
+  });
+});
+
+describe("river forecast cell (S9a)", () => {
+  it("Old Dhaka names the GloFAS cell of the Buriganga channel, within 5 km, with a note on why; Shyamoli has none", () => {
+    const od = areaById("old-dhaka")!;
+    expect(od.river).toMatchObject({ lat: 23.675, lon: 90.375 });
+    expect(distanceM(od.center.lat, od.center.lon, od.river!.lat, od.river!.lon)).toBeLessThan(5000);
+    expect(od.river!.note).toMatch(/Buriganga/);
+    expect(areaById("shyamoli")!.river).toBeNull();
   });
 });
 

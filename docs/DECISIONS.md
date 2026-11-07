@@ -4,6 +4,14 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — S9a part 1: flood forecast layer (engineer's choices, for owner confirmation)
+
+- **New route** `GET /api/ops/flood?area=&mode=live|replay`, coordinator only (the forecast is fetched on the server, as the spec says).
+- **River cell:** GloFAS via Open-Meteo has no cell inside Old Dhaka's box that carries the Buriganga (under 10 m³/s); `data/areas/old-dhaka.json` pins the cell 23.675 N, 90.375 E (about 380 m³/s in August), labelled on screen. A cell counts as the river only if its median flow since 2010 is at least 50 m³/s; otherwise the screen says so and risk uses rain only.
+- **Rule `flood-rules-1`:** rain points from the wettest 24 h in the window (BMD: 23 / 44 / 89 mm), river points for cells within 500 m of the river (75th / 90th percentile), susceptibility points (baseline-1 or the model); no rain and no high river is Low; 2–3 Moderate, 4–5 High, 6+ Very high; reports of water in the cell in the last 6 h raise one level (latest forecast only).
+- **REPLAY:** the GFS forecast issued by 26 May 2024 18:00 Dhaka, before Cyclone Remal's rain (184 mm fell in Dhaka on 27 May, ERA5), rebuilt from the Open-Meteo Previous Runs API using only runs made at or before that time. River values for those days are GloFAS's record, said on screen.
+- **Decided by:** the engineer, 7 Nov 2026; awaiting the owner's browser check.
+
 ## 2026-11-07 — Plan v10: Rokkha, flood first, compressed schedule
 
 - **Decision:** Plan v10 ([docs/PLAN-v10.md](PLAN-v10.md)) supersedes Plan v9 for everything after S8. The product becomes **Rokkha (রক্ষা)**: know the risk, predict (flood, 72 h), warn (a coordinator issues), respond and find (built). Flood leads; earthquake stays as the second hazard and is never forecast.

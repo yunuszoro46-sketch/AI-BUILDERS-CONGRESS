@@ -9,6 +9,8 @@ import { nextDecisions, suggestTeam, type BoardIncident, type Decision } from "@
 import { buildGrid, cellStates, gridFeatures, GRID_LEGEND_NO_REPORTS } from "@/lib/grid";
 import { HAZARD_COLOR } from "@/lib/map-theme";
 import type { MapLayers } from "../map/MapView";
+import FloodPanel from "./FloodPanel";
+import { FLOOD_COLORS } from "@/lib/flood-view";
 import LastUpdate from "../components/LastUpdate";
 import MissionSteps from "../components/MissionSteps";
 import { ageText, priorityColor, priorityLetter } from "@/lib/incident-view";
@@ -82,7 +84,8 @@ export default function OpsPage() {
     }
   }, []);
   const area = areaOrDefault(areaId);
-  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true });
+  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true, flood: false });
+  const [flood, setFlood] = useState<GeoJSON.FeatureCollection | null>(null);
   const grid = useMemo(() => buildGrid(area.bbox), [area.bbox]);
   function chooseArea(id: string) {
     setAreaId(areaOrDefault(id).id);
@@ -213,9 +216,10 @@ export default function OpsPage() {
         <section aria-labelledby="ops-area-h" className={`min-w-0 space-y-1 lg:col-start-1 lg:row-start-1 lg:block ${tab === "map" ? "" : "hidden"}`} data-testid="ops-area">
           <h2 id="ops-area-h" className="sr-only">{t("op_area_map", { area: area.name })}</h2>
           <div className="h-80 overflow-hidden rounded-md border border-line-strong lg:h-[58vh]" data-testid="ops-area-map" data-area={area.id}>
-            <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData} layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
+            <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData} flood={flood} layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
           </div>
           <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} />
+          <FloodPanel area={area} grid={grid} on={!!layers.flood} now={now} onFeatures={setFlood} />
         </section>
 
         <aside className={`min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block ${tab === "next" || tab === "list" ? "" : "hidden"}`} aria-label={t("op_side_panel")}>
@@ -487,7 +491,9 @@ function MapLegend({ layers, onChange, summary }: { layers: Layers; onChange: (l
         {row("hazards", <span className="h-1 w-6 border-t-4 border-dashed" style={{ borderColor: HAZARD_COLOR }} />, t("op_legend_hazards"))}
         {row("missions", <span className="h-3 w-3 rounded-full border-2 border-ink" />, t("op_legend_missions"))}
         {row("landmarks", <span className="rounded-sm bg-ink px-1 text-xs text-canvas">{t("op_legend_landmark_swatch")}</span>, t("op_legend_landmarks"))}
+        {row("flood", <span className="h-4 w-6 rounded-sm" style={{ background: `linear-gradient(90deg, ${FLOOD_COLORS.low}, ${FLOOD_COLORS.very_high})` }} />, t("fl_legend"))}
       </ul>
+      <p className="mt-2 font-semibold" data-testid="ops-flood-warning">{t("fl_not_safe")}</p>
       <p className="mt-2 font-semibold" data-testid="ops-grid-warning">{GRID_LEGEND_NO_REPORTS}</p>
       <p className="mt-1" data-testid="ops-grid-summary">{summary}</p>
       <p className="mt-1 text-xs text-ink-muted">{t("op_legend_grid_limit")} {t("op_map_note")}</p>

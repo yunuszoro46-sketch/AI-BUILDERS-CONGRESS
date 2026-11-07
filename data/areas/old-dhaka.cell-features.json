@@ -1,0 +1,487 @@
+{
+ "area": "old-dhaka",
+ "from": "OpenStreetMap extract data/areas/old-dhaka.osm.pbf (2026-11-07T05:54:21Z)",
+ "made_by": "data/cell-features.py (npm run area)",
+ "cells": {
+  "r0c0": {
+   "river_m": 77,
+   "buildings": 242,
+   "road_m": 799
+  },
+  "r0c1": {
+   "river_m": 145,
+   "buildings": 333,
+   "road_m": 1149
+  },
+  "r0c2": {
+   "river_m": 217,
+   "buildings": 342,
+   "road_m": 1460
+  },
+  "r0c3": {
+   "river_m": 305,
+   "buildings": 356,
+   "road_m": 962
+  },
+  "r0c4": {
+   "river_m": 383,
+   "buildings": 304,
+   "road_m": 1476
+  },
+  "r0c5": {
+   "river_m": 336,
+   "buildings": 294,
+   "road_m": 1585
+  },
+  "r0c6": {
+   "river_m": 194,
+   "buildings": 228,
+   "road_m": 1828
+  },
+  "r0c7": {
+   "river_m": 37,
+   "buildings": 131,
+   "road_m": 1273
+  },
+  "r0c8": {
+   "river_m": 0,
+   "buildings": 11,
+   "road_m": 188
+  },
+  "r0c9": {
+   "river_m": 0,
+   "buildings": 28,
+   "road_m": 515
+  },
+  "r0c10": {
+   "river_m": 127,
+   "buildings": 114,
+   "road_m": 969
+  },
+  "r0c11": {
+   "river_m": 261,
+   "buildings": 159,
+   "road_m": 1313
+  },
+  "r1c0": {
+   "river_m": 0,
+   "buildings": 22,
+   "road_m": 374
+  },
+  "r1c1": {
+   "river_m": 0,
+   "buildings": 27,
+   "road_m": 252
+  },
+  "r1c2": {
+   "river_m": 0,
+   "buildings": 183,
+   "road_m": 698
+  },
+  "r1c3": {
+   "river_m": 92,
+   "buildings": 277,
+   "road_m": 1535
+  },
+  "r1c4": {
+   "river_m": 135,
+   "buildings": 281,
+   "road_m": 1462
+  },
+  "r1c5": {
+   "river_m": 115,
+   "buildings": 181,
+   "road_m": 1244
+  },
+  "r1c6": {
+   "river_m": 0,
+   "buildings": 25,
+   "road_m": 1348
+  },
+  "r1c7": {
+   "river_m": 0,
+   "buildings": 37,
+   "road_m": 334
+  },
+  "r1c8": {
+   "river_m": 69,
+   "buildings": 63,
+   "road_m": 1302
+  },
+  "r1c9": {
+   "river_m": 205,
+   "buildings": 141,
+   "road_m": 1398
+  },
+  "r1c10": {
+   "river_m": 341,
+   "buildings": 79,
+   "road_m": 1187
+  },
+  "r1c11": {
+   "river_m": 467,
+   "buildings": 76,
+   "road_m": 1205
+  },
+  "r2c0": {
+   "river_m": 60,
+   "buildings": 297,
+   "road_m": 1894
+  },
+  "r2c1": {
+   "river_m": 44,
+   "buildings": 216,
+   "road_m": 1531
+  },
+  "r2c2": {
+   "river_m": 0,
+   "buildings": 24,
+   "road_m": 362
+  },
+  "r2c3": {
+   "river_m": 0,
+   "buildings": 31,
+   "road_m": 403
+  },
+  "r2c4": {
+   "river_m": 0,
+   "buildings": 36,
+   "road_m": 407
+  },
+  "r2c5": {
+   "river_m": 0,
+   "buildings": 30,
+   "road_m": 369
+  },
+  "r2c6": {
+   "river_m": 38,
+   "buildings": 34,
+   "road_m": 610
+  },
+  "r2c7": {
+   "river_m": 159,
+   "buildings": 231,
+   "road_m": 2503
+  },
+  "r2c8": {
+   "river_m": 294,
+   "buildings": 215,
+   "road_m": 1681
+  },
+  "r2c9": {
+   "river_m": 415,
+   "buildings": 284,
+   "road_m": 1482
+  },
+  "r2c10": {
+   "river_m": 550,
+   "buildings": 172,
+   "road_m": 1529
+  },
+  "r2c11": {
+   "river_m": 683,
+   "buildings": 131,
+   "road_m": 1057
+  },
+  "r3c0": {
+   "river_m": 1,
+   "buildings": 145,
+   "road_m": 1151
+  },
+  "r3c1": {
+   "river_m": 112,
+   "buildings": 270,
+   "road_m": 1554
+  },
+  "r3c2": {
+   "river_m": 117,
+   "buildings": 154,
+   "road_m": 756
+  },
+  "r3c3": {
+   "river_m": 186,
+   "buildings": 224,
+   "road_m": 1113
+  },
+  "r3c4": {
+   "river_m": 178,
+   "buildings": 229,
+   "road_m": 1325
+  },
+  "r3c5": {
+   "river_m": 181,
+   "buildings": 260,
+   "road_m": 1057
+  },
+  "r3c6": {
+   "river_m": 261,
+   "buildings": 222,
+   "road_m": 1603
+  },
+  "r3c7": {
+   "river_m": 373,
+   "buildings": 169,
+   "road_m": 2546
+  },
+  "r3c8": {
+   "river_m": 505,
+   "buildings": 338,
+   "road_m": 2359
+  },
+  "r3c9": {
+   "river_m": 626,
+   "buildings": 526,
+   "road_m": 857
+  },
+  "r3c10": {
+   "river_m": 760,
+   "buildings": 267,
+   "road_m": 1697
+  },
+  "r3c11": {
+   "river_m": 896,
+   "buildings": 256,
+   "road_m": 1584
+  },
+  "r4c0": {
+   "river_m": 240,
+   "buildings": 235,
+   "road_m": 1363
+  },
+  "r4c1": {
+   "river_m": 353,
+   "buildings": 216,
+   "road_m": 720
+  },
+  "r4c2": {
+   "river_m": 347,
+   "buildings": 189,
+   "road_m": 511
+  },
+  "r4c3": {
+   "river_m": 434,
+   "buildings": 265,
+   "road_m": 594
+  },
+  "r4c4": {
+   "river_m": 426,
+   "buildings": 330,
+   "road_m": 1272
+  },
+  "r4c5": {
+   "river_m": 428,
+   "buildings": 435,
+   "road_m": 1713
+  },
+  "r4c6": {
+   "river_m": 493,
+   "buildings": 347,
+   "road_m": 1913
+  },
+  "r4c7": {
+   "river_m": 595,
+   "buildings": 348,
+   "road_m": 1471
+  },
+  "r4c8": {
+   "river_m": 713,
+   "buildings": 557,
+   "road_m": 2039
+  },
+  "r4c9": {
+   "river_m": 849,
+   "buildings": 315,
+   "road_m": 1649
+  },
+  "r4c10": {
+   "river_m": 968,
+   "buildings": 421,
+   "road_m": 1339
+  },
+  "r4c11": {
+   "river_m": 1104,
+   "buildings": 298,
+   "road_m": 833
+  },
+  "r5c0": {
+   "river_m": 488,
+   "buildings": 197,
+   "road_m": 1066
+  },
+  "r5c1": {
+   "river_m": 556,
+   "buildings": 186,
+   "road_m": 1296
+  },
+  "r5c2": {
+   "river_m": 593,
+   "buildings": 210,
+   "road_m": 781
+  },
+  "r5c3": {
+   "river_m": 672,
+   "buildings": 220,
+   "road_m": 1526
+  },
+  "r5c4": {
+   "river_m": 674,
+   "buildings": 164,
+   "road_m": 938
+  },
+  "r5c5": {
+   "river_m": 676,
+   "buildings": 455,
+   "road_m": 1988
+  },
+  "r5c6": {
+   "river_m": 727,
+   "buildings": 476,
+   "road_m": 2060
+  },
+  "r5c7": {
+   "river_m": 818,
+   "buildings": 586,
+   "road_m": 2237
+  },
+  "r5c8": {
+   "river_m": 929,
+   "buildings": 670,
+   "road_m": 2611
+  },
+  "r5c9": {
+   "river_m": 1056,
+   "buildings": 426,
+   "road_m": 1268
+  },
+  "r5c10": {
+   "river_m": 1183,
+   "buildings": 414,
+   "road_m": 1038
+  },
+  "r5c11": {
+   "river_m": 1314,
+   "buildings": 312,
+   "road_m": 720
+  },
+  "r6c0": {
+   "river_m": 737,
+   "buildings": 145,
+   "road_m": 1673
+  },
+  "r6c1": {
+   "river_m": 784,
+   "buildings": 91,
+   "road_m": 2105
+  },
+  "r6c2": {
+   "river_m": 840,
+   "buildings": 310,
+   "road_m": 1266
+  },
+  "r6c3": {
+   "river_m": 898,
+   "buildings": 282,
+   "road_m": 1270
+  },
+  "r6c4": {
+   "river_m": 923,
+   "buildings": 104,
+   "road_m": 1109
+  },
+  "r6c5": {
+   "river_m": 924,
+   "buildings": 344,
+   "road_m": 1064
+  },
+  "r6c6": {
+   "river_m": 964,
+   "buildings": 479,
+   "road_m": 1976
+  },
+  "r6c7": {
+   "river_m": 1048,
+   "buildings": 354,
+   "road_m": 1881
+  },
+  "r6c8": {
+   "river_m": 1152,
+   "buildings": 655,
+   "road_m": 1983
+  },
+  "r6c9": {
+   "river_m": 1268,
+   "buildings": 456,
+   "road_m": 1313
+  },
+  "r6c10": {
+   "river_m": 1403,
+   "buildings": 360,
+   "road_m": 1248
+  },
+  "r6c11": {
+   "river_m": 1522,
+   "buildings": 248,
+   "road_m": 772
+  },
+  "r7c0": {
+   "river_m": 859,
+   "buildings": 87,
+   "road_m": 660
+  },
+  "r7c1": {
+   "river_m": 1022,
+   "buildings": 73,
+   "road_m": 623
+  },
+  "r7c2": {
+   "river_m": 1088,
+   "buildings": 143,
+   "road_m": 464
+  },
+  "r7c3": {
+   "river_m": 1133,
+   "buildings": 106,
+   "road_m": 890
+  },
+  "r7c4": {
+   "river_m": 1172,
+   "buildings": 60,
+   "road_m": 557
+  },
+  "r7c5": {
+   "river_m": 1171,
+   "buildings": 189,
+   "road_m": 1287
+  },
+  "r7c6": {
+   "river_m": 1206,
+   "buildings": 382,
+   "road_m": 1939
+  },
+  "r7c7": {
+   "river_m": 1279,
+   "buildings": 231,
+   "road_m": 1461
+  },
+  "r7c8": {
+   "river_m": 1375,
+   "buildings": 265,
+   "road_m": 1719
+  },
+  "r7c9": {
+   "river_m": 1486,
+   "buildings": 261,
+   "road_m": 802
+  },
+  "r7c10": {
+   "river_m": 1611,
+   "buildings": 185,
+   "road_m": 1053
+  },
+  "r7c11": {
+   "river_m": 1740,
+   "buildings": 113,
+   "road_m": 688
+  }
+ }
+}
