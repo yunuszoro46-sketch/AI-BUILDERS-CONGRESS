@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_AREA_ID, areaOrDefault } from "@/lib/areas";
 import { NotRemovableError, onServer, openQueue, type NewReport, type Queue, type StoredReport } from "@/lib/queue";
-import { boundsCentre, citizenStatus, detectLang, type Bounds } from "@/lib/report-view";
+import { boundsCentre, citizenStatus, detectLang, reportStep, type Bounds } from "@/lib/report-view";
 import { uiText } from "@/lib/strings";
 import { browserLoopEnv, createSync, startSyncLoop } from "@/lib/sync";
 
@@ -252,6 +252,18 @@ export default function ReportPage() {
                 return (
                   <li key={r.id} className={`rounded-md border p-3 text-sm ${waiting ? "border-dashed border-line-strong bg-raised" : "border-line bg-surface"}`} data-testid="my-report" data-status={s.key}>
                     <p className="font-medium">{r.note ?? t(r.situation && r.situation !== "unknown" ? `cat_${r.situation}` : "rp_situation_unknown")}</p>
+                    <ol className="my-2 flex flex-wrap items-center gap-1 text-xs" aria-label={t("rp_steps")} data-testid="report-steps" data-step={reportStep(s.key).at}>
+                      {(["rp_step_saved", "rp_step_received", "rp_step_seen"] as const).map((k, i) => {
+                        const step = reportStep(s.key);
+                        const done = i < step.at, now = i === step.at;
+                        return (
+                          <li key={k} aria-current={now ? "step" : undefined} className={`flex items-center gap-1 rounded-full border px-2 py-1 ${now ? (step.problem ? "border-danger-ink font-semibold text-danger-ink" : "border-ink bg-ink font-semibold text-canvas") : done ? "border-line bg-raised" : "border-dashed border-line text-ink-muted"}`}>
+                            <span aria-hidden="true">{done ? "✓" : now ? (step.problem ? "!" : "●") : "○"}</span>
+                            {t(k)}
+                          </li>
+                        );
+                      })}
+                    </ol>
                     <p data-testid="my-status">{t(s.key, { time: s.time ?? "", reason: s.reason ?? "" })}</p>
                     {s.key === "cs_refused" && <button type="button" className={`mt-2 ${secondary}`} onClick={() => retry(r.id)} data-testid="my-retry">{t("rp_retry")}</button>}
                     {onServer(r) && (confirming === r.id ? (

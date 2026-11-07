@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ageText } from "@/lib/incident-view";
 import { uiText } from "@/lib/strings";
+import LastUpdate from "../components/LastUpdate";
+import MissionSteps from "../components/MissionSteps";
 
 // S6: the field responder's page. Phone first: one card per mission of the signed-in responder's team, the incident
 // context a team needs on site (what reporters said, where, the people bucket), one big button for the next step, and the
@@ -19,8 +21,9 @@ type Mission = {
 };
 type Who = { kind: string; team: string | null };
 
-const big = "min-h-14 w-full rounded-lg bg-action px-4 text-lg font-semibold text-action-ink disabled:opacity-60";
-const field = "mt-1 w-full rounded-md border border-line-strong bg-raised px-3 py-2 text-base text-ink";
+// UI pass: big targets for gloved, hurried hands; the next step is one large button.
+const big = "min-h-16 w-full rounded-lg bg-action px-4 text-xl font-bold text-action-ink disabled:opacity-60";
+const field = "mt-1 min-h-12 w-full rounded-md border border-line-strong bg-raised px-3 py-2 text-lg text-ink";
 
 export default function FieldPage() {
   const [who, setWho] = useState<Who | null | undefined>(undefined);
@@ -104,6 +107,7 @@ export default function FieldPage() {
         {who?.team && <p className="text-sm">{t("fd_team", { team: who.team })}</p>}
         <p className="mt-1 rounded-md bg-warn-bg p-2 text-xs text-warn-ink">{t("fd_simulated")}</p>
         {who?.kind === "coordinator" && <p className="mt-1 text-xs text-ink-muted">{t("fd_coordinator")}</p>}
+        <div className="mt-1"><LastUpdate at={asOf} failed={refreshFailed} /></div>
       </header>
       <main className="mx-auto max-w-xl space-y-4 p-4">
         {who !== undefined && missions === null && !refreshFailed && <p className="text-sm text-ink-muted" data-testid="field-loading">{t("fd_loading")}</p>}
@@ -119,7 +123,8 @@ export default function FieldPage() {
             <article key={m.id} className="space-y-3 rounded-lg border border-line bg-surface p-4" data-testid="field-mission">
               <header>
                 <p className="text-sm text-ink-muted">{m.team}</p>
-                <h2 className="text-lg font-semibold">{t(`ms_${m.status}`)}</h2>
+                <h2 className="text-xl font-bold">{t(`ms_${m.status}`)}</h2>
+                <MissionSteps status={m.status} />
                 <p>{m.brief}</p>
                 <p className="text-sm text-ink-muted" data-testid="field-incident">{t("fd_incident", { id: m.incident.id.slice(0, 8), status: t(`op_status_${m.incident.status}`) })}</p>
               </header>
@@ -143,7 +148,7 @@ export default function FieldPage() {
                       <input name="rescued" type="number" inputMode="numeric" min={0} max={10000} step={1} required className={field} data-testid="field-rescued" />
                     </label>
                   )}
-                  <label className="block text-sm">{t("fd_note")}<input name="note" className={field} data-testid="field-note" /></label>
+                  <label className="block text-base">{t("fd_note")}<input name="note" className={field} data-testid="field-note" /></label>
                   <button type="submit" className={big} disabled={busy || !!changed[m.id]} data-testid="field-next">{t(`fd_do_${m.next}`)}</button>
                 </form>
               ) : m.status === "completion_reported" ? (
@@ -151,7 +156,7 @@ export default function FieldPage() {
               ) : null}
 
               <details className="text-sm">
-                <summary className="min-h-11 cursor-pointer py-2 font-medium">{t("fd_history")}</summary>
+                <summary className="min-h-12 cursor-pointer py-3 text-base font-medium">{t("fd_history")}</summary>
                 <ol className="space-y-1" data-testid="field-history">
                   {m.updates.map((u, i) => (
                     <li key={i}>

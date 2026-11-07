@@ -36,3 +36,11 @@ export function citizenStatus(r: StoredView, sending: boolean): CitizenStatus {
   if (r.state === "saved" && r.rejection) return { key: "cs_refused", time: null, reason: r.rejection.reason ?? r.rejection.error };
   return { key: sending ? "cs_sending" : "cs_saved", time: null, reason: null };
 }
+
+// UI pass (owner, 7 Nov 2026): the step line under each report: 0 saved on this phone, 1 received by the server,
+// 2 seen by a coordinator. Read from citizenStatus(), so a step shows only once it has happened (N4).
+export function reportStep(key: CitizenStatusKey): { at: 0 | 1 | 2; problem: boolean } {
+  if (key === "cs_acknowledged") return { at: 2, problem: false };
+  if (key === "cs_received") return { at: 1, problem: false };
+  return { at: 0, problem: key === "cs_refused" };
+}

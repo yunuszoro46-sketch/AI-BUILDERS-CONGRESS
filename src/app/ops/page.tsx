@@ -9,6 +9,8 @@ import { nextDecisions, suggestTeam, type BoardIncident, type Decision } from "@
 import { buildGrid, cellStates, gridFeatures, GRID_LEGEND_NO_REPORTS } from "@/lib/grid";
 import { HAZARD_COLOR } from "@/lib/map-theme";
 import type { MapLayers } from "../map/MapView";
+import LastUpdate from "../components/LastUpdate";
+import MissionSteps from "../components/MissionSteps";
 import { ageText, priorityColor, priorityLetter } from "@/lib/incident-view";
 import { rangeLabel } from "@/lib/people";
 import { uiText } from "@/lib/strings";
@@ -39,6 +41,7 @@ type View = { missions: Mission[]; suggestions: Sugg[]; people: People; incident
 
 const btn = "min-h-11 rounded-md border border-line-strong px-3 text-sm hover:bg-raised disabled:opacity-60";
 const primary = "min-h-11 rounded-md bg-action px-3 text-sm font-semibold text-action-ink disabled:opacity-60";
+const wide = "min-h-12 w-full rounded-md bg-action px-4 text-base font-semibold text-action-ink disabled:opacity-60"; // the one button on a card
 const field = "mt-1 w-full rounded-md border border-line-strong bg-raised px-2 py-1.5 text-sm text-ink";
 const short = (id: string) => id.slice(0, 8);
 const noteOf = (n: string | null) => (n && n.length > 60 ? n.slice(0, 60) + "…" : n ?? "—");
@@ -65,6 +68,10 @@ export default function OpsPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [teams, setTeams] = useState<Team[]>([]);
+  // UI pass: the phone shows one section at a time (desktop shows them all); the age of the data and a failed refresh.
+  const [tab, setTab] = useState<"map" | "next" | "list" | "details">("next");
+  const [lastOk, setLastOk] = useState<number | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   // S8a: the area shown on the map. Old Dhaka by default; the choice is remembered in this browser only.
   const [areaId, setAreaId] = useState<string>(() => areaOrDefault(null).id);
   useEffect(() => {
@@ -89,10 +96,12 @@ export default function OpsPage() {
 
   const loadList = useCallback(async () => {
     const res = await fetch("/api/ops/incidents", { cache: "no-store" }).catch(() => null);
-    if (!res) return;
-    if (res.status === 401) return setGate("signin");
-    if (res.status === 403) return setGate("forbidden");
-    if (res.ok) setList(((await res.json()) as { incidents: Listed[] }).incidents);
+    if (res?.status === 401) return setGate("signin");
+    if (res?.status === 403) return setGate("forbidden");
+    if (!res?.ok) return setRefreshFailed(true); // keep showing the last list, and say so
+    setList(((await res.json()) as { incidents: Listed[] }).incidents);
+    setLastOk(Date.now());
+    setRefreshFailed(false);
     // Teams refresh with the list, so the suggested team is always a free one.
     const tr = await fetch("/api/ops/teams", { cache: "no-store" }).catch(() => null);
     if (tr?.ok) setTeams(((await tr.json()) as { teams: Team[] }).teams);
@@ -118,6 +127,7 @@ export default function OpsPage() {
   // Open an incident's details from a card or the map; the heading takes focus for keyboard and screen-reader users.
   function open(id: string) {
     setSelected(id);
+    setTab("details");
     requestAnimationFrame(() => {
       const h = document.getElementById("ops-detail");
       h?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -187,9 +197,20 @@ export default function OpsPage() {
         </label>
         <Link href="/login" className="text-sm text-focus underline">{t("op_account")}</Link>
       </header>
-      {/* Phone: map, "Do this next", details, list (DOM order). Desktop: map and details left, the side panel right. */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-1.5">
+        <LastUpdate at={lastOk} failed={refreshFailed} />
+        {msg && <p role="alert" className="rounded-md bg-danger-bg px-2 py-1 text-sm text-danger-ink">{msg}</p>}
+      </div>
+      {/* Phone: one section at a time, chosen with these tabs. Desktop: map and details left, the side panel right. */}
+      <div role="tablist" aria-label={t("op_tabs")} className="sticky top-0 z-10 grid grid-cols-4 border-b border-line bg-surface lg:hidden" data-testid="ops-tabs">
+        {(["map", "next", "list", "details"] as const).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-12 px-1 text-sm ${tab === k ? "border-b-4 border-action font-semibold" : "text-ink-muted"}`} data-testid={`ops-tab-${k}`}>
+            {t(`op_tab_${k}`, { n: k === "next" ? decisions.length : incidents.length })}
+          </button>
+        ))}
+      </div>
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
-        <section aria-labelledby="ops-area-h" className="min-w-0 space-y-1 lg:col-start-1 lg:row-start-1" data-testid="ops-area">
+        <section aria-labelledby="ops-area-h" className={`min-w-0 space-y-1 lg:col-start-1 lg:row-start-1 lg:block ${tab === "map" ? "" : "hidden"}`} data-testid="ops-area">
           <h2 id="ops-area-h" className="sr-only">{t("op_area_map", { area: area.name })}</h2>
           <div className="h-80 overflow-hidden rounded-md border border-line-strong lg:h-[58vh]" data-testid="ops-area-map" data-area={area.id}>
             <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData} layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
@@ -197,9 +218,11 @@ export default function OpsPage() {
           <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} />
         </section>
 
-        <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1" aria-label={t("op_side_panel")}>
-          <DoNext decisions={decisions} byId={byId} teams={teams} busy={busy} onOpen={open} act={act} />
-          <nav aria-labelledby="ops-all-h">
+        <aside className={`min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block ${tab === "next" || tab === "list" ? "" : "hidden"}`} aria-label={t("op_side_panel")}>
+          <div className={`lg:block ${tab === "next" ? "" : "hidden"}`}>
+            <DoNext decisions={decisions} byId={byId} teams={teams} busy={busy} onOpen={open} act={act} />
+          </div>
+          <nav aria-labelledby="ops-all-h" className={`lg:block ${tab === "list" ? "" : "hidden"}`}>
             <h2 id="ops-all-h" className="mb-2 font-semibold">{t("op_title")}</h2>
             {list && list.length === 0 && <p className="text-sm">{t("op_empty")}</p>}
             <ul className="space-y-2" data-testid="ops-list">
@@ -221,7 +244,7 @@ export default function OpsPage() {
           </nav>
         </aside>
 
-        <section id="ops-detail" className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2" data-testid="ops-detail">
+        <section id="ops-detail" className={`min-w-0 space-y-4 lg:col-start-1 lg:row-start-2 lg:block ${tab === "details" ? "" : "hidden"}`} data-testid="ops-detail">
           {!view && <p className="text-sm text-ink-muted">{t("op_pick")}</p>}
           {view && (
             <>
@@ -232,7 +255,7 @@ export default function OpsPage() {
                 {view.incident.ai_suggested_priority && <p className="text-sm text-ink-muted" data-testid="ops-ai-priority">{t("op_ai_suggests", { priority: view.incident.ai_suggested_priority })}</p>}
                 {view.incident.reopened && <p className="text-sm text-warn-ink">{t("op_reopened")}</p>}
               </div>
-              {msg && <p role="alert" className="rounded-md bg-danger-bg p-2 text-sm text-danger-ink" data-testid="ops-msg">{msg}</p>}
+              {msg && <p className="rounded-md bg-danger-bg p-2 text-sm text-danger-ink" data-testid="ops-msg">{msg}</p>}
 
               <div>
                 <h3 className="font-semibold">{t("op_reports", { n: view.reports.length })}</h3>
@@ -306,7 +329,8 @@ export default function OpsPage() {
                     return (
                       <li key={m.id} className="rounded-md border border-line bg-surface p-2 text-sm" data-testid="ops-mission">
                         <p className="font-medium">{t("op_mission_line", { team: teamShort(m.team), status: t(`ms_${m.status}`) })} <span className="rounded-sm bg-raised px-1 text-xs">{t("op_simulated")}</span></p>
-                        <p className="text-ink-muted">{m.brief}</p>
+                        <MissionSteps status={m.status} />
+                        <p className="mt-1 text-ink-muted">{m.brief}</p>
                         <ol className="mt-1 space-y-0.5 text-xs" data-testid="ops-mission-history">
                           {m.updates.map((u, i) => (
                             <li key={i}>
@@ -491,20 +515,21 @@ function DoNext({ decisions, byId, teams, busy, onOpen, act }: { decisions: Deci
           const base = suggestion ? teams.find((x) => x.name === suggestion.name)?.base : null;
           const missionId = d.action.kind === "approve_completion" ? d.action.missionId : null;
           return (
-            <li key={d.incidentId} className="rounded-md border border-line bg-surface p-3 text-sm" data-testid="ops-next-card" data-action={d.action.kind}>
-              <p className="flex items-center gap-2 font-semibold">
-                <span aria-hidden="true" className="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs text-ink" style={{ background: priorityColor(d.priority) }}>{priorityLetter(d.priority)}</span>
-                <span>{priorityText(d.priority)}{d.priorityByAi ? ` (${t("op_ai_suggested")})` : ""} · #{short(d.incidentId)}</span>
+            <li key={d.incidentId} className="rounded-lg border border-line bg-surface p-4 text-sm shadow-sm" data-testid="ops-next-card" data-action={d.action.kind}>
+              <p className="flex items-center gap-2 text-base font-semibold">
+                <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm text-ink" style={{ background: priorityColor(d.priority) }}>{priorityLetter(d.priority)}</span>
+                <span>{priorityText(d.priority)}{d.priorityByAi ? ` (${t("op_ai_suggested")})` : ""}</span>
+                <span className="ml-auto text-xs font-normal text-ink-muted">#{short(d.incidentId)}</span>
               </p>
-              <p className="mt-1">{noteOf(i.reports[0]?.note ?? null)}</p>
-              <p className="mt-1 text-ink-muted" data-testid="ops-next-why">{why}</p>
+              <p className="mt-2 text-base">{noteOf(i.reports[0]?.note ?? null)}</p>
+              <p className="mt-1 font-medium text-ink-muted" data-testid="ops-next-why">{why}</p>
               {d.pendingSuggestions > 0 && d.action.kind !== "decide_suggestion" && <p className="mt-1 text-xs" data-testid="ops-next-pending">{t("op_next_pending_sugg", { n: d.pendingSuggestions })}</p>}
-              <p className="mt-1 text-xs" data-testid="ops-next-ai">
-                {d.ai?.status === "ok" ? t("op_next_ai", { pct: Math.round((d.ai.confidence ?? 0) * 100), doubts: d.ai.uncertainty.length ? d.ai.uncertainty.join("; ") : t("op_none") }) : d.ai?.status === "unavailable" ? t("op_next_ai_unavailable") : t("op_next_ai_pending")}
+              <p className="mt-2 rounded-md border border-line bg-raised px-2 py-1.5 text-xs" data-testid="ops-next-ai">
+                {d.ai?.status === "ok" ? t("op_next_ai", { pct: Math.round((d.ai.confidence ?? 0) * 100), doubts: d.ai.uncertainty.length ? `${d.ai.uncertainty[0]}${d.ai.uncertainty.length > 1 ? ` ${t("op_next_more_doubts", { n: d.ai.uncertainty.length - 1 })}` : ""}` : t("op_none") }) : d.ai?.status === "unavailable" ? t("op_next_ai_unavailable") : t("op_next_ai_pending")}
               </p>
-              <div className="mt-2">
+              <div className="mt-3">
                 {d.action.kind === "approve_completion" ? (
-                  <button type="button" className={primary} disabled={busy} onClick={() => void act(`/api/ops/missions/${missionId}/updates`, { to: "completed", expected_from: "completion_reported" }).then(done)} data-testid="ops-next-do">{t("op_next_do_approve")}</button>
+                  <button type="button" className={wide} disabled={busy} onClick={() => void act(`/api/ops/missions/${missionId}/updates`, { to: "completed", expected_from: "completion_reported" }).then(done)} data-testid="ops-next-do">{busy ? t("op_saving") : t("op_next_do_approve")}</button>
                 ) : d.action.kind === "request_mission" ? (
                   requesting === d.incidentId ? (
                     <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void act(`/api/ops/incidents/${d.incidentId}/missions`, { team: f.get("team"), brief: f.get("brief") }).then(done); }} aria-label={t("op_request_team")} data-testid="ops-next-request">
@@ -517,15 +542,15 @@ function DoNext({ decisions, byId, teams, busy, onOpen, act }: { decisions: Deci
                       {!suggestion && <p className="text-xs text-warn-ink">{t("op_next_no_free_team")}</p>}
                       <label className="block text-sm">{t("op_request_brief")}<input name="brief" required maxLength={500} defaultValue={t("op_next_brief")} className={field} data-testid="ops-next-brief" /></label>
                       <div className="flex gap-2">
-                        <button type="submit" className={primary} disabled={busy} data-testid="ops-next-confirm">{t("op_request_save")}</button>
+                        <button type="submit" className={`${wide} flex-1`} disabled={busy} data-testid="ops-next-confirm">{busy ? t("op_saving") : t("op_request_save")}</button>
                         <button type="button" className={btn} onClick={() => setRequesting(null)}>{t("op_cancel")}</button>
                       </div>
                     </form>
                   ) : (
-                    <button type="button" className={primary} disabled={busy || teams.length === 0} onClick={() => setRequesting(d.incidentId)} data-testid="ops-next-do">{t("op_next_do_request")}</button>
+                    <button type="button" className={wide} disabled={busy || teams.length === 0} onClick={() => setRequesting(d.incidentId)} data-testid="ops-next-do">{t("op_next_do_request")}</button>
                   )
                 ) : (
-                  <button type="button" className={primary} onClick={() => onOpen(d.incidentId)} data-testid="ops-next-do">{t(`op_next_do_${d.action.kind}`)}</button>
+                  <button type="button" className={wide} onClick={() => onOpen(d.incidentId)} data-testid="ops-next-do">{t(`op_next_do_${d.action.kind}`)}</button>
                 )}
               </div>
             </li>

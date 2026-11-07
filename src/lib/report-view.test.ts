@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsCentre, citizenStatus, detectLang } from "./report-view";
+import { boundsCentre, citizenStatus, detectLang, reportStep } from "./report-view";
 
 // AI-4: small pure helpers behind /report. No I/O.
 
@@ -54,5 +54,16 @@ describe("citizenStatus (the display mapping)", () => {
     expect(citizenStatus({ state: "gateway", received_at: null }, false).key).toBe("cs_saved");
     expect(citizenStatus({ state: "gateway", received_at: "yesterday" }, false).key).toBe("cs_saved");
     expect(citizenStatus({ state: "teleported", received_at: RECEIVED }, false).key).toBe("cs_saved");
+  });
+});
+
+// UI pass (owner, 7 Nov): the three-step line on each report. A step is reached only when its status is (N4).
+describe("reportStep: how far a report has got", () => {
+  it("saved or sending: step 0; received: 1; seen by a coordinator: 2; refused: still step 0, marked as a problem", () => {
+    expect(reportStep("cs_saved")).toEqual({ at: 0, problem: false });
+    expect(reportStep("cs_sending")).toEqual({ at: 0, problem: false });
+    expect(reportStep("cs_received")).toEqual({ at: 1, problem: false });
+    expect(reportStep("cs_acknowledged")).toEqual({ at: 2, problem: false });
+    expect(reportStep("cs_refused")).toEqual({ at: 0, problem: true });
   });
 });
