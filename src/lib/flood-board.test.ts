@@ -112,7 +112,8 @@ describe("M2: the time steps now, +24, +48, +72 h, each with a HAND water level 
     const b = await floodBoard(getDb(), COORD, OD, "replay", { feed: feed(dry), now: NOW, modelDoc: undefined });
     if ("error" in b) throw new Error(b.error);
     expect([0, 24, 48, 72].map((h) => b.extent[h as 0 | 24 | 48 | 72].level)).toEqual([0, 0.5, 2, 3]);
-    expect(b.extent[48].reasons).toEqual([{ key: "fm_r_river", vars: { pct: 90, level: 1 } }, { key: "fm_r_rain_step" }, { key: "fm_assumed" }]);
+    expect(b.extent[48].reasons.map((r) => r.key)).toEqual(["fm_r_river", "fm_r_rain_step", "fm_assumed"]);
+    expect(b.extent[48].reasons[0]).toEqual({ key: "fm_r_river", vars: { pct: 90, level: 1 } });
     expect(new Set(Object.values(b.cells).map((c) => c[0].level))).toEqual(new Set(["low"])); // no rain has fallen yet at the issue time
   });
   it("Feni: the forecast at the time gives no extent at any step; the rain that fell gives 0.5 m from +24 h", async () => {

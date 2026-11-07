@@ -16,6 +16,11 @@ export const GRID_LEGEND_NO_REPORTS = uiText("op_grid_no_reports", "en") as stri
 const M_PER_DEG_LAT = 111_320;
 
 export type Cell = { id: string; row: number; col: number; west: number; south: number; east: number; north: number };
+// A cell as a closed GeoJSON polygon ([lon, lat]), for every map layer drawn per cell.
+export function cellPolygon(c: { west: number; south: number; east: number; north: number }) {
+  return { type: "Polygon" as const, coordinates: [[[c.west, c.south], [c.east, c.south], [c.east, c.north], [c.west, c.north], [c.west, c.south]]] as [number, number][][] };
+}
+
 export type Grid = { rows: number; cols: number; cells: Cell[]; cellAt: (lat: number, lon: number) => string | null };
 
 export function buildGrid(box: Bbox): Grid {
@@ -94,7 +99,7 @@ export function gridFeatures(grid: Grid, states: Record<string, CellState>) {
       return {
         type: "Feature" as const,
         properties: { id: c.id, state: s.state, label },
-        geometry: { type: "Polygon" as const, coordinates: [[[c.west, c.south], [c.east, c.south], [c.east, c.north], [c.west, c.north], [c.west, c.south]]] },
+        geometry: cellPolygon(c),
       };
     }),
   };

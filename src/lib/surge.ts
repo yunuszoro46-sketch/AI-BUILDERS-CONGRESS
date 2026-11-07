@@ -12,7 +12,8 @@ import type { Area } from "./areas";
 import { buildGrid } from "./grid";
 import { IncidentError, incidentOf } from "./incidents";
 
-export const SURGE_RULE = { windowMin: 10, baseMin: 60, minCount: 3, pMax: 0.01, floorPer10: 0.2 } as const;
+import { SURGE_RULE } from "./surge-view";
+export { SURGE_RULE, SURGE_RULE_VARS } from "./surge-view";
 
 export type SurgeRow = { lat: number; lon: number; received_at: string; kind: "sos" | "hazard" };
 export type Surge = { cell: string; n: number; expected: number; p: number; since: string };

@@ -16,9 +16,10 @@ export const STAGE_TABLE = [
   { pct: "p99", level: 3 },
 ] as const;
 export type ExtentLevel = 0 | 0.5 | 1 | 2 | 3;
+// The table in words, from the table itself, so the screen can never disagree with the rule.
+export const ASSUMED: Line = { key: "fm_assumed", vars: { table: STAGE_TABLE.map((r) => `${r.pct} ${r.level} m`).join(", ") } };
 const STEPS: ExtentLevel[] = [0, 0.5, 1, 2, 3];
 export const HEAVY_RAIN_MM = 44;
-export const EXTENT_LABEL = "Approximate flood extent (HAND, 30 m elevation). Drains and embankments are not modelled.";
 
 export function extentLevel(x: { river: number | null; pct: Percentiles | null; rainMax24: number }): { level: ExtentLevel; reasons: Line[] } {
   let i = 0;
@@ -32,16 +33,22 @@ export function extentLevel(x: { river: number | null; pct: Percentiles | null; 
   }
   if (x.rainMax24 >= HEAVY_RAIN_MM && i < STEPS.length - 1) {
     i += 1;
-    reasons.push({ key: "fm_r_rain_step" });
+    reasons.push({ key: "fm_r_rain_step", vars: { mm: HEAVY_RAIN_MM } });
   }
-  if (i > 0) reasons.push({ key: "fm_assumed" });
+  if (i > 0) reasons.push(ASSUMED);
   return { level: STEPS[i], reasons };
 }
 
 export type BuildingFacts = { low: boolean; hand_m: number | null };
+const raised = (b: BuildingFacts, level: ExtentLevel) => b.low && level > 0 && b.hand_m !== null && b.hand_m <= level;
 export function buildingRisk(cell: Level, b: BuildingFacts, level: ExtentLevel): Level {
-  const inside = level > 0 && b.hand_m !== null && b.hand_m <= level;
-  return b.low && inside ? LEVELS[Math.min(LEVELS.length - 1, LEVELS.indexOf(cell) + 1)] : cell;
+  return raised(b, level) ? LEVELS[Math.min(LEVELS.length - 1, LEVELS.indexOf(cell) + 1)] : cell;
+}
+// Invariant 11: a building's colour with its reasons (shown when it is tapped).
+export function buildingReasons(cell: Level, b: BuildingFacts, level: ExtentLevel): Line[] {
+  const out: Line[] = [{ key: "fm_b_cell", vars: { level: `fl_level_${cell}` } }];
+  if (raised(b, level)) out.push({ key: "fm_b_raised", vars: { m: level } });
+  return out;
 }
 
 export type Impact = { level_m: number; buildings: number; hospitals: number; road_km: number };

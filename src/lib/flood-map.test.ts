@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { AREAS } from "./areas";
-import { buildingRisk, EXTENT_LABEL, extentLevel, impactAt, impactLine, STAGE_TABLE, type ExtentDoc } from "./flood-map";
+import { ASSUMED, buildingReasons, buildingRisk, extentLevel, impactAt, impactLine, STAGE_TABLE, type ExtentDoc } from "./flood-map";
 import { percentiles } from "./flood";
 import { buildGrid } from "./grid";
 import { uiText } from "./strings";
@@ -29,9 +29,10 @@ describe("stage table: the river forecast's percentile picks a HAND water level 
   it("without a usable river, heavy rain alone gives 0.5 m; says why, and that the table is assumed", () => {
     const e = extentLevel({ river: null, pct: null, rainMax24: 120 });
     expect(e.level).toBe(0.5);
-    expect(e.reasons).toEqual([{ key: "fm_r_rain_step" }, { key: "fm_assumed" }]);
-    expect(uiText("fm_assumed", "en")).toBe("Water levels from the forecast use an assumed table (p75 0.5 m, p90 1 m, p95 2 m, p99 3 m above the channel).");
-    expect(extentLevel({ river: 350, pct: PCT, rainMax24: 0 }).reasons).toEqual([{ key: "fm_r_river", vars: { pct: 90, level: 1 } }, { key: "fm_assumed" }]);
+    expect(e.reasons).toEqual([{ key: "fm_r_rain_step", vars: { mm: 44 } }, ASSUMED]);
+    expect(uiText(ASSUMED.key, "en", ASSUMED.vars)).toBe("Water levels from the forecast use an assumed table (p75 0.5 m, p90 1 m, p95 2 m, p99 3 m above the channel).");
+    expect(extentLevel({ river: 350, pct: PCT, rainMax24: 0 }).reasons).toEqual([{ key: "fm_r_river", vars: { pct: 90, level: 1 } }, ASSUMED]);
+    expect(uiText("fm_r_rain_step", "en", { mm: 44 })).toBe("heavy rain (44 mm or more in 24 h) raises the water level one step");
   });
   it("a record without p95/p99 (an older replay) can reach 1 m from the river, not more", () => {
     expect(extentLevel({ river: 600, pct: { p50: 100, p75: 200, p90: 300 }, rainMax24: 0 }).level).toBe(1);
@@ -50,10 +51,14 @@ describe("building risk: its cell's level, one higher when its ground is in the 
     ["never above Very high", "very_high", { low: true, hand_m: 0.1 }, 1, "very_high"],
     ["no HAND value: the cell's level", "high", { low: true, hand_m: null }, 3, "high"],
   ] as const)("%s", (_n, cell, b, level, out) => expect(buildingRisk(cell, b, level)).toBe(out));
+  it("its reasons say why (invariant 11)", () => {
+    expect(buildingReasons("moderate", { low: true, hand_m: 0.4 }, 0.5)).toEqual([{ key: "fm_b_cell", vars: { level: "fl_level_moderate" } }, { key: "fm_b_raised", vars: { m: 0.5 } }]);
+    expect(buildingReasons("moderate", { low: false, hand_m: 0.4 }, 0.5)).toEqual([{ key: "fm_b_cell", vars: { level: "fl_level_moderate" } }]);
+  });
 });
 
 describe("the impact strip above the map (item 13): counts of mapped things for the selected time and level", () => {
-  const doc = { label: EXTENT_LABEL, method: "", sources: [], features: [0.5, 1, 2, 3].map((l, i) => ({ properties: { level_m: l, buildings: 100 * (i + 1), hospitals: i, road_km: 2.5 * (i + 1) }, geometry: null })) } as ExtentDoc;
+  const doc = { label: "", method: "", sources: [], features: [0.5, 1, 2, 3].map((l, i) => ({ properties: { level_m: l, buildings: 100 * (i + 1), hospitals: i, road_km: 2.5 * (i + 1) }, geometry: null })) } as ExtentDoc;
   const say = (l: { key: string; vars?: Record<string, string | number> }) => uiText(l.key, "en", l.vars);
   it("with an extent: the counts, the level and the time, never people", () => {
     expect(say(impactLine(doc, 1, "+48 h"))).toBe("200 buildings in the likely flood extent · 1 hospital · 5 km of roads (at 1 m above the channel, +48 h; approximate, HAND; mapped buildings, never people)");
@@ -67,7 +72,7 @@ describe("the impact strip above the map (item 13): counts of mapped things for 
 describe.each(AREAS.map((a) => [a.id, a] as const))("data/areas/%s.flood-extent.geojson (npm run area)", (id, area) => {
   const doc = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, `../../data/areas/${id}.flood-extent.geojson`), "utf8")) as ExtentDoc;
   it("has the four levels, labelled, with counts of mapped things that grow with the level", () => {
-    expect(doc.label).toBe(EXTENT_LABEL);
+    expect(doc.label).toBe(uiText("fm_extent_label", "en"));
     expect(uiText("fm_extent_label", "en")).toBe("Approximate flood extent (HAND, 30 m elevation). Drains and embankments are not modelled.");
     expect(doc.features.map((f) => f.properties.level_m)).toEqual([0.5, 1, 2, 3]);
     const b = doc.features.map((f) => f.properties.buildings);

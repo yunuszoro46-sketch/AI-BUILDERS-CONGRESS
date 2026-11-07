@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Area } from "@/lib/areas";
 import type { FloodBoard, FloodMode } from "@/lib/flood-board";
 import { HORIZONS, LEVELS, type Horizon, type Level, type Line } from "@/lib/flood";
-import { impactLine, type ExtentDoc, type ExtentLevel } from "@/lib/flood-map";
+import { ASSUMED, impactLine, type ExtentDoc, type ExtentLevel } from "@/lib/flood-map";
 import { FLOOD_COLORS, floodFeatures, floodSourceLine } from "@/lib/flood-view";
 import type { Grid } from "@/lib/grid";
 import { uiText } from "@/lib/strings";
@@ -139,7 +139,7 @@ export default function FloodPanel({ area, grid, on, now, onView }: { area: Area
         : <p className="font-medium" data-testid="flood-no-river">{t("fl_no_river", { reason: t(`fl_river_${board.river.reason}`, board.river.reason === "too_small" ? { q: board.river.median } : undefined) })}</p>)}
       {board && <p data-testid="flood-rain">{t(board.mode === "observed" ? "fl_rain_totals_obs" : "fl_rain_totals", { a: Math.round(board.rain[24].total), b: Math.round(board.rain[48].total), c: Math.round(board.rain[72].total) })}</p>}
       {ext && <p data-testid="flood-extent-level">{ext.level ? t("fm_level_line", { level: ext.level, why: ext.reasons.filter((r) => r.key !== "fm_assumed").map(say).join("; ") }) : t("fm_level_none")}</p>}
-      {ext && ext.level > 0 && <p className="text-xs text-ink-muted">{t("fm_assumed")}</p>}
+      {ext && ext.level > 0 && <p className="text-xs text-ink-muted" data-testid="flood-extent-label">{t("fm_extent_label")} {say(ASSUMED)}</p>}
       {board && <p data-testid="flood-sus">{t(board.susceptibility.label.key, board.susceptibility.label.vars)}{board.susceptibility.model_error ? ` ${t("fl_model_rejected", { reason: board.susceptibility.model_error })}` : ""}</p>}
       {failure && !board && <p role="status" className="font-medium" data-testid="flood-failure">{t(failure === "no_replay" ? "fl_no_replay" : failure === "forecast_unavailable" ? "fl_unavailable" : "fl_load_failed")}</p>}
       {failure && board && <p role="status" className="text-xs text-warn-ink">{t("fl_load_failed")}</p>}

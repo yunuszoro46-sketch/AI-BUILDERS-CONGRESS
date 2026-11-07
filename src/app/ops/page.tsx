@@ -11,7 +11,8 @@ import { HAZARD_COLOR } from "@/lib/map-theme";
 import type { MapLayers } from "../map/MapView";
 import FloodPanel, { type FloodView } from "./FloodPanel";
 import { EXTENT_COLOR, FLOOD_COLORS } from "@/lib/flood-view";
-import { surgeFeatures } from "@/lib/surge-view";
+import { SURGE_RULE_VARS, surgeFeatures } from "@/lib/surge-view";
+import type { Surge } from "@/lib/surge";
 import LastUpdate from "../components/LastUpdate";
 import MissionSteps from "../components/MissionSteps";
 import { ageText, priorityColor, priorityLetter } from "@/lib/incident-view";
@@ -31,7 +32,7 @@ const AREA_KEY = "qs_ops_area_f1"; // this browser's last chosen area (a conveni
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
 type Listed = BoardIncident & { status: Status; reopened: boolean; reports: { id: string; note: string | null; received_at: string; lat: number; lon: number }[] };
 type Layers = MapLayers;
-type SurgeCard = { cell: string; n: number; expected: number; p: number; since: string; latest_incident: string | null };
+type SurgeCard = Surge & { latest_incident: string | null };
 type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number; summary: string; evidence: string[]; uncertainty: string[]; missing_information: string[]; recommended_human_action: string; provider: string; model: string; prompt_version?: string } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
 type Ev = { id: number; type: string; actor_kind: string; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string; report_id: string | null };
 type Source = { kind: "report" | "mission"; sourceId: string; min: number | null; max: number | null; at: string; team?: string; mission_status?: string };
@@ -552,7 +553,7 @@ function DoNext({ decisions, surges, byId, teams, busy, onOpen, act }: { decisio
             <li key={s.cell} className="rounded-lg border-2 bg-surface p-4 text-sm shadow-sm" style={{ borderColor: "var(--qs-p-urgent)" }} data-testid="ops-surge-card">
               <p className="text-base font-semibold">{t("su_card", { n: s.n })}</p>
               <p className="mt-1">{t("su_why", { cell: s.cell, expected: s.expected })}</p>
-              <p className="mt-1 text-xs text-ink-muted">{t("su_rule")}</p>
+              <p className="mt-1 text-xs text-ink-muted">{t("su_rule", SURGE_RULE_VARS)}</p>
               {s.latest_incident && <button type="button" className="mt-3 min-h-12 w-full rounded-md bg-action px-3 py-2 font-semibold text-action-ink" onClick={() => onOpen(s.latest_incident!)} data-testid="ops-surge-open">{t("su_open")}</button>}
             </li>
           ))}

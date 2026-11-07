@@ -6,7 +6,7 @@ import { buildGrid } from "./grid";
 import { incidentOf } from "./incidents";
 import { saveReport } from "./reports";
 import { uiText } from "./strings";
-import { detectSurges, poissonTail, SURGE_RULE, surgesFor, type SurgeRow } from "./surge";
+import { detectSurges, poissonTail, SURGE_RULE, SURGE_RULE_VARS, surgesFor, type SurgeRow } from "./surge";
 import { validateReport } from "./validate";
 
 // M-E (owner, 7 Nov 2026): an unusual rise in SOS in one 250 m cell. Per cell: the SOS received in the last 10 minutes
@@ -21,7 +21,7 @@ const sos = (minAgo: number): SurgeRow => ({ lat: 23.01, lon: 91.40, received_at
 describe("the rule", () => {
   it("is written down and shown with every surge", () => {
     expect(SURGE_RULE).toEqual({ windowMin: 10, baseMin: 60, minCount: 3, pMax: 0.01, floorPer10: 0.2 });
-    expect(uiText("su_rule", "en")).toBe("Rule: 3 or more SOS in 10 minutes in one cell, far above that cell's rate in the hour before (Poisson, p < 0.01). Automatic; it only flags.");
+    expect(uiText("su_rule", "en", SURGE_RULE_VARS)).toBe("Rule: 3 or more SOS in 10 minutes in one cell, far above that cell's rate in the 60 minutes before (Poisson, p < 0.01). Automatic; it only flags.");
   });
   it("Poisson tail P(X >= n)", () => {
     expect(poissonTail(0, 1)).toBe(1);

@@ -4,7 +4,7 @@
 
 import type { FloodBoard } from "./flood-board";
 import type { Horizon, Level } from "./flood";
-import type { Grid } from "./grid";
+import { cellPolygon, type Grid } from "./grid";
 import { ageText } from "./incident-view";
 import { hhmmDhaka } from "./quake-view";
 import { uiText } from "./strings";
@@ -24,7 +24,7 @@ export function floodFeatures(grid: Grid, board: FloodBoard, h: Horizon) {
       return [{
         type: "Feature" as const,
         properties: { id: c.id, level: r.level, color: FLOOD_COLORS[r.level], text },
-        geometry: { type: "Polygon" as const, coordinates: [[[c.west, c.south], [c.east, c.south], [c.east, c.north], [c.west, c.north], [c.west, c.south]]] },
+        geometry: cellPolygon(c),
       }];
     }),
   };

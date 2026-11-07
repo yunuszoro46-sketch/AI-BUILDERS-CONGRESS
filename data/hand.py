@@ -17,7 +17,7 @@ Outputs:
   data/areas/<id>.flood-extent.geojson  (also served as <out-dir>/flood-extent.geojson) one (multi)polygon per level 0.5, 1, 2, 3 m, clipped to the box, with counts of
                                         mapped things inside: buildings, hospitals, km of road (invariant 12)
   <out-dir>/buildings.geojson           every OSM building in the box: id, cell (grid.ts id), levels (building:levels or
-                                        null), ground_m (DEM at its centre), hand_m (HAND at its centre), low (ground in the
+                                        null), ground_m (mean DEM under its outline), hand_m (HAND at its centre), low (ground in the
                                         lowest quarter of the area's buildings)
 Approximate: 30 m elevation; drains and embankments are not modelled. Never a depth per building.
 """
@@ -163,6 +163,19 @@ def sample(arr, lon, lat):
         return float(arr[r, c])
     return None
 
+def mean_ground(g):
+    """Spec item 9: the building's mean ground height: the mean of the distinct 30 m DEM cells under its centre and the
+    corners of its outline (buildings are mostly smaller than one cell)."""
+    pts = [g.centroid.coords[0]] + [xy for poly in getattr(g, "geoms", [g]) for xy in poly.exterior.coords]
+    seen = {}
+    for x, y in pts:
+        cc, rr = inv * (x, y)
+        key = (int(rr), int(cc))
+        if key not in seen:
+            seen[key] = sample(dem_arr, x, y)
+    vals = [v for v in seen.values() if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
 cells = json.load(open(cells_path))["features"]
 ctree = STRtree([shape(c["geometry"]) for c in cells])
 def levels_of(p):
@@ -177,7 +190,7 @@ for bid, p, g in inside:
     c = g.centroid
     hit = [i for i in ctree.query(c) if shape(cells[i]["geometry"]).covers(c)]
     rows.append({"id": str(bid), "cell": cells[hit[0]]["properties"]["id"] if hit else None, "levels": levels_of(p),
-                 "ground_m": sample(dem_arr, c.x, c.y), "hand_m": sample(hand, c.x, c.y), "geom": g})
+                 "ground_m": mean_ground(g), "hand_m": sample(hand, c.x, c.y), "geom": g})
 grounds = sorted(r["ground_m"] for r in rows if r["ground_m"] is not None)
 q1 = grounds[max(0, math.ceil(0.25 * len(grounds)) - 1)] if grounds else None
 feats = []
@@ -191,7 +204,7 @@ for r in rows:
     }, "geometry": mapping(g)})
 os.makedirs(out_dir, exist_ok=True)
 bdoc = {"type": "FeatureCollection", "area": aid, "low_quarter_ground_m": None if q1 is None else round(q1, 1),
-        "note": "Mapped buildings (OSM), never people. ground_m and hand_m are sampled at each building's centre from 30 m data.",
+        "note": "Mapped buildings (OSM), never people. ground_m is the mean of the 30 m DEM cells under the outline; hand_m is sampled at its centre.",
         "features": feats}
 open(os.path.join(out_dir, "buildings.geojson"), "w").write(json.dumps(bdoc, separators=(",", ":")) + "\n")
 print(f"hand: {len(feats)} buildings; lowest quarter at or below {q1:.1f} m" if q1 is not None else "hand: no buildings")

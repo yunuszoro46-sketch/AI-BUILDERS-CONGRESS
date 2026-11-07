@@ -2,7 +2,7 @@
 // Owns: the file format of data/areas/<id>.cells.geojson. The cells and their ids come from grid.ts, never recomputed.
 
 import type { Area } from "./areas";
-import { buildGrid, CELL_M } from "./grid";
+import { buildGrid, cellPolygon, CELL_M } from "./grid";
 
 export type CellFeature = {
   type: "Feature";
@@ -14,7 +14,7 @@ export function cellsGeoJson(area: Area) {
   const features: CellFeature[] = buildGrid(area.bbox).cells.map((c) => ({
     type: "Feature",
     properties: { id: c.id, row: c.row, col: c.col, centre_lat: (c.south + c.north) / 2, centre_lon: (c.west + c.east) / 2 },
-    geometry: { type: "Polygon", coordinates: [[[c.west, c.south], [c.east, c.south], [c.east, c.north], [c.west, c.north], [c.west, c.south]]] },
+    geometry: cellPolygon(c),
   }));
   return {
     type: "FeatureCollection" as const,

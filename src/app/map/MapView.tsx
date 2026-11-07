@@ -18,7 +18,7 @@ import { areaFiles, openingCenter, styleForArea, type Area } from "@/lib/areas";
 import { darkStyle, HAZARD_COLOR } from "@/lib/map-theme";
 import { readToken } from "./tokens";
 import { LEVELS, type Level } from "@/lib/flood";
-import { buildingRisk, type ExtentLevel } from "@/lib/flood-map";
+import { buildingReasons, buildingRisk, type ExtentLevel } from "@/lib/flood-map";
 import { EXTENT_COLOR, FLOOD_COLORS } from "@/lib/flood-view";
 
 // The area map (S8a: any area). /report uses it in "picker" mode (light). /ops uses "workspace" mode (S8): the dark
@@ -143,8 +143,8 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
   const [buildDate, setBuildDate] = useState<string | null>(null);
   const [hazardsFailed, setHazardsFailed] = useState(false);
   // Latest props for handlers created once.
-  const live = useRef({ incidents, missions, grid, flood, bases, layers, onSelect, onBounds, onPick, mode });
-  live.current = { incidents, missions, grid, flood, bases, layers, onSelect, onBounds, onPick, mode };
+  const live = useRef({ incidents, missions, grid, flood, bases, layers, buildings, onSelect, onBounds, onPick, mode });
+  live.current = { incidents, missions, grid, flood, bases, layers, buildings, onSelect, onBounds, onPick, mode };
   const landmarkRef = useRef<{ marker: maplibregl.Marker; kind: Landmark["kind"] }[]>([]);
   // M2: the area's buildings, loaded only when their layer is first switched on (Old Dhaka's file is 6 MB).
   const buildingRef = useRef<{ props: { id: string; cell: string | null; low: boolean; hand_m: number | null }[]; state: Map<string, number> } | null>(null);
@@ -248,7 +248,7 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
         });
         // S9a: a flood cell's level and reasons, unless the tap was on a marker above it.
         map.on("click", "flood-fill", (e) => {
-          const above = map.queryRenderedFeatures(e.point, { layers: ["incident-points", "incident-clusters", "hazard-confirmed", "hazard-reported"].filter((l) => map.getLayer(l)) });
+          const above = map.queryRenderedFeatures(e.point, { layers: ["incident-points", "incident-clusters", "hazard-confirmed", "hazard-reported", "buildings-2d", "buildings-3d"].filter((l) => map.getLayer(l)) });
           const text = e.features?.[0]?.properties?.text;
           if (!above.length && typeof text === "string") new maplibregl.Popup({ closeButton: true, maxWidth: "280px" }).setLngLat(e.lngLat).setText(text).addTo(map);
         });
@@ -372,6 +372,19 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
       map.addLayer({ id: "buildings-2d", type: "fill", source: "buildings", minzoom: 14, paint: { "fill-color": color, "fill-opacity": 0.85, "fill-outline-color": "#0d1117" } }, before);
       // Height: OSM building:levels × 3 m where mapped, else 2 storeys (6 m) assumed (said in the legend).
       map.addLayer({ id: "buildings-3d", type: "fill-extrusion", source: "buildings", minzoom: 14, paint: { "fill-extrusion-color": color, "fill-extrusion-height": ["*", ["coalesce", ["get", "levels"], 2], 3], "fill-extrusion-opacity": 0.9 } });
+      // Invariant 11: a tapped building says its level and why (lib/flood-map.ts buildingReasons).
+      for (const layer of ["buildings-2d", "buildings-3d"]) {
+        map.on("click", layer, (e) => {
+          const p = e.features?.[0]?.properties as { cell?: string; low?: boolean; hand_m?: number | null } | undefined;
+          const b = live.current.buildings;
+          if (!p || !b) return;
+          const facts = { low: p.low === true, hand_m: typeof p.hand_m === "number" ? p.hand_m : null };
+          const cell = (p.cell && b.levels[p.cell]) || "low";
+          const level = buildingRisk(cell, facts, b.extent);
+          const text = `${uiText("fm_b_title", "en", { level: uiText(`fl_level_${level}`, "en") ?? level })}: ${buildingReasons(cell, facts, b.extent).map((r) => uiText(r.key, "en", r.vars)).join("; ")}`;
+          new maplibregl.Popup({ closeButton: true, maxWidth: "280px" }).setLngLat(e.lngLat).setText(text).addTo(map);
+        });
+      }
       setBuildingsReady(true);
     }).catch(() => {});
     return () => { alive = false; };

@@ -1,7 +1,13 @@
 // M-E on the map (owner, 7 Nov 2026): each surge cell outlined in red, a priority signal, with "Surge: N SOS / 10 min".
 // Pure; safe in the browser (src/lib/surge.ts reads the database and stays on the server).
 import type { Grid } from "./grid";
+import { cellPolygon } from "./grid";
 import { uiText } from "./strings";
+
+// The rule (src/lib/surge.ts applies it); here so the browser can show it without the server code.
+export const SURGE_RULE = { windowMin: 10, baseMin: 60, minCount: 3, pMax: 0.01, floorPer10: 0.2 } as const;
+// The rule in words (strings su_rule), from the rule itself.
+export const SURGE_RULE_VARS = { min: SURGE_RULE.minCount, window: SURGE_RULE.windowMin, base: SURGE_RULE.baseMin, p: SURGE_RULE.pMax };
 
 export function surgeFeatures(grid: Grid, surges: readonly { cell: string; n: number }[]) {
   const byId = new Map(grid.cells.map((c) => [c.id, c]));
@@ -13,7 +19,7 @@ export function surgeFeatures(grid: Grid, surges: readonly { cell: string; n: nu
       return [{
         type: "Feature" as const,
         properties: { cell: s.cell, label: uiText("su_label", "en", { n: s.n }) ?? "" },
-        geometry: { type: "Polygon" as const, coordinates: [[[c.west, c.south], [c.east, c.south], [c.east, c.north], [c.west, c.north], [c.west, c.south]]] },
+        geometry: cellPolygon(c),
       }];
     }),
   };
