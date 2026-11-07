@@ -1,5 +1,7 @@
 # Plan v10 — Rokkha (রক্ষা): from forecast to found
 
+> **Plan v11 (owner, 7 Nov 2026):** flood risk intelligence is the primary product and rescue is secondary, shown last; the build order is in the Plan v11 block at the top of `docs/TASKS.md` and the reasons in `docs/DECISIONS.md`. M-A trains on the Feni 2024 satellite flood extent; M-B adds observed upstream rain (e.g. NASA GPM IMERG, to be checked by the ML lead).
+
 Owner decision, 7 Nov 2026. Supersedes Plan v9 for everything after S8. S0–S8, S8a and the UI pass stay as built.
 
 ## 1. What Rokkha is

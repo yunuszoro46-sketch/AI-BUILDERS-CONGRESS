@@ -5,7 +5,21 @@ One task per Claude Code session, in order. Tick the box only after the "Done wh
 Session opener, every time:
 > Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
 
-## Plan v10 — Rokkha (owner, 7 Nov 2026) — this block wins over everything below
+## Plan v11 — flood risk first (owner, 7 Nov 2026) — this block wins over everything below
+Rokkha's **primary product is flood risk intelligence** (One Concern + 7Analytics combined: see risk before, forecast it, count what is exposed). The **rescue system is secondary**: kept, and shown last as "when it floods anyway". Decision: `docs/DECISIONS.md` (7 Nov, Plan v11). Deadlines unchanged. Built work (S0–S8b, S9a-1, F1, F1.5, M2, M-E) stays.
+
+Order (owner; dates fit into the compressed schedule below in this order):
+- [ ] **K1 + K2** City risk view (exposure counts per cell and per area) and "What if?" (SCENARIO), with Compare (baseline vs scenario).
+- [ ] **R2** Site risk report.
+- [ ] **S9a-2** Warnings (AI suggests, a coordinator issues).
+- [ ] **D1** Deploy.
+- [ ] **X1** First impression: the landing page leads with the risk map.
+- [ ] **S9b** Real language model, reduced.
+- [ ] **S9c** Flood-aware access, simple or cut.
+- [ ] **S10** Demo scenario.
+- [ ] **S11** Proof and freeze.
+
+## Plan v10 — Rokkha (owner, 7 Nov 2026) — superseded in order and emphasis by Plan v11 above
 Plan: [docs/PLAN-v10.md](PLAN-v10.md). Decision: `docs/DECISIONS.md` (7 Nov). Supersedes Plan v9 for everything after S8; S0–S8b stay as built. Deadlines unchanged (preliminary Fri 20 Nov 23:59 BST; freeze Sun 20 Dec 18:00; final Thu 24 Dec 24:00 BST; Congress Day Sat 26 Dec).
 Invariants 11 and 12 are in CLAUDE.md (owner, 7 Nov: merged text).
 

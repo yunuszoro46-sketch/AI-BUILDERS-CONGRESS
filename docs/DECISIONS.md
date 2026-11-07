@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — Plan v11: flood risk intelligence first; rescue second (owner)
+
+- **Product:** Rokkha's primary product is flood risk intelligence (One Concern + 7Analytics combined). The rescue system (report, coordinate, team, found) stays and is shown last, as "when it floods anyway".
+- **Order:** K1 + K2 with Compare, R2 site risk report, S9a-2 warnings, D1 deploy, X1 (the landing page leads with the risk map), S9b reduced, S9c simple or cut, S10, S11. Deadlines unchanged. CLAUDE.md's "read first" list still names Plan v9/v10; changing it needs the owner's approval in the chat.
+- **Finding recorded (owner):** the forecasts missed Feni in August 2024, locally and upstream (F1.5, ADR 0006). With the rain that fell (ERA5), the baseline rule says only Moderate, so **the baseline underestimates**. Two models address it: **M-A** (flood susceptibility) trained on the Feni 2024 satellite flood extent, and **M-B** (rain-to-flood) with observed upstream rain as a feature, for example NASA GPM IMERG, which the ML lead is to check (availability, delay, licence). Until then the screen keeps "Baseline (rules). Model pending." and "Low forecast risk does not mean no flooding."
+
 ## 2026-11-07 — Owner: surges route and refresh approved; surges hidden in REPLAY
 
 - **Approved by the owner:** `GET /api/ops/surges` (coordinator only, like the other `/api/ops` routes) and the 30 s refresh of the live flood layer.
