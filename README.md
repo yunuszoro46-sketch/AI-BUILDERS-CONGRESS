@@ -35,8 +35,8 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Product Direction v2 + Plan v9** (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S8** on Old Dhaka: first the "in response after all missions aborted" fix, then the map-first operations board. S8a (any area) is built. S1–S8a are built and waiting for browser confirmation. S1–S7.1 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
-| Automated checks | `npm run check` is green: type check, lint (0 warnings), **66 test files, 1193 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
+| Next task | **S9** (AI v2), after the owner confirms S8b in the browser. S8 is confirmed; S8b (the citizen sees the team) is built and checked by the agent in a production build. The eval labels await the owner and a second labeller. |
+| Automated checks | `npm run check` is green: type check, lint (0 warnings), **73 test files, 1298 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
 | Deadlines | **Preliminary** submission **Fri 20 Nov 2026, 23:59 BST** (written sections + working prototype link). **Final** submission **Thu 24 Dec 2026, 24:00 BST** (demo link, repo, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance). Feature freeze **Sun 20 Dec 18:00**. Congress Day **Sat 26 Dec 2026** (live 3-minute pitch). |
@@ -107,6 +107,8 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 | S6 | Rescue missions with simulated teams, `/field` for responders, mission controls on `/ops`, rescued counts kept apart | Built 4 Nov, awaiting confirmation |
 | S7 | Citizen flow: 999 box, one-tap report with per-report location consent, map or form, saved on the phone first and synced while the page is open, honest status lines, "Mark report as seen" on `/ops` | Built 4 Nov, awaiting confirmation |
 | S7.1 | "Remove from this phone" for received reports (the server keeps them); the phone's unused hazard store removed (IndexedDB v2, reports kept); a start-up race between two server processes fixed | Built 4 Nov, awaiting confirmation |
+| S8 | Map-first `/ops` on Old Dhaka: 250 m report grid, hazards, landmarks in English and Bangla, legend and layer switches, AI marks, SIMULATED bases | Built 7 Nov (part 1 confirmed) |
+| S8b | The citizen sees the team: on the way, estimated distance and time, age of the update, map, "Signal the team" (flash, tone, vibration), arrived, complete or stopped; `/field` signal alert, GPS or SIMULATED walk, "Found: N people" | Built 7 Nov, awaiting confirmation |
 
 ### AI assessment (kept from plan v6)
 
@@ -148,8 +150,8 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 | S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | **built** 4 Nov, awaiting confirmation |
 | S7.1 | Remove a received report from the phone, queue cleanup, start-up race fixed | **built** 4 Nov, awaiting confirmation |
 | S8a | Any area: `data/areas/<id>.json`, one build per area, area switcher on `/ops`; Old Dhaka (main) and Shyamoli (second) | **built** 7 Nov, awaiting confirmation |
-| S8 | First the "in response after all missions aborted" fix; then the dark ops map on Old Dhaka: Buriganga, Bangla + English landmarks, incidents by priority, teams, 250 m grid of possibly trapped, estimated lane access, ghats, opening zoom, AI "Do this next" | Tue 10 – Fri 13 Nov |
-| S8b | Citizen sees the team (team, distance, ETA as estimates; Signal button; how the mission ended). Invariant 7 amended 7 Nov | Sat 14 – Sun 15 Nov |
+| S8 | First the "in response after all missions aborted" fix; then the dark ops map on Old Dhaka: Buriganga, Bangla + English landmarks, incidents by priority, teams, 250 m grid of possibly trapped, estimated lane access, ghats, opening zoom, AI "Do this next" | **built** 7 Nov (part 1 confirmed) |
+| S8b | Citizen sees the team (team, distance, ETA as estimates; Signal button; how the mission ended). Invariant 7 amended 7 Nov | **built** 7 Nov, awaiting confirmation |
 | S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples, a "before" risk layer per grid cell | Mon 16 – Wed 18 Nov |
 | — | Deploy: free cloud VM + HTTPS (backup: laptop + Cloudflare Tunnel) | by Thu 19 Nov |
 | — | **Preliminary submission** (written sections + prototype link) | **Fri 20 Nov 23:59 BST** |
@@ -183,9 +185,8 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 | Limitation | Why it matters |
 | --- | --- |
 | The AI is a deterministic keyword mock | It reads Bangla and English keywords and lowers confidence for hedges, but does not read meaning. No real model has been evaluated (S9). |
-| Teams and missions are simulated | No real dispatch and no position tracking. An incident whose missions were all aborted stays "in response" (owner decision pending). |
+| Teams and missions are simulated | No real dispatch. Team positions come from the field phone's GPS switch or a labelled SIMULATED walk, only while en route. An incident whose missions were all aborted stays "in response" (owner decision pending). |
 | Reports leave the phone only while `/report` is open | No background delivery. The page says so, and browsers can clear saved data; it says to call 999 if it matters. |
-| `/ops` is a plain list, not map-first | S8. |
 | No photos | Not in the slice; a bounded upload endpoint is on the platform list. |
 | Login backoff is per username | Route handlers cannot see the client address; set `TRUST_PROXY=1` only behind a real proxy. |
 | Nothing tested on a real phone | All checks ran in headless Chromium against the production build; network failures were simulated. |
