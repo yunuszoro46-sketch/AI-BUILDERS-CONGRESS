@@ -86,6 +86,12 @@ export function areaFiles(id: string): { tiles: string; build: string; graph: st
   return { tiles: `pmtiles:///map/areas/${id}/area.pmtiles`, build: `/map/areas/${id}/build.json`, graph: `/map/areas/${id}/graph.json`, landmarks: `/map/areas/${id}/landmarks.json` };
 }
 
+// /report (owner, 7 Nov 2026): the area holding the citizen's location; before a location (or outside every area), the
+// server's DEMO_AREA; an unknown or missing DEMO_AREA falls back to the default.
+export function citizenArea(pos: { lat: number; lon: number } | null, demoAreaId: string | null | undefined): Area {
+  return (pos && AREAS.find((a) => isInsideBbox(pos.lat, pos.lon, a.bbox))) || areaOrDefault(demoAreaId);
+}
+
 // S8b: the area whose box holds a point (the citizen's report), else the default.
 export function areaAt(lat: number, lon: number): Area {
   return AREAS.find((a) => isInsideBbox(lat, lon, a.bbox)) ?? areaOrDefault(null);

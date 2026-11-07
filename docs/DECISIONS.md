@@ -4,6 +4,14 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — F1 approved; follow-ups (owner)
+
+- **F1 part 1 approved** by the owner, 7 Nov.
+- **`npm run demo:reset`** seeds Old Dhaka and Feni (24 reports, all assessed). For that run only, and only when `AI_MAX_PER_MINUTE` is unset, the assessment cap is 30 a minute (the default 20 left the last four Feni reports unassessed); the server keeps its own setting.
+- **Feni teams** (owner chose mapped landmarks): Feni's Fire Service and Civil Defence station and the Red Crescent office are not on OSM (checked 7 Nov; the nearest mapped stations are about 17 km south and 26 km north-west). So "Fire and Rescue Unit Osprey (simulated)" is based at Feni General Hospital and "Red Crescent Boat Team (simulated)" at Feni Government College. Both simulated; no accounts for them yet. Old Dhaka's teams stay in Old Dhaka.
+- **`/report`** shows the area holding the citizen's device location once there is one; before that, `DEMO_AREA` (`feni` for the demo; unset or unknown = Old Dhaka). `DEMO_AREA` is read when the app is built (`next.config.ts`), so `/report` stays a static page the service worker keeps (invariant 3).
+- The untracked spec copy at the repo root was deleted.
+
 ## 2026-11-07 — F1: Feni, the main flood area (owner's decisions; engineer's choices for confirmation)
 
 - **Owner (spec `docs/specs/F1-M2-feni-flood-map.md`, 7 Nov):** Feni is the main flood demo area; Old Dhaka stays for urban waterlogging and earthquake; Shyamoli stays in code but leaves the demo. `rasterio` and `pysheds` (or `richdem`) approved as build-time Python dependencies for data scripts only (part 2). Why Feni: IFRC reports low-lying Feni and Noakhali under water within 24 h of 20 Aug 2024, a Red Crescent hotline taking 10–12 calls a minute, little coordination between rescue groups, no boats pre-stocked (https://www.ifrc.org/article/season-floods-it-was-terrifying-red-crescent-volunteers-nonetheless-risked-all-save-lives; the page refuses automated fetches, so this is the owner's summary).

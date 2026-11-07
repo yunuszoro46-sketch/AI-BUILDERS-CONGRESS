@@ -14,6 +14,9 @@ const withSerwist = withSerwistInit({
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3"],
+  // /report's area before the citizen's location is known (owner, 7 Nov 2026). Read when the app is built, so the page
+  // stays a static file the service worker can keep (invariant 3). Unset or unknown: Old Dhaka.
+  env: { DEMO_AREA: process.env.DEMO_AREA ?? "" },
 };
 
 export default withSerwist(nextConfig);

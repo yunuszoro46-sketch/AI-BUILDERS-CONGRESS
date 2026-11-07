@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AREAS, DEFAULT_AREA_ID, DEMO_AREAS, OPS_DEFAULT_AREA_ID, areaAt, areaById, areaFiles, openingCenter, areaOrDefault, bboxCenter, distanceM, isInsideBbox, opsAreaOrDefault, validateBbox, type Bbox } from "./areas";
+import { AREAS, DEFAULT_AREA_ID, DEMO_AREAS, OPS_DEFAULT_AREA_ID, areaAt, areaById, areaFiles, citizenArea, openingCenter, areaOrDefault, bboxCenter, distanceM, isInsideBbox, opsAreaOrDefault, validateBbox, type Bbox } from "./areas";
 
 // S8a (Plan v9): any area. Each area is data/areas/<id>.json, built by `npm run area -- <id>` into
 // public/map/areas/<id>/. Old Dhaka (Buriganga riverfront) is the main demo area; Shyamoli, the first area (chosen from
@@ -35,6 +35,14 @@ describe("the area registry", () => {
   it("the /ops opening zoom starts over Dhaka for a Dhaka area, over the area itself for one far away (Feni)", () => {
     expect(openingCenter(areaById("old-dhaka")!)).toEqual([90.4, 23.78]);
     expect(openingCenter(areaById("feni")!)).toEqual([91.406, 23.0178]);
+  });
+  it("/report (owner, 7 Nov): the citizen's own area from their location; otherwise the server's DEMO_AREA; otherwise the default", () => {
+    expect(citizenArea({ lat: 23.012, lon: 91.40 }, "old-dhaka").id).toBe("feni");
+    expect(citizenArea({ lat: 23.712, lon: 90.405 }, "feni").id).toBe("old-dhaka");
+    expect(citizenArea({ lat: 22.3, lon: 91.8 }, "feni").id).toBe("feni"); // located, but in no area: the demo area
+    expect(citizenArea(null, "feni").id).toBe("feni");
+    expect(citizenArea(null, undefined).id).toBe("old-dhaka");
+    expect(citizenArea(null, "mirpur").id).toBe("old-dhaka");
   });
   it("an unknown id is not an area; areaOrDefault falls back to the default", () => {
     expect(areaById("mirpur")).toBeUndefined();

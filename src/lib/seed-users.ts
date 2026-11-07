@@ -25,6 +25,10 @@ export function seedUsers(db: Database.Database, env: Record<string, string | un
     // S8: declared bases at real fire stations in Old Dhaka (OpenStreetMap, 7 Nov 2026); the teams themselves are simulated.
     ensureTeam(db, { name: "Rescue Unit Kestrel (simulated)", organisation: DEMO_ORGANISATION, capabilities: "collapsed-structure search and rescue (simulated)", base: { lat: 23.72162, lon: 90.39032, label: "Lalbagh Fire Station" } });
     ensureTeam(db, { name: "Rescue Unit Heron (simulated)", organisation: DEMO_ORGANISATION, capabilities: "first aid and light rescue (simulated)", base: { lat: 23.70655, lon: 90.40886, label: "Kotowali Fire Station" } });
+    // F1 (owner, 7 Nov 2026): Feni's teams. Feni's Fire Service and Civil Defence station and the Red Crescent office
+    // are not on OSM (checked 7 Nov), so the bases sit at mapped places in town (owner's choice). No accounts yet.
+    ensureTeam(db, { name: "Fire and Rescue Unit Osprey (simulated)", organisation: DEMO_ORGANISATION, capabilities: "flood rescue, fire service style (simulated)", base: { lat: 23.03004, lon: 91.4054, label: "Feni General Hospital" } });
+    ensureTeam(db, { name: "Red Crescent Boat Team (simulated)", organisation: DEMO_ORGANISATION, capabilities: "boat rescue and first aid (simulated)", base: { lat: 23.01223, lon: 91.40207, label: "Feni Government College" } });
     for (const u of users) {
       if (db.prepare("select 1 from users where username = ?").get(u.username)) skipped.push(u.username);
       else {

@@ -37,7 +37,7 @@ uses Rokkha.
 | Item | Status |
 | --- | --- |
 | Direction | **Plan v10 (Rokkha, flood first)** with the compressed schedule (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). Feni is the main flood area, Old Dhaka the earthquake and waterlogging area. [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **M2** (the flood map, spec part 2), after the owner confirms F1 (Feni) in the browser. S9a part 1 (flood forecast layer) is pushed; F1 is built and committed locally. |
+| Next task | **F1.5** ("the forecast missed": upstream rain, forecast vs observed), then the AI + ML stack docs, **M2** (the flood map) and **M-E** (SOS surge). F1 accepted 7 Nov. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **81 test files, 1456 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
@@ -112,7 +112,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 | S8 | Map-first `/ops` on Old Dhaka: 250 m report grid, hazards, landmarks in English and Bangla, legend and layer switches, AI marks, SIMULATED bases | Built 7 Nov (part 1 confirmed) |
 | S8b | The citizen sees the team: on the way, estimated distance and time, age of the update, map, "Signal the team" (flash, tone, vibration), arrived, complete or stopped; `/field` signal alert, GPS or SIMULATED walk, "Found: N people" | Built 7 Nov, awaiting confirmation |
 | S9a-1 | Flood risk (forecast) per 250 m cell for 24/48/72 h from Open-Meteo GFS + GloFAS, baseline susceptibility, report boost, layer on `/ops`, REPLAY of Cyclone Remal's forecast (26 May 2024) | Built 7 Nov, awaiting confirmation |
-| F1 | Feni, the main flood area: area pack, `/ops` opens on Feni (Old Dhaka selectable), REPLAY of the forecast issued 19 Aug 2024 (rain only; every cell Low), 12 SIMULATED Feni reports | Built 7 Nov, awaiting confirmation |
+| F1 | Feni, the main flood area: area pack, `/ops` opens on Feni (Old Dhaka selectable), REPLAY of the forecast issued 19 Aug 2024 (rain only; every cell Low), 12 SIMULATED Feni reports, Feni team bases, `/report` on the citizen's area (or `DEMO_AREA`) | Accepted 7 Nov |
 
 ### AI assessment (kept from plan v6)
 

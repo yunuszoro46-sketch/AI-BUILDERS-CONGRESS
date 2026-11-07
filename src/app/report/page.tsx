@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_AREA_ID, areaOrDefault } from "@/lib/areas";
+import { citizenArea } from "@/lib/areas";
 import { NotRemovableError, onServer, openQueue, type NewReport, type Queue, type StoredReport } from "@/lib/queue";
 import { boundsCentre, citizenStatus, detectLang, reportStep, type Bounds } from "@/lib/report-view";
 import { uiText } from "@/lib/strings";
@@ -17,8 +17,9 @@ import TeamPanel from "./TeamPanel";
 const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: () => <div className="h-full w-full bg-canvas" /> });
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
-// S8a: the picker shows the main demo area. A location from the device is used wherever it is.
-const AREA = areaOrDefault(DEFAULT_AREA_ID);
+// Owner, 7 Nov 2026: the map shows the area holding the citizen's location once there is one; before that the server's
+// DEMO_AREA (next.config.ts). A location from the device is used wherever it is, inside an area or not.
+const DEMO_AREA = process.env.DEMO_AREA;
 const CATEGORIES = ["unknown", "trapped", "injured", "fire", "medical", "other"] as const;
 const PEOPLE = ["", "1", "2-5", "6+"] as const; // "" = not sure: no count is sent
 const input = "mt-1 w-full rounded-md border border-line-strong bg-raised px-3 py-2 text-base text-ink";
@@ -54,6 +55,9 @@ export default function ReportPage() {
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("unknown");
   const [people, setPeople] = useState<(typeof PEOPLE)[number]>("");
   const [where, setWhere] = useState<Where | null>(null);
+  // The last device location on this page (kept after a save), so the map stays on the citizen's own area.
+  const [located, setLocated] = useState<Where | null>(null);
+  const area = citizenArea(located, DEMO_AREA);
   const [bounds, setBounds] = useState<Bounds | null>(null);
   const [busy, setBusy] = useState<"sos" | "form" | null>(null);
   const [errors, setErrors] = useState<{ where?: string; what?: string; locate?: string; sos?: string; save?: string }>({});
@@ -133,6 +137,7 @@ export default function ReportPage() {
     setErrors({});
     try {
       const w = await locateOnce();
+      setLocated(w);
       const saved = await save({ kind: "sos", lat: w.lat, lon: w.lon, accuracy_m: w.accuracy ?? 0, location_source: "gnss", situation: "unknown", lang: "en", app_version: "web-demo" }); // no people count: the citizen did not give one
       if (!saved) setErrors({ sos: t("rp_no_storage") });
     } catch {
@@ -146,7 +151,9 @@ export default function ReportPage() {
   async function useMyLocation() {
     setErrors((e) => ({ ...e, locate: undefined }));
     try {
-      setWhere(await locateOnce());
+      const w = await locateOnce();
+      setWhere(w);
+      setLocated(w);
       setErrors((e) => ({ ...e, where: undefined }));
     } catch {
       setErrors((e) => ({ ...e, locate: t("rp_sos_no_location") }));
@@ -305,7 +312,7 @@ export default function ReportPage() {
             <legend id="where-legend" className="text-base font-semibold">{t("report_where")}</legend>
             <p className="text-sm text-ink-muted">{t("rp_where_hint")}</p>
             <div className="h-64 overflow-hidden rounded-md border border-line-strong" data-testid="picker">
-              <MapView area={AREA} mode="picker" pin={where} onBounds={setBounds} onPick={(lat, lon) => { setWhere({ lat, lon, gnss: false, accuracy: null }); setErrors((x) => ({ ...x, where: undefined })); }} me={where?.gnss ? { lat: where.lat, lon: where.lon, accuracy_m: where.accuracy } : null} />
+              <MapView area={area} mode="picker" pin={where} onBounds={setBounds} onPick={(lat, lon) => { setWhere({ lat, lon, gnss: false, accuracy: null }); setErrors((x) => ({ ...x, where: undefined })); }} me={where?.gnss ? { lat: where.lat, lon: where.lon, accuracy_m: where.accuracy } : null} />
             </div>
             <p className="text-xs text-ink-muted">{t("rp_location_consent")}</p>
             <div className="flex flex-wrap gap-2">

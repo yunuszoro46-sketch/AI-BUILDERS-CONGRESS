@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { login, resetLoginBackoff } from "./access";
+import { areaById, isInsideBbox } from "./areas";
 import { closeDb, getDb } from "./db";
 import { DEMO_ORGANISATION, seedUsers } from "./seed-users";
 
@@ -26,6 +27,8 @@ describe("seedUsers", () => {
   it("S6: the responders' teams exist as simulated teams", () => {
     seedUsers(getDb(), env);
     expect(getDb().prepare("select name, simulated from teams order by name").all()).toEqual([
+      { name: "Fire and Rescue Unit Osprey (simulated)", simulated: 1 },
+      { name: "Red Crescent Boat Team (simulated)", simulated: 1 },
       { name: "Rescue Unit Heron (simulated)", simulated: 1 },
       { name: "Rescue Unit Kestrel (simulated)", simulated: 1 },
     ]);
@@ -33,10 +36,20 @@ describe("seedUsers", () => {
 
   it("S8: each team has a declared base at a real Old Dhaka fire station (OSM), for the nearest-free-team suggestion", () => {
     seedUsers(getDb(), env);
-    expect(getDb().prepare("select name, base_label, base_lat, base_lon from teams order by name").all()).toEqual([
+    expect(getDb().prepare("select name, base_label, base_lat, base_lon from teams where base_lon < 91 order by name").all()).toEqual([
       { name: "Rescue Unit Heron (simulated)", base_label: "Kotowali Fire Station", base_lat: 23.70655, base_lon: 90.40886 },
       { name: "Rescue Unit Kestrel (simulated)", base_label: "Lalbagh Fire Station", base_lat: 23.72162, base_lon: 90.39032 },
     ]);
+  });
+
+  it("F1 (owner, 7 Nov): Feni has two simulated teams based at mapped places in town (its fire station and Red Crescent office are not on OSM)", () => {
+    seedUsers(getDb(), env);
+    expect(getDb().prepare("select name, base_label, base_lat, base_lon from teams where base_lon > 91 order by name").all()).toEqual([
+      { name: "Fire and Rescue Unit Osprey (simulated)", base_label: "Feni General Hospital", base_lat: 23.03004, base_lon: 91.4054 },
+      { name: "Red Crescent Boat Team (simulated)", base_label: "Feni Government College", base_lat: 23.01223, base_lon: 91.40207 },
+    ]);
+    const feni = areaById("feni")!.bbox;
+    for (const t of getDb().prepare("select base_lat, base_lon from teams where base_lon > 91").all() as { base_lat: number; base_lon: number }[]) expect(isInsideBbox(t.base_lat, t.base_lon, feni)).toBe(true);
   });
 
   it("running it again changes nothing", () => {

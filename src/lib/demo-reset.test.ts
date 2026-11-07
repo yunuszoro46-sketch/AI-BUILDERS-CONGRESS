@@ -49,7 +49,7 @@ describe("moveAside", () => {
 });
 
 describe("resetDemo", () => {
-  it("keeps the old database, and the fresh one has the users and the assessed Old Dhaka seed with link suggestions", async () => {
+  it("keeps the old database, and the fresh one has the users and the assessed Old Dhaka and Feni seeds (F1) with link suggestions", async () => {
     const db = tmp();
     vi.stubEnv("DB_PATH", db);
     vi.stubEnv("AI_PROVIDER", "mock");
@@ -58,14 +58,15 @@ describe("resetDemo", () => {
     const env = { DB_PATH: db, AI_PROVIDER: "mock", SEED_COORDINATOR_PASSWORD: "coordinator pass 1", SEED_RESPONDER_PASSWORD: "responder pass 1" };
     const out = await resetDemo({ env, now: NOW, serverRunning: async () => false });
     expect(out.keptAs).toBe(`${db}.before-reset-20261107T123456Z`);
-    expect(out.posted).toBe(12);
+    expect(out.posted).toBe(24);
     expect(out.failed).toBe(0);
     const count = (sql: string) => (getDb().prepare(sql).get() as { c: number }).c;
     expect(count("select count(*) c from users")).toBe(3);
-    expect(count("select count(*) c from reports")).toBe(12);
-    expect(count("select count(*) c from assessments")).toBe(12);
+    expect(count("select count(*) c from reports")).toBe(24);
+    expect(count("select count(*) c from reports where lon > 91")).toBe(12); // Feni
+    expect(count("select count(*) c from assessments")).toBe(24);
     expect(count("select count(*) c from suggestions where kind = 'link' and decision is null")).toBeGreaterThan(0);
-    expect(count("select count(*) c from incidents")).toBe(12); // nothing linked automatically
+    expect(count("select count(*) c from incidents")).toBe(24); // nothing linked automatically
     expect(getDb().prepare("select name from sqlite_master where name = 'marker'").get()).toBeUndefined();
     closeDb();
     const old = new (await import("better-sqlite3")).default(out.keptAs!);

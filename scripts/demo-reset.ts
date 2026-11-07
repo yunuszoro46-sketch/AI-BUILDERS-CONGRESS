@@ -1,7 +1,7 @@
 // npm run demo:reset (S8; owner, 7 Nov 2026): start the demo from a known state.
 //   1. refuse if a QuakeShield server answers on this machine (it holds the database open; stop it first);
 //   2. move the current demo database aside (kept, never deleted; src/lib/demo-reset.ts);
-//   3. create a fresh database with the demo users (npm run users) and seed Old Dhaka with --assess, through the real
+//   3. create a fresh database with the demo users (npm run users) and seed Old Dhaka and Feni (F1) with --assess, through the real
 //      route handlers in this process, so the AI's link suggestions are there and nothing is linked automatically.
 // Reads DB_PATH, AI_PROVIDER and the SEED_* passwords from .env.local. Then start the server as usual.
 // The running-server check asks localhost on PORT (default 3000); a server on another port must be stopped by hand.
@@ -43,6 +43,10 @@ export async function resetDemo(o: { env: Env; now?: Date; serverRunning?: (env:
   // The assessment runs after each response; here it runs right after, in order, as the server would.
   let tasks: (() => Promise<unknown>)[] = [];
   const restore = setAfterRunnerForTests((task) => { tasks.push(task); });
+  // F1: two areas are 24 reports in well under a minute, above the default 20 assessments a minute. For this run only,
+  // and only when AI_MAX_PER_MINUTE is not set, allow 30; the server keeps its own setting.
+  const cap = process.env.AI_MAX_PER_MINUTE;
+  if (cap === undefined) process.env.AI_MAX_PER_MINUTE = "30";
   try {
     const handlers = async (url: string, init: RequestInit = {}) => {
       const request = new Request(url, { ...init, headers: new Headers(init.headers) });
@@ -50,13 +54,19 @@ export async function resetDemo(o: { env: Env; now?: Date; serverRunning?: (env:
       while (tasks.length) { const now = tasks; tasks = []; for (const task of now) await task(); }
       return res;
     };
-    const graph = JSON.parse(fs.readFileSync(path.join(root, "public/map/areas/old-dhaka/graph.json"), "utf8"));
-    const area = JSON.parse(fs.readFileSync(path.join(root, "data/areas/old-dhaka.json"), "utf8"));
-    const seed = buildSeed({ graph, area, seed: 1, now: o.now ?? new Date() });
-    const out = await runSeed({ fetch: handlers, gateway: "http://demo-reset.local", seed, assess: true });
-    return { keptAs, posted: out.posted, failed: out.failed };
+    let posted = 0, failed = 0;
+    for (const id of ["old-dhaka", "feni"]) {
+      const graph = JSON.parse(fs.readFileSync(path.join(root, `public/map/areas/${id}/graph.json`), "utf8"));
+      const area = JSON.parse(fs.readFileSync(path.join(root, `data/areas/${id}.json`), "utf8"));
+      const seed = buildSeed({ graph, area, seed: 1, now: o.now ?? new Date() });
+      const out = await runSeed({ fetch: handlers, gateway: "http://demo-reset.local", seed, assess: true });
+      posted += out.posted;
+      failed += out.failed;
+    }
+    return { keptAs, posted, failed };
   } finally {
     restore();
+    if (cap === undefined) delete process.env.AI_MAX_PER_MINUTE;
   }
 }
 
@@ -64,7 +74,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   resetDemo({ env: process.env })
     .then((r) => {
       console.log(r.keptAs ? `demo:reset: the previous database is kept at ${r.keptAs}` : "demo:reset: there was no previous database");
-      console.log(`demo:reset: fresh database with the demo users; Old Dhaka seeded: ${r.posted} reports, ${r.failed} failed`);
+      console.log(`demo:reset: fresh database with the demo users; Old Dhaka and Feni seeded: ${r.posted} reports, ${r.failed} failed`);
       closeDb();
       if (r.failed) process.exitCode = 1;
     })
