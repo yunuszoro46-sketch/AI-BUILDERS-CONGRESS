@@ -1,7 +1,7 @@
 # QuakeShield
 
 **AI-Powered Disaster Intelligence** (AI Builders Congress, Climate Shield challenge): turning fragmented emergency
-information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Shyamoli, Dhaka is the full
+information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Old Dhaka (Buriganga riverfront) is the full
 demonstration; flood and cyclone are examples
 
 Citizens report emergencies in Bangla, English or both. QuakeShield organises those reports into **incidents** with an
@@ -15,7 +15,7 @@ uses QuakeShield.
 > Tickets S4–S11: top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 4 Nov 2026, after S7.1 (remove a received report from the phone, queue cleanup, a start-up race fixed). Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 7 Nov 2026, Plan v9 recorded (two submissions, Old Dhaka, any area, S8a/S8b); code as of S7.1. Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -34,12 +34,12 @@ uses QuakeShield.
 
 | Item | Status |
 | --- | --- |
-| Direction | **Product Direction v2 + Master Plan v8** (owner, 4 Nov 2026). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S8** map-first `/ops` and rescue operations board with the 250 m grid. S1–S7 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
-| Automated checks | `npm run check` is green: type check, lint (0 warnings), **60 test files, 1059 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
+| Direction | **Product Direction v2 + Plan v9** (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
+| Next task | **S8a** any area: `data/areas/<id>.json`, an area switcher on `/ops`, Old Dhaka first and Mirpur second; then S8 on Old Dhaka. S1–S7.1 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
+| Automated checks | `npm run check` is green: type check, lint (0 warnings), **66 test files, 1174 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
-| Deadline | Submission **Fri 20 Nov 2026**. Feature freeze **Tue 17 Nov 18:00**; Wed 18 – Thu 19 stabilization only. Final onsite **Sat 26 Dec 2026**. |
+| Deadlines | **Preliminary** submission **Fri 20 Nov 2026, 23:59 BST** (written sections + working prototype link). **Final** submission **Thu 24 Dec 2026, 24:00 BST** (demo link, repo, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance). Feature freeze **Sun 20 Dec 18:00**. Congress Day **Sat 26 Dec 2026** (live 3-minute pitch). |
 
 ## 2. How it works
 
@@ -131,7 +131,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 
 ## 5. What needs to be done
 
-The Master Plan v8 slice, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Full
+Plan v9, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Dates after S7.1 are proposed. Full
 "Done when" for each: the top block of [docs/TASKS.md](docs/TASKS.md). Details: [docs/SPEC.md](docs/SPEC.md) §8.
 
 | # | Ticket | Day |
@@ -144,19 +144,25 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | S5 | Individual incident intelligence: uncertainty, summary, hedge-aware mock, suggestions, 30-report eval | **built** 4 Nov, awaiting confirmation |
 | S6 | Missions with simulated teams, `/field` | **built** 4 Nov, awaiting confirmation |
 | S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | **built** 4 Nov, awaiting confirmation |
-| S8 | Map + rescue operations board, 250 m grid | Wed 11 – Thu 12 Nov |
-| S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples | Fri 13 – Sat 14 Nov |
-| S10 | Shyamoli demo scenario with replay/reset | Sun 15 Nov |
-| S11 | End-to-end proof, review, freeze 18:00 | Mon 16 – Tue 17 Nov |
-| — | Stabilization only | Wed 18 – Thu 19 Nov |
-| — | **Submit** | **Fri 20 Nov** |
+| S7.1 | Remove a received report from the phone, queue cleanup, start-up race fixed | **built** 4 Nov, awaiting confirmation |
+| S8a | Any area: `data/areas/<id>.json`, one build per area, area switcher on `/ops`; Old Dhaka, then Mirpur; Shyamoli removed | Sat 7 – Mon 9 Nov |
+| S8 | First the "in response after all missions aborted" fix; then the dark ops map on Old Dhaka: Buriganga, Bangla + English landmarks, incidents by priority, teams, 250 m grid of possibly trapped, estimated lane access, ghats, opening zoom, AI "Do this next" | Tue 10 – Fri 13 Nov |
+| S8b | Citizen sees the team (team, distance, ETA as estimates; Signal button). Blocked on the invariant 7 amendment | Sat 14 – Sun 15 Nov |
+| S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples, a "before" risk layer per grid cell | Mon 16 – Wed 18 Nov |
+| — | **Preliminary submission** (written sections + prototype link) | **Fri 20 Nov 23:59 BST** |
+| S10 | Old Dhaka demo scenario with replay/reset | after 20 Nov |
+| S11 | End-to-end proof, review, **freeze 18:00** | by **Sun 20 Dec** |
+| — | Stabilization and final package | 21 – 23 Dec |
+| — | **Final submission** | **Thu 24 Dec 24:00 BST** |
+| — | Congress Day, live 3-minute pitch | Sat 26 Dec |
 
 **Open inputs:**
 
-- a second person to label the 30-report evaluation set (needed before S5);
-- the owner's availability on 7, 8, 14 and 15 Nov.
+- non-code tickets NC1–NC6 (TASKS): business model one-pager, NRB advisor, CloudCamp mentor request, a second eval labeller, Bangla for the new citizen strings, an AI-use log for the prompt library;
+- where the prototype link for 20 Nov is hosted;
+- approval of the invariant 7 amendment (S8b).
 
-**Not before 20 Nov** (the platform list in SPEC §8):
+**Not before 24 Dec** (the platform list in SPEC §8):
 
 - a real AI provider, also gated on counsel review of PDPA s.29;
 - photos;
@@ -181,7 +187,7 @@ The Master Plan v8 slice, strictly in order, one ticket at a time; each ends wit
 | No photos | Not in the slice; a bounded upload endpoint is on the platform list. |
 | Login backoff is per username | Route handlers cannot see the client address; set `TRUST_PROXY=1` only behind a real proxy. |
 | Nothing tested on a real phone | All checks ran in headless Chromium against the production build; network failures were simulated. |
-| The demo area is a neighbourhood box in Shyamoli | Not an official ward; facility facts still need a person to verify them. |
+| The built map is still the Shyamoli box | Old Dhaka replaces it in S8a (Plan v9). Neither is an official ward; facility facts still need a person to verify them. |
 
 ## 7. Pages and API
 

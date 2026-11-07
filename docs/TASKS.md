@@ -5,7 +5,37 @@ One task per Claude Code session, in order. Tick the box only after the "Done wh
 Session opener, every time:
 > Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
 
-## Plan v8 (owner, 4 Nov 2026) — this block wins over everything below
+## Plan v9 (owner, 7 Nov 2026) — this block wins over everything below
+Decisions: `docs/DECISIONS.md` (7 Nov). Product: `docs/PRODUCT-DIRECTION-v2.md`. S0–S7.1 are built (Plan v8 block below).
+- **Preliminary submission: Fri 20 Nov 2026, 23:59 BST.** Written sections and a working prototype link.
+- **Final submission: Thu 24 Dec 2026, 24:00 BST.** Demo link, repository, 3–5 min YouTube video, tool and MCP disclosure, prompt library, data and AI provenance.
+- **Congress Day: Sat 26 Dec 2026.** Live 3-minute pitch.
+- **Feature freeze: Sun 20 Dec 18:00.** The 17 Nov freeze is dropped. 21–23 Dec: stabilization and the final package only.
+- **Demo area: Old Dhaka, Buriganga riverfront** (Lalbagh Fort – Chawkbazar – riverfront; about W 90.385, S 23.705, E 90.405, N 23.722, to be checked on OSM). Replaces Shyamoli.
+
+Ticket dates below are **proposed** (owner to confirm). Order is fixed: S8a, S8, S8b, S9, then S10 and S11.
+
+- [ ] **S8a Any area, Old Dhaka first (proposed Sat 7 – Mon 9 Nov).** `data/ward.json` becomes `data/areas/<id>.json`; one build command per area (map tiles, glyphs, graph); an area switcher on `/ops`; Old Dhaka built and checked on OSM; Mirpur built as the second area to prove it; Shyamoli removed from strings, docs and seed data.
+  Done when: both areas build from one command each; `/ops` switches between them; no Shyamoli text in the running app; the map renders with the network unplugged for the selected area.
+- [ ] **S8 Map + rescue operations board, 250 m grid (proposed Tue 10 – Fri 13 Nov), on Old Dhaka.**
+  - **First:** fix an incident staying "in response" after all its missions are aborted.
+  - Then the old S8 plus the grid, with these visual goals: dark ops map; the Buriganga in blue; Bangla + English landmark labels as HTML markers; incidents by priority; teams on the map; 250 m heat grid of possibly trapped people (with its legend); lanes coloured by estimated vehicle access (labelled estimate); ghats marked; an opening zoom from Dhaka to the area; an AI "Do this next" list (advisory).
+- [ ] **S8b Citizen sees the team (proposed Sat 14 – Sun 15 Nov). Blocked: needs the invariant 7 amendment approved first.** Once a real mission's team has marked itself en route, `/report` shows the team, distance and ETA (labelled estimates, with the age of the last update) and a Signal button when the team is near (reuse the W8 flash + tone and the locate request).
+- [ ] **S9 AI v2 (proposed Mon 16 – Wed 18 Nov).** As the Plan v8 S9, plus a **"before" layer**: an AI risk estimate per 250 m cell from density, building-age and lane-width proxies; synthetic and labelled; advisory.
+- [ ] **Preliminary package (Thu 19 – Fri 20 Nov 23:59 BST).** Written sections and a working prototype link (hosting: owner to decide).
+- [ ] **S10 Old Dhaka demo scenario (after 20 Nov; date to set).** Replay/reset through the real workflows, simulated labels, a live public report possible.
+- [ ] **S11 Proof and freeze (by Sun 20 Dec 18:00).** End-to-end run, independent review, freeze.
+- [ ] **Final package (21 – 24 Dec 24:00 BST).** Demo link, repository, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance.
+
+Non-code tickets (owner; ids NC so they do not clash with the non-negotiables N1–N6):
+- [ ] **NC1** Business model one-pager.
+- [ ] **NC2** NRB advisor.
+- [ ] **NC3** CloudCamp mentor request.
+- [ ] **NC4** Second eval labeller (still needed for the 30-report set).
+- [ ] **NC5** Bangla for all new citizen strings (the `cs_*` and `rp_*` keys added in S7 and S7.1 are English only).
+- [ ] **NC6** AI-use log for the prompt library.
+
+## Plan v8 (owner, 4 Nov 2026) — superseded by Plan v9 above where they differ; S4–S7.1 records kept
 Product: `docs/PRODUCT-DIRECTION-v2.md`. Plan: Master Plan v8 (top of `docs/MASTER-PLAN-v3.md`). Submission **Fri 20 Nov 2026**;
 feature freeze **Tue 17 Nov 18:00**; Wed 18 – Thu 19 Nov stabilization only. S0–S3 below are done; the old S4–S10 text
 below is replaced by these tickets:
@@ -86,7 +116,7 @@ below is replaced by these tickets:
     - `/ops`: the open incident refreshes every 5 s; the request form resets.
     - Mission writes take the write lock up front (`.immediate()`); a missing actor is 403, never a crash; the database protects the requester's name and organisation too; a mission step bumps the incident's `updated_at`.
   - **Known debt:** a responder probing another team's mission id gets 403 rather than 404 (ids are random UUIDs, low risk); no automated test of the `/field` HTML shell; no two-process mission test.
-  - **Owner decision needed:** an incident whose only missions were aborted stays `in_response`; there is no transition back to `open`/`verified`. A coordinator can still resolve it.
+  - **Owner decision (7 Nov, Plan v9):** an incident whose only missions were aborted stays `in_response`; fixed first in S8.
 - [x] **S7 Citizen flow (built 4 Nov).** As the old S7 below.
   **Built, awaiting browser confirmation.**
   - **Owner decisions (4 Nov):**
@@ -143,10 +173,7 @@ below is replaced by these tickets:
     - A double tap is guarded with a ref, and the buttons come back even if the refresh fails.
     - Focus returns to "Remove from this phone" after "Keep it", and the notice region is always present so screen readers announce it.
   - **Known limit:** while a newer page upgrades the phone database, it waits for older tabs of the site to close. This only happens once, when a version changes.
-- [ ] **S8 Map + rescue operations board, 250 m grid (Wed 11 – Thu 12 Nov).** The old S8, plus the grid, now required, with its legend.
-- [ ] **S9 AI v2 (Fri 13 – Sat 14 Nov).** Coordinator-requested deeper analysis; disaster-level and rescue-coordination intelligence (advisory); real provider for synthetic, labelled data only, with mock fallback, caching and rate limits; flood and cyclone examples. Needs an API key, or it ships on the mock.
-- [ ] **S10 Shyamoli demo scenario (Sun 15 Nov).** Replay/reset through the real workflows, simulated labels, a live public report possible.
-- [ ] **S11 Proof and freeze (Mon 16 – Tue 17 Nov).** End-to-end run, independent review, freeze 18:00.
+- S8, S10 and S11 moved to Plan v9 above. **S9 AI v2** (kept here for its scope; date in Plan v9): coordinator-requested deeper analysis; disaster-level and rescue-coordination intelligence (advisory); real provider for synthetic, labelled data only, with mock fallback, caching and rate limits; flood and cyclone examples. Needs an API key, or it ships on the mock.
 
 ## Plan v7 (owner, 4 Nov 2026) — superseded by Plan v8 above; S0–S3 records kept
 Spec: `docs/SPEC.md`. One ticket at a time, in order; each stops at its "Done when" for the owner's browser

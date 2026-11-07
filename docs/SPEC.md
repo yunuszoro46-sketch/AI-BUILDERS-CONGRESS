@@ -38,7 +38,7 @@ Stage B, round 4 (research-dependent):
 
 Stage I decisions (owner, 4 Nov):
 
-- **Submission:** Fri 20 Nov 2026 (owner, 4 Nov; replaced "Thu 19 Nov").
+- **Submission:** Fri 20 Nov 2026 (owner, 4 Nov; replaced "Thu 19 Nov"). **Plan v9 (7 Nov):** 20 Nov 23:59 BST is the preliminary submission; the final one is Thu 24 Dec 24:00 BST; freeze Sun 20 Dec 18:00.
 - **Database:** fresh schema 7 (ADR 0005).
 - **Contracts:** all six contract and invariant changes in §3 and REVIEW finding 15 approved.
 - **Incident priority:** the official priority is coordinator-set; AI priority is shown as "AI suggested" and sorts the queue until a coordinator sets one.
@@ -195,12 +195,13 @@ Directive scenarios 1–18 are all in the slice, except 13's offline part (the f
 
 ## 8. Roadmap
 
-Superseded on 4 Nov 2026 by **Master Plan v8 §4** (top of [MASTER-PLAN-v3.md](MASTER-PLAN-v3.md)) and the "Plan v8"
-block in [TASKS.md](TASKS.md):
+Superseded on 7 Nov 2026 by **Plan v9** (the top block of [TASKS.md](TASKS.md); [DECISIONS.md](DECISIONS.md), 7 Nov):
 
-- submission **Fri 20 Nov 2026**;
-- freeze Tue 17 Nov 18:00;
-- Wed 18 – Thu 19 Nov stabilization only.
+- preliminary submission **Fri 20 Nov 2026, 23:59 BST** (written sections + working prototype link);
+- feature freeze **Sun 20 Dec 18:00**; 21–23 Dec stabilization and the final package;
+- final submission **Thu 24 Dec 2026, 24:00 BST**; Congress Day Sat 26 Dec;
+- demo area **Old Dhaka** (Buriganga riverfront) instead of Shyamoli; any area through `data/areas/<id>.json` (S8a);
+- new tickets S8a (any area), S8b (citizen sees the team; needs an invariant 7 amendment) and a "before" risk layer in S9.
 
 The v7 roadmap is kept in git history (commit ad8a3f3).
 

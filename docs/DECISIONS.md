@@ -4,6 +4,20 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — Plan v9: two submissions, Old Dhaka, any-area, S8a/S8b, a "before" layer
+
+- **Decision:**
+  1. **Deadlines.** Fri 20 Nov 23:59 BST is the **preliminary** submission: written sections and a working prototype link. **Final** submission Thu 24 Dec 24:00 BST: demo link, repository, a 3–5 minute YouTube video, tool and MCP disclosure, prompt library, data and AI provenance. Congress Day Sat 26 Dec: live 3-minute pitch. The 17 Nov feature freeze is dropped; the new freeze is Sun 20 Dec 18:00.
+  2. **Demo area.** Old Dhaka on the Buriganga riverfront (Lalbagh Fort – Chawkbazar – riverfront; about W 90.385, S 23.705, E 90.405, N 23.722, to be checked on OSM) replaces Shyamoli. S10 becomes "Old Dhaka demo scenario". Shyamoli leaves strings, docs and seed data (done in the tickets that touch them: S8a and S10).
+  3. **Any area is a feature.** `data/ward.json` becomes `data/areas/<id>.json`, one build command per area, an area switcher on `/ops`, and a second area (Mirpur) to prove it. New ticket **S8a**, done before S8, so S8 is built on Old Dhaka.
+  4. **S8 visual goals:** dark ops map; the Buriganga in blue; Bangla + English landmark labels as HTML markers; incidents by priority; teams on the map; a 250 m heat grid of possibly trapped people; lanes coloured by estimated vehicle access (labelled estimate); ghats marked; an opening zoom from Dhaka to the area; an AI "Do this next" list.
+  5. **New ticket S8b, "citizen sees the team":** once a mission is en route, `/report` shows the team, distance and ETA (labelled estimates) and a Signal button when the team is near (reusing the W8 flash and tone and the locate request). It needs an amendment to invariant 7; **the amendment text is drafted and awaits owner approval, and S8b does not start until then.**
+  6. **S9 adds a "before" layer:** an AI risk estimate per grid cell (density, building age and lane-width proxies; synthetic and labelled), for the Climate Shield challenge's prediction angle.
+  7. **New non-code tickets:** business model one-pager, NRB advisor, CloudCamp mentor request, second eval labeller, Bangla for all new citizen strings, AI-use log for the prompt library.
+  8. **Fix first in S8:** an incident stays "in response" after all its missions are aborted.
+- **Why:** the competition has two submission stages; Old Dhaka is a denser, riskier and more recognisable riverfront area for the demo; proving the system works for any area makes it a product, not a one-area demo.
+- **Decided by:** owner, in chat, 7 Nov 2026. Plan v9 block in `docs/TASKS.md`.
+
 ## 2026-11-04 — S7.1: "Remove from this phone"; hazard-list store removed
 
 - **Decision:**
