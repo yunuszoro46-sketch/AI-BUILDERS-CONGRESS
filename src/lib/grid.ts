@@ -1,7 +1,8 @@
 // S8 part 2, item 7: the 250 m report-coverage grid. Pure; safe in the browser.
 //
 // Owns: fixed 250 m cells over an area's box (the same cells every time) and each cell's state: no reports, reports not
-// field-assessed (how many, the latest time), or field-assessed (a team reported itself on site there, and when).
+// field-assessed (how many, the latest time, and whether a team is on site), or field-assessed (a team submitted a field
+// observation or a rescued count there, and when).
 // Must not: use people counts, estimate population or survivors, or carry any AI value. "No reports" is never "clear".
 // Limitation: a point belongs to the cell it falls in, so two reports a few metres apart across a cell edge land in
 // neighbouring cells; the incident markers, not the grid, say where an incident is.
@@ -39,13 +40,16 @@ export function buildGrid(box: Bbox): Grid {
 
 export type CellState =
   | { state: "none" }
-  | { state: "reports"; reports: number; latest: string }
+  | { state: "reports"; reports: number; latest: string; teamOnSiteAt: string | null }
   | { state: "field"; reports: number; latest: string | null; at: string };
 
+type Timed = { lat: number; lon: number; at: string };
 const later = (a: string | null, b: string) => (a === null || Date.parse(b) > Date.parse(a) ? b : a);
 
-// reports: where reports came from; onSite: where a team reported itself on site (a real field observation), and when.
-export function cellStates(grid: Grid, reports: { lat: number; lon: number; received_at: string }[], onSite: { lat: number; lon: number; at: string }[]): Record<string, CellState> {
+// reports: where reports came from. onSite: where a team marked itself on site (presence, not an assessment).
+// observed: where a team submitted a field observation or a rescued count (owner, 7 Nov) — only these make a cell
+// field-assessed, with the latest such time.
+export function cellStates(grid: Grid, reports: { lat: number; lon: number; received_at: string }[], team: { onSite: Timed[]; observed: Timed[] }): Record<string, CellState> {
   const counts = new Map<string, { n: number; latest: string | null }>();
   for (const r of reports) {
     const id = grid.cellAt(r.lat, r.lon);
@@ -53,28 +57,40 @@ export function cellStates(grid: Grid, reports: { lat: number; lon: number; rece
     const c = counts.get(id) ?? { n: 0, latest: null };
     counts.set(id, { n: c.n + 1, latest: later(c.latest, r.received_at) });
   }
-  const field = new Map<string, string>();
-  for (const f of onSite) {
-    const id = grid.cellAt(f.lat, f.lon);
-    if (id) field.set(id, later(field.get(id) ?? null, f.at) as string);
-  }
+  const latestIn = (points: Timed[]) => {
+    const m = new Map<string, string>();
+    for (const f of points) {
+      const id = grid.cellAt(f.lat, f.lon);
+      if (id) m.set(id, later(m.get(id) ?? null, f.at) as string);
+    }
+    return m;
+  };
+  const onSite = latestIn(team.onSite);
+  const observed = latestIn(team.observed);
   const out: Record<string, CellState> = {};
   for (const cell of grid.cells) {
     const c = counts.get(cell.id);
-    const at = field.get(cell.id);
-    out[cell.id] = at ? { state: "field", reports: c?.n ?? 0, latest: c?.latest ?? null, at } : c ? { state: "reports", reports: c.n, latest: c.latest as string } : { state: "none" };
+    const at = observed.get(cell.id);
+    out[cell.id] = at
+      ? { state: "field", reports: c?.n ?? 0, latest: c?.latest ?? null, at }
+      : c
+        ? { state: "reports", reports: c.n, latest: c.latest as string, teamOnSiteAt: onSite.get(cell.id) ?? null }
+        : { state: "none" };
   }
   return out;
 }
 
 // The grid as map polygons: each cell's state and a label that says it in words and times (Dhaka), so colour is never
-// the only signal: "3 · 14:05" (reports, latest at) or "on site 14:20" (a team reported on site then).
+// the only signal: "3 · 14:05" (reports, latest at), "3 · 14:05 · team on site", or "assessed 14:30".
 export function gridFeatures(grid: Grid, states: Record<string, CellState>) {
   return {
     type: "FeatureCollection" as const,
     features: grid.cells.map((c) => {
       const s = states[c.id] ?? { state: "none" };
-      const label = s.state === "reports" ? `${s.reports} · ${hhmmDhaka(s.latest) ?? ""}` : s.state === "field" ? `${uiText("op_grid_on_site", "en")} ${hhmmDhaka(s.at) ?? ""}` : "";
+      const label =
+        s.state === "reports" ? `${s.reports} · ${hhmmDhaka(s.latest) ?? ""}${s.teamOnSiteAt ? ` · ${uiText("op_grid_team_on_site", "en")}` : ""}`
+        : s.state === "field" ? `${uiText("op_grid_assessed", "en")} ${hhmmDhaka(s.at) ?? ""}`
+        : "";
       return {
         type: "Feature" as const,
         properties: { id: c.id, state: s.state, label },

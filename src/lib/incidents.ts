@@ -363,7 +363,9 @@ export type ListedIncident = IncidentSummary & {
   sources: number; // distinct reporting devices
   people_conflict: boolean; // reports disagree on a people count (never resolved by adding them up)
   pending_suggestions: number; // AI suggestions no coordinator has decided yet
-  missions: { id: string; team: string; status: string; on_site_at: string | null }[]; // on_site_at: the team's first "on site"
+  // on_site_at: the team's first "on site" (presence). observed_at: its latest field observation (a note with "on site" or
+  // the completion report) or rescued count, the only thing that makes a grid cell field-assessed (owner, 7 Nov).
+  missions: { id: string; team: string; status: string; on_site_at: string | null; observed_at: string | null }[];
   ai: { status: "ok" | "unavailable" | "pending"; confidence: number | null; uncertainty: string[] }; // the most urgent usable assessment
 };
 export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en"; state: "received" | "acknowledged" | "confirmed" | "cleared" }; // delivery state (S7: /ops acknowledges)
@@ -467,7 +469,10 @@ export function listIncidents(db: Database.Database, actor: Actor): ListedIncide
      from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid`,
   );
   const missionsOf = db.prepare(
-    `select m.id, m.team, m.status, (select min(u.at) from mission_updates u where u.mission_id = m.id and u.to_status = 'on_site') as on_site_at
+    `select m.id, m.team, m.status,
+       (select min(u.at) from mission_updates u where u.mission_id = m.id and u.to_status = 'on_site') as on_site_at,
+       (select max(u.at) from mission_updates u where u.mission_id = m.id and u.to_status in ('on_site', 'completion_reported')
+          and (u.note is not null or u.rescued is not null)) as observed_at
      from missions m where m.incident_id = ? order by m.created_at, m.rowid`,
   );
   const assessed = db.prepare(

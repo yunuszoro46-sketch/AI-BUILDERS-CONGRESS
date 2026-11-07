@@ -31,12 +31,15 @@ describe("buildGrid: fixed 250 m cells over the area's box", () => {
   });
 });
 
-describe("cellStates: no reports, reports not field-assessed, or field-assessed", () => {
+// Owner, 7 Nov: "field-assessed" only where a team submitted a field observation (a note on site or at completion) or a
+// rescued count, with that time. A team that is only on site makes the cell "Reports · team on site", not assessed.
+describe("cellStates: no reports, reports (perhaps with a team on site), or field-assessed", () => {
   const g = buildGrid(BOX);
   const p = (lat: number, lon: number) => ({ lat, lon });
+  const none = { onSite: [], observed: [] };
 
   it("a cell with no report says so; that is never 'clear'", () => {
-    const s = cellStates(g, [], []);
+    const s = cellStates(g, [], none);
     expect(Object.values(s).every((c) => c.state === "none")).toBe(true);
     expect(GRID_LEGEND_NO_REPORTS).toBe("No reports does not mean no survivors.");
   });
@@ -45,18 +48,26 @@ describe("cellStates: no reports, reports not field-assessed, or field-assessed"
     const s = cellStates(g, [
       { ...p(23.7051, 90.3851), received_at: "2026-11-07T10:00:00.000Z" },
       { ...p(23.7052, 90.3852), received_at: "2026-11-07T10:05:00.000Z" },
-    ], []);
-    expect(s.r0c0).toEqual({ state: "reports", reports: 2, latest: "2026-11-07T10:05:00.000Z" });
+    ], none);
+    expect(s.r0c0).toEqual({ state: "reports", reports: 2, latest: "2026-11-07T10:05:00.000Z", teamOnSiteAt: null });
     expect(JSON.stringify(s)).not.toMatch(/people|survivor|population/);
   });
 
-  it("is field-assessed only where a team reported itself on site, with that time", () => {
-    const s = cellStates(g, [{ ...p(23.7051, 90.3851), received_at: "2026-11-07T10:00:00.000Z" }], [{ ...p(23.7053, 90.3853), at: "2026-11-07T10:20:00.000Z" }]);
-    expect(s.r0c0).toEqual({ state: "field", reports: 1, latest: "2026-11-07T10:00:00.000Z", at: "2026-11-07T10:20:00.000Z" });
+  it("a team only on site is not an assessment: the cell stays 'reports', with the team on site and since when", () => {
+    const s = cellStates(g, [{ ...p(23.7051, 90.3851), received_at: "2026-11-07T10:00:00.000Z" }], { onSite: [{ ...p(23.7053, 90.3853), at: "2026-11-07T10:20:00.000Z" }], observed: [] });
+    expect(s.r0c0).toEqual({ state: "reports", reports: 1, latest: "2026-11-07T10:00:00.000Z", teamOnSiteAt: "2026-11-07T10:20:00.000Z" });
+  });
+
+  it("is field-assessed only where a team submitted an observation or a rescued count, with the latest such time", () => {
+    const s = cellStates(g, [{ ...p(23.7051, 90.3851), received_at: "2026-11-07T10:00:00.000Z" }], {
+      onSite: [{ ...p(23.7053, 90.3853), at: "2026-11-07T10:20:00.000Z" }],
+      observed: [{ ...p(23.7053, 90.3853), at: "2026-11-07T10:31:00.000Z" }, { ...p(23.7052, 90.3852), at: "2026-11-07T10:25:00.000Z" }],
+    });
+    expect(s.r0c0).toEqual({ state: "field", reports: 1, latest: "2026-11-07T10:00:00.000Z", at: "2026-11-07T10:31:00.000Z" });
   });
 
   it("points outside the box are left out, not pushed into an edge cell", () => {
-    const s = cellStates(g, [{ ...p(23.6, 90.3), received_at: "2026-11-07T10:00:00.000Z" }], []);
+    const s = cellStates(g, [{ ...p(23.6, 90.3), received_at: "2026-11-07T10:00:00.000Z" }], { onSite: [{ ...p(23.6, 90.3), at: "2026-11-07T10:00:00.000Z" }], observed: [{ ...p(23.6, 90.3), at: "2026-11-07T10:00:00.000Z" }] });
     expect(Object.values(s).every((c) => c.state === "none")).toBe(true);
   });
 });
@@ -65,10 +76,12 @@ describe("gridFeatures: what the map draws", () => {
   it("says each state in words and Dhaka time, so colour is never the only signal", async () => {
     const { gridFeatures } = await import("./grid");
     const g = buildGrid(BOX);
-    const f = gridFeatures(g, cellStates(g, [{ lat: 23.7051, lon: 90.3851, received_at: "2026-11-07T08:05:00.000Z" }], [{ lat: 23.7075, lon: 90.3851, at: "2026-11-07T08:20:00.000Z" }]));
-    const byId = Object.fromEntries(f.features.map((x) => [x.properties.id, x.properties]));
-    expect(byId.r0c0).toMatchObject({ state: "reports", label: "1 · 14:05" });
-    expect(byId.r0c1.label).toBe("");
-    expect(Object.values(byId).find((p) => p.state === "field")?.label).toBe("on site 14:20");
+    const f = gridFeatures(g, cellStates(g, [
+      { lat: 23.7051, lon: 90.3851, received_at: "2026-11-07T08:05:00.000Z" },
+      { lat: 23.7075, lon: 90.3851, received_at: "2026-11-07T08:06:00.000Z" },
+      { lat: 23.7100, lon: 90.3851, received_at: "2026-11-07T08:07:00.000Z" },
+    ], { onSite: [{ lat: 23.7075, lon: 90.3851, at: "2026-11-07T08:20:00.000Z" }], observed: [{ lat: 23.7100, lon: 90.3851, at: "2026-11-07T08:30:00.000Z" }] }));
+    const labels = f.features.map((x) => x.properties).filter((x) => x.label !== "").map((x) => [x.state, x.label]);
+    expect(labels).toEqual([["reports", "1 · 14:05"], ["reports", "1 · 14:06 · team on site"], ["field", "assessed 14:30"]]);
   });
 });

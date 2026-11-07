@@ -513,12 +513,35 @@ describe("board fields on the incident list (S8)", () => {
     expect(listed(inc).missions[0].on_site_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it("a mission says when its team last submitted a field observation (a note on site or at completion) or a rescued count", () => {
+    saveWith(R[0], "2-5", "trapped", "building fell");
+    const inc = incidentOf(getDb(), R[0])!;
+    ensureTeam(getDb(), { name: "Rescue Unit Kestrel (simulated)", organisation: "Riverside Emergency Coordination (simulated)", capabilities: "search" });
+    const step = (m: string, to: "acknowledged" | "en_route" | "on_site" | "completion_reported" | "aborted", from: string, note: string | null, rescued: number | null = null) =>
+      updateMission(getDb(), COORD, { missionId: m, to, expectedFrom: from as never, rescued, note });
+    const a = requestMission(getDb(), COORD, { incidentId: inc, team: "Rescue Unit Kestrel (simulated)", brief: "Search" });
+    step(a, "acknowledged", "requested", "on our way soon");
+    step(a, "en_route", "acknowledged", "traffic");
+    step(a, "on_site", "en_route", null);
+    expect(listed(inc).missions[0].observed_at).toBeNull(); // on site, nothing observed yet; notes before arriving don't count
+    step(a, "aborted", "on_site", "lane blocked"); // a coordinator's abort reason is not a field observation
+    expect(listed(inc).missions[0].observed_at).toBeNull();
+    const b = requestMission(getDb(), COORD, { incidentId: inc, team: "Rescue Unit Kestrel (simulated)", brief: "Again" });
+    step(b, "acknowledged", "requested", null);
+    step(b, "en_route", "acknowledged", null);
+    step(b, "on_site", "en_route", "two people under the stairs, one talking");
+    const afterNote = listed(inc).missions.find((m) => m.id === b)!.observed_at;
+    expect(afterNote).toMatch(/^\d{4}-/);
+    step(b, "completion_reported", "on_site", null, 2);
+    expect(Date.parse(listed(inc).missions.find((m) => m.id === b)!.observed_at!)).toBeGreaterThanOrEqual(Date.parse(afterNote!));
+  });
+
   it("missions are listed with their team and state, and leave the list's location alone", () => {
     saveWith(R[0], "2-5", "trapped", "building fell");
     const inc = incidentOf(getDb(), R[0])!;
     ensureTeam(getDb(), { name: "Rescue Unit Kestrel (simulated)", organisation: "Riverside Emergency Coordination (simulated)", capabilities: "search" });
     const m = requestMission(getDb(), COORD, { incidentId: inc, team: "Rescue Unit Kestrel (simulated)", brief: "Search" });
-    expect(listed(inc).missions).toEqual([{ id: m, team: "Rescue Unit Kestrel (simulated)", status: "requested", on_site_at: null }]);
+    expect(listed(inc).missions).toEqual([{ id: m, team: "Rescue Unit Kestrel (simulated)", status: "requested", on_site_at: null, observed_at: null }]);
     expect(listed(inc).location).toEqual({ lat: 23.7691, lon: 90.3668 });
   });
 });

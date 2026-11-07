@@ -4,6 +4,11 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — S8 part 2: field-assessed cells; Bangla landmark names
+
+- **Decision:** a grid cell is "field-assessed" only when a team submitted a field observation (a note with "on site" or with the completion report) or a rescued count there, with that time. A team that is only on site shows "Reports · team on site", not assessed. Landmarks may use OSM's main `name` when it is written in Bangla script, as well as `name:bn`.
+- **Decided by:** owner, in chat, 7 Nov 2026.
+
 ## 2026-11-07 — S8 part 1: leaving "in response"; team bases
 
 - **Decision:** an incident whose missions are all aborted goes back to the status it had when the team was requested (open or verified), recorded under the coordinator who aborted; a completed mission keeps it in response. Each SIMULATED team has a declared base at a real Old Dhaka fire station (Lalbagh, Kotowali; OSM), used only for the "nearest free team" suggestion; no position is tracked.

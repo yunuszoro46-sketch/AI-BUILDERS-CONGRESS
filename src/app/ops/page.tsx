@@ -141,8 +141,13 @@ export default function OpsPage() {
 
   const incidents = useMemo(() => list ?? [], [list]);
   // S8 part 2: the 250 m grid from report positions and the times a team reported itself on site (never people counts).
-  // A team on site at an incident marks the cells of that incident's reports, where it went.
-  const states = useMemo(() => cellStates(grid, incidents.flatMap((i) => i.reports), incidents.flatMap((i) => i.missions.filter((m) => m.on_site_at).flatMap((m) => i.reports.map((r) => ({ lat: r.lat, lon: r.lon, at: m.on_site_at! }))))), [grid, incidents]);
+  // A team's presence (on site) and its field observations (a note on site or at completion, or a rescued count) mark
+  // the cells of that incident's reports, where it went. Only observations make a cell field-assessed (owner, 7 Nov).
+  const states = useMemo(() => {
+    const at = (pick: (m: Listed["missions"][number]) => string | null | undefined) =>
+      incidents.flatMap((i) => i.missions.flatMap((m) => { const time = pick(m); return time ? i.reports.map((r) => ({ lat: r.lat, lon: r.lon, at: time })) : []; }));
+    return cellStates(grid, incidents.flatMap((i) => i.reports), { onSite: at((m) => m.on_site_at), observed: at((m) => m.observed_at) });
+  }, [grid, incidents]);
   const gridData = useMemo(() => gridFeatures(grid, states), [grid, states]);
   const gridSummary = t("op_grid_summary", { reports: Object.values(states).filter((c) => c.state === "reports").length, field: Object.values(states).filter((c) => c.state === "field").length });
   const bases = useMemo(() => teams.filter((tm) => tm.base).map((tm) => ({ id: tm.name, lat: tm.base!.lat, lon: tm.base!.lon, label: `${teamShort(tm.name)} · ${t("op_simulated_base")}` })), [teams]);

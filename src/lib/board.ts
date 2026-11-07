@@ -10,7 +10,7 @@ import type { Priority } from "./assessment";
 import { distanceM } from "./areas";
 import { PRIORITY_RANK } from "./incident-view";
 
-export type BoardMission = { id: string; team: string; status: string; on_site_at?: string | null };
+export type BoardMission = { id: string; team: string; status: string; on_site_at?: string | null; observed_at?: string | null };
 export type BoardIncident = {
   id: string;
   status: string;
