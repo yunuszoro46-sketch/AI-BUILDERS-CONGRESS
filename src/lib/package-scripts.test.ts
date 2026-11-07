@@ -11,12 +11,11 @@ describe("package.json scripts", () => {
     expect(pkg.scripts.check).toBe("tsc --noEmit && npm run lint && npm test && npm run build");
   });
 
-  it("map builds the offline map pack with data/build-map.sh", () => {
-    expect(pkg.scripts.map).toBe("bash data/build-map.sh");
-  });
-
-  it("graph rebuilds the routing graph with data/build-graph.sh", () => {
-    expect(pkg.scripts.graph).toBe("bash data/build-graph.sh");
+  // S8a: one command per area builds its map pack and its street graph from the same extract.
+  it("area builds one area's map pack and graph with data/build-area.sh; the old single-ward scripts are gone", () => {
+    expect(pkg.scripts.area).toBe("bash data/build-area.sh");
+    expect(pkg.scripts.map).toBeUndefined();
+    expect(pkg.scripts.graph).toBeUndefined();
   });
 
   it("users seeds the demo accounts from .env.local (S1)", () => {

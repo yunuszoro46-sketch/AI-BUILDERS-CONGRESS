@@ -8,7 +8,7 @@
 // To extend: change edgePenalty() only, and its test. Nothing else may hold a multiplier.
 
 import type { Graph, GraphEdge } from "./graph";
-import { distanceM } from "./ward";
+import { distanceM } from "./areas";
 
 export class RouterError extends Error {
   constructor(msg: string) {

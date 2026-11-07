@@ -162,6 +162,10 @@ const UI: Record<string, UiEntry> = {
   // Coordinator incidents page (S2, plan v7). Minimal; S8 turns it into the map-first command view.
   op_title: { en: "Incidents", bn: null },
   op_account: { en: "Account and sign out", bn: null },
+  // S8a: any area.
+  op_area: { en: "Area", bn: null },
+  op_area_map: { en: "Map of {area}", bn: null },
+  op_area_note: { en: "The map shows the chosen area. The incident list below shows every incident, wherever it is.", bn: null },
   op_sign_in: { en: "Sign in as a coordinator to see incidents.", bn: null },
   op_forbidden: { en: "Only coordinators can see incidents.", bn: null },
   op_empty: { en: "No incidents yet. Reports appear here as incidents as soon as they are saved.", bn: null },

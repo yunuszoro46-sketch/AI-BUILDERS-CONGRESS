@@ -1,11 +1,11 @@
-"""Build public/graph.json, the walking graph the router uses (T09).
+"""Build an area's street graph, public/map/areas/<id>/graph.json (T09; S8a: one per area).
 
-Input: an OSM XML file with only highway ways (data/build-graph.sh makes it from data/ward.osm.pbf,
+Input: an OSM XML file with only highway ways (data/build-area.sh makes it from data/areas/<id>.osm.pbf,
 so the graph is built from the same OpenStreetMap extract as the map pack and needs no internet).
 Output: nodes [id, lat, lon]; one undirected edge per street segment with id "min(u,v)-max(u,v)-key",
 len_m in metres, and geom only when the segment is not straight.
 
-Usage: python data/graph.py <highways.osm> <out.json>
+Usage: python data/graph.py <highways.osm> <area.json> <build.json> <out.json>
 Needs osmnx 2.x (see data/requirements.txt). osmnx 2.x bbox order is (west, south, east, north).
 """
 import json
@@ -16,7 +16,6 @@ from pathlib import Path
 import networkx as nx
 import osmnx as ox
 
-ROOT = Path(__file__).resolve().parent.parent
 # Same exclusions as osmnx's own network_type="walk" filter, applied after reading the file.
 EXCLUDED_HIGHWAY = {"motorway", "motorway_link", "proposed", "construction", "abandoned", "platform", "raceway"}
 
@@ -35,9 +34,9 @@ def walkable(data):
     return True
 
 
-def main(src, out):
-    ward = json.loads((ROOT / "data/ward.json").read_text())
-    b = ward["bbox"]
+def main(src, area_file, build_file, out):
+    area = json.loads(Path(area_file).read_text())
+    b = area["bbox"]
     bbox = (b["west"], b["south"], b["east"], b["north"])
 
     g = ox.graph_from_xml(src, bidirectional=False, simplify=True, retain_all=True)
@@ -71,10 +70,10 @@ def main(src, out):
         edges.append(e)
     edges.sort(key=lambda e: (e["u"], e["v"], e["id"]))
 
-    build = json.loads((ROOT / "public/map/build.json").read_text())
+    build = json.loads(Path(build_file).read_text())
     doc = {
         "version": 1,
-        "ward": ward["id"],
+        "area": area["id"],
         "bbox": b,
         "osm_extract_timestamp": build["osm_extract_timestamp"],
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -88,6 +87,6 @@ def main(src, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:5])

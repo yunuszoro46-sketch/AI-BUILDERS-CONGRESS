@@ -72,7 +72,9 @@ people can use it under stress."
 
 ## 6. Primary demonstration
 
-A prepared earthquake scenario in Shyamoli, Dhaka:
+A prepared earthquake scenario in Old Dhaka on the Buriganga riverfront (owner, 7 Nov 2026, Plan v9; it was Shyamoli,
+which stays as the second map area). The street-level details below are from the Shyamoli version and are set again
+for Old Dhaka in S10:
 
 - a Road 5 building collapse;
 - possible trapped occupants;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACCURACY_BANNER_M, accuracyBannerNeeded, circlePolygon, fixFromPosition, manualFix, type Fix } from "./location";
-import { distanceM } from "./ward";
+import { distanceM } from "./areas";
 
 // T04 (plan item 4, "Location honesty"): accuracy circle always, banner over 100 m, manual pin
 // when there is no fix. Pure helpers; the map component only draws what these return.

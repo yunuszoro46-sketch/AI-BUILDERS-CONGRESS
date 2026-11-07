@@ -19,7 +19,7 @@
 | Positioning | Disaster intelligence and rescue coordination, earthquake only | AI-Powered Disaster Intelligence; multi-hazard; earthquake fully, flood and cyclone as examples |
 | AI | Per-report assessment and suggestions; real provider after the deadline, gated on counsel | Three capabilities (incident, disaster-level, rescue coordination); automatic basic + coordinator-requested deeper analysis; **real provider for synthetic demo data only**, mock fallback; real citizen data still gated on legal review [LAW: PDPA s.29] |
 | Grid | 250 m grid, first to cut | **Required**, legend "No reports does not mean no survivors" |
-| Demo | Seed script + scripted proof | Shyamoli scenario with replay/reset through the real workflows, simulated labels, live public report |
+| Demo | Seed script + scripted proof | Old Dhaka scenario (Plan v9, 7 Nov; was Shyamoli) with replay/reset through the real workflows, simulated labels, live public report |
 | Deadline | Thu 19 Nov | **Fri 20 Nov 2026** |
 | Mission wording | First status `requested` | Kept (Stage I decision, research: never imply a real agency assigned anyone); screens may say "Team requested" |
 
@@ -37,7 +37,7 @@ citizen data to an external AI, photos, the Dhaka-wide map, PostgreSQL.
 | S7 | Citizen flow: SOS one-tap, consent, 999 line, offline queue with honest wording | S3 | Tue 10 |
 | S8 | Integrated map + rescue operations board (action-first `/ops`), 250 m grid layer | S4–S7 | Wed 11 – Thu 12 |
 | S9 | AI v2: coordinator-requested deeper analysis, disaster-level and rescue-coordination intelligence (advisory), real provider for synthetic data with mock fallback, caching, rate limits; flood and cyclone example reports | S5, S8; **API key** | Fri 13 – Sat 14 |
-| S10 | Shyamoli demo scenario: replay/reset through real workflows, simulated labels | S6–S9 | Sun 15 |
+| S10 | Old Dhaka demo scenario (Plan v9; was Shyamoli): replay/reset through real workflows, simulated labels | S6–S9 | see Plan v9 |
 | S11 | End-to-end proof, independent review, freeze **Tue 17 Nov 18:00** | all | Mon 16 – Tue 17 |
 | — | Stabilization only (no features) | S11 | Wed 18 – Thu 19 |
 | — | **Submit** | | **Fri 20 Nov** |

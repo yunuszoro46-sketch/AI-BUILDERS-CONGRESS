@@ -22,7 +22,7 @@ export async function resolve(specifier, context, nextResolve) {
   }
 }
 
-// JSON modules (data/ward.json, reached through the assessment code) need the "json" import attribute in plain Node;
+// JSON modules (data/areas/*.json, reached through the assessment code) need the "json" import attribute in plain Node;
 // the Next.js bundler does not.
 export async function load(url, context, nextLoad) {
   if (url.endsWith(".json")) return nextLoad(url, { ...context, importAttributes: { ...context.importAttributes, type: "json" } });

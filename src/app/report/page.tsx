@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_AREA_ID, areaOrDefault } from "@/lib/areas";
 import { NotRemovableError, onServer, openQueue, type NewReport, type Queue, type StoredReport } from "@/lib/queue";
 import { boundsCentre, citizenStatus, detectLang, type Bounds } from "@/lib/report-view";
 import { uiText } from "@/lib/strings";
@@ -15,6 +16,8 @@ import { browserLoopEnv, createSync, startSyncLoop } from "@/lib/sync";
 const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: () => <div className="h-full w-full bg-canvas" /> });
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
+// S8a: the picker shows the main demo area. A location from the device is used wherever it is.
+const AREA = areaOrDefault(DEFAULT_AREA_ID);
 const CATEGORIES = ["unknown", "trapped", "injured", "fire", "medical", "other"] as const;
 const PEOPLE = ["", "1", "2-5", "6+"] as const; // "" = not sure: no count is sent
 const input = "mt-1 w-full rounded-md border border-line-strong bg-raised px-3 py-2 text-base text-ink";
@@ -288,7 +291,7 @@ export default function ReportPage() {
             <legend id="where-legend" className="text-base font-semibold">{t("report_where")}</legend>
             <p className="text-sm text-ink-muted">{t("rp_where_hint")}</p>
             <div className="h-64 overflow-hidden rounded-md border border-line-strong" data-testid="picker">
-              <MapView mode="picker" pin={where} onBounds={setBounds} onPick={(lat, lon) => { setWhere({ lat, lon, gnss: false, accuracy: null }); setErrors((x) => ({ ...x, where: undefined })); }} me={where?.gnss ? { lat: where.lat, lon: where.lon, accuracy_m: where.accuracy } : null} />
+              <MapView area={AREA} mode="picker" pin={where} onBounds={setBounds} onPick={(lat, lon) => { setWhere({ lat, lon, gnss: false, accuracy: null }); setErrors((x) => ({ ...x, where: undefined })); }} me={where?.gnss ? { lat: where.lat, lon: where.lon, accuracy_m: where.accuracy } : null} />
             </div>
             <p className="text-xs text-ink-muted">{t("rp_location_consent")}</p>
             <div className="flex flex-wrap gap-2">

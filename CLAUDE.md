@@ -54,9 +54,9 @@ Next.js 15 (App Router), TypeScript, Tailwind, better-sqlite3 (WAL mode), maplib
 ```
 src/app/              page.tsx, report/, ops/ (from incidents/), field/, quakes/, map/, api/* (api/ops/* signed in), sw.ts
 src/lib/              db.ts (SQLite), state.ts (transitions), queue.ts (IndexedDB), sync.ts, router.ts, geo.ts, quakes.ts (earthquake feed), strings.ts
-public/map/           ward.pmtiles, style.json, glyphs/
-public/               graph.json, facilities.json (deferred: routing), sw.js (built)
-data/                 ward.json (bbox), build scripts (osmium, tippecanoe, osmnx)
+public/map/           style.json, glyphs/, areas/<id>/ (area.pmtiles, build.json, graph.json; S8a)
+public/               facilities.json (deferred: routing), sw.js (built)
+data/                 areas/<id>.json (bbox) + areas/<id>.osm.pbf, build-area.sh (osmium, tippecanoe, osmnx)
 docs/                 MASTER-PLAN-v3.md, TASKS.md, test-log.md, eval.md
 ```
 
@@ -64,7 +64,7 @@ docs/                 MASTER-PLAN-v3.md, TASKS.md, test-log.md, eval.md
 - `npm run dev` — UI layout work only. Service worker is off.
 - `npm run build && npm start -- -H 0.0.0.0 -p 3000` — the only way to test offline behaviour and browser checks. `-H 0.0.0.0` is only needed if another device must reach it.
 - `npm test` — vitest. Must be green before every commit.
-- `npm run graph` — rebuild `public/graph.json` from `data/ward.osm.pbf`.
+- `npm run area -- <id> [--fetch]` — build one area's map pack and street graph into `public/map/areas/<id>/` (S8a). `--fetch` first downloads the area's box from the Overpass API.
 
 ## Public earthquake pages (built under plan v5; supporting context under plan v6)
 - Earthquake feed: USGS GeoJSON first, EMSC second, others roadmap. Fetched server-side by `GET /api/quakes`; the device keeps the last copy. Say "latest" or "updated HH:MM", never "real-time".

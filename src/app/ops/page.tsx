@@ -1,7 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { AREAS, areaOrDefault } from "@/lib/areas";
 import { ageText } from "@/lib/incident-view";
 import { rangeLabel } from "@/lib/people";
 import { uiText } from "@/lib/strings";
@@ -12,6 +14,8 @@ import { uiText } from "@/lib/strings";
 // organisation. Nothing here decides anything by itself.
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
+const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: () => <div className="h-full w-full bg-canvas" /> });
+const AREA_KEY = "qs_ops_area"; // this browser's last chosen area (a convenience; nothing else depends on it)
 
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
 type Listed = { id: string; status: Status; priority: string | null; ai_suggested_priority: string | null; reopened: boolean; updated_at: string; report_count: number; reports: { id: string; note: string | null; received_at: string }[] };
@@ -51,6 +55,24 @@ export default function OpsPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [teams, setTeams] = useState<Team[]>([]);
+  // S8a: the area shown on the map. Old Dhaka by default; the choice is remembered in this browser only.
+  const [areaId, setAreaId] = useState<string>(() => areaOrDefault(null).id);
+  useEffect(() => {
+    try {
+      setAreaId(areaOrDefault(localStorage.getItem(AREA_KEY)).id);
+    } catch {
+      // storage blocked: keep the default
+    }
+  }, []);
+  const area = areaOrDefault(areaId);
+  function chooseArea(id: string) {
+    setAreaId(areaOrDefault(id).id);
+    try {
+      localStorage.setItem(AREA_KEY, id);
+    } catch {
+      // not remembered; the choice still applies now
+    }
+  }
   const now = Date.now();
 
   const loadList = useCallback(async () => {
@@ -114,6 +136,21 @@ export default function OpsPage() {
         <h1 className="text-lg font-bold">{t("op_title")}</h1>
         <Link href="/login" className="text-sm text-focus underline">{t("op_account")}</Link>
       </header>
+      <section aria-labelledby="ops-area-h" className="space-y-2 px-4 pt-4" data-testid="ops-area">
+        <div className="flex flex-wrap items-end gap-3">
+          <h2 id="ops-area-h" className="sr-only">{t("op_area_map", { area: area.name })}</h2>
+          <label className="text-sm font-semibold">
+            {t("op_area")}
+            <select value={area.id} onChange={(e) => chooseArea(e.target.value)} className="mt-1 block min-h-11 rounded-md border border-line-strong bg-raised px-3 py-2 text-base text-ink" data-testid="ops-area-select">
+              {AREAS.map((a) => <option key={a.id} value={a.id}>{a.name_bn ? `${a.name} · ${a.name_bn}` : a.name}</option>)}
+            </select>
+          </label>
+          <p className="text-xs text-ink-muted">{t("op_area_note")}</p>
+        </div>
+        <div className="h-72 overflow-hidden rounded-md border border-line-strong" data-testid="ops-area-map" data-area={area.id}>
+          <MapView key={area.id} area={area} mode="workspace" showHazards />
+        </div>
+      </section>
       <div className="grid gap-4 p-4 lg:grid-cols-[22rem_1fr]">
         <nav aria-label={t("op_title")}>
           {list && list.length === 0 && <p className="text-sm">{t("op_empty")}</p>}

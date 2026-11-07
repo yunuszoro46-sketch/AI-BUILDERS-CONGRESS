@@ -1,0 +1,145 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { AREAS, DEFAULT_AREA_ID, areaById, areaFiles, areaOrDefault, bboxCenter, distanceM, isInsideBbox, validateBbox, type Bbox } from "./areas";
+
+// S8a (Plan v9): any area. Each area is data/areas/<id>.json, built by `npm run area -- <id>` into
+// public/map/areas/<id>/. Old Dhaka (Buriganga riverfront) is the main demo area; Shyamoli, the first area (chosen from
+// OpenStreetMap on 3 Nov 2026), is kept as the second, to prove any area works. Every check runs for every area.
+
+const root = path.resolve(import.meta.dirname, "../..");
+const readJson = (p: string) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
+const facilitiesJson = readJson("data/facilities.json");
+const areaFilesOnDisk = fs.readdirSync(path.join(root, "data/areas")).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
+
+describe("the area registry", () => {
+  it("lists every data/areas/*.json file, once, and nothing else", () => {
+    expect(AREAS.map((a) => a.id).sort()).toEqual(areaFilesOnDisk);
+    expect(new Set(AREAS.map((a) => a.id)).size).toBe(AREAS.length);
+  });
+  it("Old Dhaka is the default; Shyamoli is kept as the second area", () => {
+    expect(DEFAULT_AREA_ID).toBe("old-dhaka");
+    expect(areaById("old-dhaka")?.name).toMatch(/Old Dhaka/);
+    expect(areaById("shyamoli")?.name).toBe("Shyamoli");
+  });
+  it("an unknown id is not an area; areaOrDefault falls back to the default", () => {
+    expect(areaById("mirpur")).toBeUndefined();
+    expect(areaOrDefault("mirpur").id).toBe("old-dhaka");
+    expect(areaOrDefault(null).id).toBe("old-dhaka");
+    expect(areaOrDefault("shyamoli").id).toBe("shyamoli");
+  });
+  it("the built files live under /map/areas/<id>/", () => {
+    expect(areaFiles("old-dhaka")).toEqual({ tiles: "pmtiles:///map/areas/old-dhaka/area.pmtiles", build: "/map/areas/old-dhaka/build.json", graph: "/map/areas/old-dhaka/graph.json" });
+  });
+});
+
+describe.each(areaFilesOnDisk)("data/areas/%s.json and its build", (id) => {
+  const json = readJson(`data/areas/${id}.json`);
+  const build = readJson(`public/map/areas/${id}/build.json`);
+  const graph = readJson(`public/map/areas/${id}/graph.json`);
+  const area = areaById(id)!;
+
+  it("has an id, a name, a Bangla name and a bbox in west, south, east, north order", () => {
+    expect(json.id).toBe(id);
+    expect(typeof json.name).toBe("string");
+    expect(typeof json.name_bn).toBe("string");
+    expect(Object.keys(json.bbox).sort()).toEqual(["east", "north", "south", "west"]);
+    expect(area.bbox).toEqual(json.bbox);
+  });
+  it("is inside Dhaka and a neighbourhood: each side 1 to 3 km", () => {
+    const b: Bbox = json.bbox;
+    expect(b.south).toBeGreaterThan(23.6);
+    expect(b.north).toBeLessThan(23.95);
+    expect(b.west).toBeGreaterThan(90.3);
+    expect(b.east).toBeLessThan(90.5);
+    const widthM = distanceM(b.south, b.west, b.south, b.east);
+    const heightM = distanceM(b.south, b.west, b.north, b.west);
+    for (const side of [widthM, heightM]) {
+      expect(side).toBeGreaterThan(1000);
+      expect(side).toBeLessThan(3000);
+    }
+  });
+  it("records how it was chosen and the OSM extract timestamp (filled by npm run area)", () => {
+    expect(json.chosen_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(typeof json.chosen_how).toBe("string");
+    expect(json.osm_extract_timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(fs.existsSync(path.join(root, `data/areas/${id}.osm.pbf`))).toBe(true);
+  });
+  it("its map pack, build record and graph agree with the area", () => {
+    expect(fs.statSync(path.join(root, `public/map/areas/${id}/area.pmtiles`)).size).toBeGreaterThan(10_000);
+    expect(build.area).toBe(id);
+    expect(build.bbox).toEqual(json.bbox);
+    expect(build.osm_extract_timestamp).toBe(json.osm_extract_timestamp);
+    expect(graph.area).toBe(id);
+    expect(graph.osm_extract_timestamp).toBe(json.osm_extract_timestamp);
+    expect(graph.nodes.length).toBeGreaterThan(300);
+    for (const [, lat, lon] of graph.nodes) expect(isInsideBbox(lat, lon, json.bbox)).toBe(true);
+  });
+});
+
+describe("Old Dhaka holds the places the owner named (checked on OSM, 7 Nov 2026)", () => {
+  const b = areaById("old-dhaka")!.bbox;
+  it.each([
+    ["Lalbagh Fort, south-east gate", 23.718, 90.3894],
+    ["Chawkbazar", 23.7153, 90.3954],
+    ["Babu Bazar bridge (Buriganga 2nd bridge)", 23.7107, 90.4027],
+    ["Badamtali Ghat", 23.7086, 90.4037],
+  ])("%s is inside", (_name, lat, lon) => {
+    expect(isInsideBbox(lat, lon, b)).toBe(true);
+  });
+});
+
+describe("data/facilities.json agrees with Shyamoli (facilities are deferred; S8a keeps them as they are)", () => {
+  const list: { id: string; type: string; name: string; lat: number; lon: number; phone: unknown; verified_by: string; verified_on: string; source: string }[] =
+    facilitiesJson.facilities;
+
+  it("has 3 hospitals and 2 open spaces (plan item 1; exits come in T14)", () => {
+    expect(list.filter((f) => f.type === "hospital")).toHaveLength(3);
+    expect(list.filter((f) => f.type === "open_space")).toHaveLength(2);
+  });
+
+  const facilityIds: string[] = list.map((f) => f.id);
+  it.each(facilityIds)("%s has the required fields and sits inside Shyamoli", (id) => {
+    const f = list.find((x) => x.id === id)!;
+    expect(typeof f.name).toBe("string");
+    expect(f.phone === null || typeof f.phone === "string").toBe(true);
+    expect(f.verified_by.length).toBeGreaterThan(0);
+    expect(f.verified_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(f.source).toMatch(/OpenStreetMap (node|way|relation)\/\d+/);
+    expect(isInsideBbox(f.lat, f.lon, areaById("shyamoli")!.bbox), `${id} is outside Shyamoli`).toBe(true);
+  });
+
+  it("ids are unique", () => {
+    expect(new Set(list.map((f) => f.id)).size).toBe(list.length);
+  });
+});
+
+describe("bbox helpers", () => {
+  const b: Bbox = { west: 90.3594, south: 23.7614, east: 90.3742, north: 23.7768 };
+
+  it("bboxCenter is the midpoint", () => {
+    expect(bboxCenter(b)).toEqual({ lat: 23.7691, lon: 90.3668 });
+  });
+
+  it("isInsideBbox is inclusive of the edges", () => {
+    expect(isInsideBbox(23.7691, 90.3668, b)).toBe(true);
+    expect(isInsideBbox(23.7614, 90.3594, b)).toBe(true);
+    expect(isInsideBbox(23.7768, 90.3742, b)).toBe(true);
+    expect(isInsideBbox(23.7613, 90.3668, b)).toBe(false);
+    expect(isInsideBbox(23.7691, 90.3743, b)).toBe(false);
+  });
+
+  it("validateBbox rejects a box whose edges are in the wrong order or out of range", () => {
+    expect(() => validateBbox(b)).not.toThrow();
+    expect(() => validateBbox({ ...b, west: b.east, east: b.west })).toThrow(/west/);
+    expect(() => validateBbox({ ...b, south: b.north, north: b.south })).toThrow(/south/);
+    expect(() => validateBbox({ ...b, north: 91 })).toThrow(/north/);
+    expect(() => validateBbox({ ...b, east: 181 })).toThrow(/east/);
+  });
+
+  it("distanceM: 1 degree of latitude is about 111 km; same point is 0", () => {
+    expect(distanceM(23, 90, 24, 90)).toBeGreaterThan(110_000);
+    expect(distanceM(23, 90, 24, 90)).toBeLessThan(112_000);
+    expect(distanceM(23.77, 90.36, 23.77, 90.36)).toBe(0);
+  });
+});

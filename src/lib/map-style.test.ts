@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_AREA_ID, areaFiles, styleForArea } from "./areas";
 
 // T04/T05: the map must render with no network. Every URL in the style is local, the glyphs are on
 // disk, and tile labels are English only (plan B5: Bangla goes in HTML markers, never in tiles).
@@ -35,11 +36,19 @@ describe("public/map/style.json is self-contained", () => {
     expect(style.sprite).toBeUndefined();
   });
 
-  it("has exactly one vector source, the local pmtiles pack", () => {
+  it("has exactly one vector source, the local pmtiles pack of the default area", () => {
     const sources = Object.values(style.sources) as { type: string; url?: string }[];
     expect(sources).toHaveLength(1);
     expect(sources[0].type).toBe("vector");
-    expect(sources[0].url).toBe("pmtiles:///map/ward.pmtiles");
+    expect(sources[0].url).toBe(areaFiles(DEFAULT_AREA_ID).tiles);
+  });
+
+  // S8a: the map loads the selected area's pack; everything else in the style stays the same.
+  it("styleForArea points the one source at that area's pack and changes nothing else", () => {
+    const s = styleForArea(style, "shyamoli");
+    expect(s.sources.area.url).toBe("pmtiles:///map/areas/shyamoli/area.pmtiles");
+    expect({ ...s, sources: undefined }).toEqual({ ...style, sources: undefined });
+    expect(style.sources.area.url).toBe(areaFiles(DEFAULT_AREA_ID).tiles); // the original is not changed
   });
 
   it("every layer points at a source layer the build script produces", () => {
@@ -71,7 +80,7 @@ describe("public/map/style.json is self-contained", () => {
     }
   });
 
-  it("says in its name that labels are English and the map is for the demo ward", () => {
-    expect(style.name).toMatch(/Shyamoli/);
+  it("says in its name that labels are English", () => {
+    expect(style.name).toMatch(/English labels only/);
   });
 });

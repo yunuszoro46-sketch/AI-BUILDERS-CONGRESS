@@ -12,7 +12,7 @@ import type { AiAssessmentProvider, RunDeps } from "./ai/provider";
 import { runAssessment } from "./ai/provider";
 import { SYSTEM } from "./access";
 import { recordAiSuggestions, recordReportEvent } from "./incidents";
-import { distanceM } from "./ward";
+import { distanceM } from "./areas";
 
 export { REPORT_VERSION } from "./assessment";
 export const MAX_TOTAL_ATTEMPTS = 3; // provider attempts across calls for one report version, then stop

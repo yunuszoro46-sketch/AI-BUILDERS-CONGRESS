@@ -1,6 +1,6 @@
 // The routing graph format (T09). Pure; no I/O.
 //
-// Owns: the shape of public/graph.json, the edge id rule, and a strict parser.
+// Owns: the shape of an area graph (public/map/areas/<id>/graph.json), the edge id rule, and a strict parser.
 // Must not: route (that is router.ts, T10) or know about hazards.
 // Edge ids are undirected: "min(u,v)-max(u,v)-key", so a hazard on a street applies to both directions.
 
@@ -22,7 +22,7 @@ export type GraphEdge = {
 export type Graph = {
   nodes: Map<number, GraphNode>;
   edges: GraphEdge[];
-  ward?: string;
+  area?: string;
   osm_extract_timestamp?: string;
   built_at?: string;
 };
@@ -73,7 +73,7 @@ export function parseGraph(input: unknown): Graph {
   return {
     nodes,
     edges,
-    ward: typeof g.ward === "string" ? g.ward : undefined,
+    area: typeof g.area === "string" ? g.area : undefined,
     osm_extract_timestamp: typeof g.osm_extract_timestamp === "string" ? g.osm_extract_timestamp : undefined,
     built_at: typeof g.built_at === "string" ? g.built_at : undefined,
   };

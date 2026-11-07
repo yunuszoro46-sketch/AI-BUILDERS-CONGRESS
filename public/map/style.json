@@ -1,101 +1,239 @@
 {
   "version": 8,
-  "name": "QuakeShield Shyamoli demo ward (OpenStreetMap, English labels only)",
+  "name": "QuakeShield area map (OpenStreetMap, English labels only)",
   "glyphs": "/map/glyphs/{fontstack}/{range}.pbf",
   "sources": {
-    "ward": {
+    "area": {
       "type": "vector",
-      "url": "pmtiles:///map/ward.pmtiles",
+      "url": "pmtiles:///map/areas/old-dhaka/area.pmtiles",
       "attribution": "© OpenStreetMap contributors"
     }
   },
   "layers": [
-    { "id": "background", "type": "background", "paint": { "background-color": "#f3f1ec" } },
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f3f1ec"
+      }
+    },
     {
       "id": "green",
       "type": "fill",
-      "source": "ward",
+      "source": "area",
       "source-layer": "green",
-      "paint": { "fill-color": "#cfe6c3", "fill-opacity": 0.8 }
+      "paint": {
+        "fill-color": "#cfe6c3",
+        "fill-opacity": 0.8
+      }
     },
     {
       "id": "water",
       "type": "fill",
-      "source": "ward",
+      "source": "area",
       "source-layer": "water",
-      "filter": ["==", ["geometry-type"], "Polygon"],
-      "paint": { "fill-color": "#a9cbe6" }
+      "filter": [
+        "==",
+        [
+          "geometry-type"
+        ],
+        "Polygon"
+      ],
+      "paint": {
+        "fill-color": "#a9cbe6"
+      }
     },
     {
       "id": "water-line",
       "type": "line",
-      "source": "ward",
+      "source": "area",
       "source-layer": "water",
-      "filter": ["==", ["geometry-type"], "LineString"],
-      "paint": { "line-color": "#a9cbe6", "line-width": 2 }
+      "filter": [
+        "==",
+        [
+          "geometry-type"
+        ],
+        "LineString"
+      ],
+      "paint": {
+        "line-color": "#a9cbe6",
+        "line-width": 2
+      }
     },
     {
       "id": "buildings",
       "type": "fill",
-      "source": "ward",
+      "source": "area",
       "source-layer": "buildings",
       "minzoom": 15,
-      "paint": { "fill-color": "#e0dbd2", "fill-outline-color": "#cfc8bc" }
+      "paint": {
+        "fill-color": "#e0dbd2",
+        "fill-outline-color": "#cfc8bc"
+      }
     },
     {
       "id": "road-casing",
       "type": "line",
-      "source": "ward",
+      "source": "area",
       "source-layer": "roads",
-      "layout": { "line-cap": "round", "line-join": "round" },
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
       "paint": {
         "line-color": "#b8b2a8",
         "line-width": [
-          "interpolate", ["linear"], ["zoom"],
-          13, ["match", ["get", "class"], "major", 3, "medium", 2, "minor", 1.2, 0.6],
-          17, ["match", ["get", "class"], "major", 14, "medium", 10, "minor", 7, 3.5]
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            "major",
+            3,
+            "medium",
+            2,
+            "minor",
+            1.2,
+            0.6
+          ],
+          17,
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            "major",
+            14,
+            "medium",
+            10,
+            "minor",
+            7,
+            3.5
+          ]
         ]
       }
     },
     {
       "id": "road",
       "type": "line",
-      "source": "ward",
+      "source": "area",
       "source-layer": "roads",
-      "layout": { "line-cap": "round", "line-join": "round" },
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
       "paint": {
-        "line-color": ["match", ["get", "class"], "major", "#f6d27a", "medium", "#fbeec2", "minor", "#ffffff", "#ffffff"],
+        "line-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          "major",
+          "#f6d27a",
+          "medium",
+          "#fbeec2",
+          "minor",
+          "#ffffff",
+          "#ffffff"
+        ],
         "line-width": [
-          "interpolate", ["linear"], ["zoom"],
-          13, ["match", ["get", "class"], "major", 2, "medium", 1.2, "minor", 0.6, 0.3],
-          17, ["match", ["get", "class"], "major", 11, "medium", 7.5, "minor", 5, 2]
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            "major",
+            2,
+            "medium",
+            1.2,
+            "minor",
+            0.6,
+            0.3
+          ],
+          17,
+          [
+            "match",
+            [
+              "get",
+              "class"
+            ],
+            "major",
+            11,
+            "medium",
+            7.5,
+            "minor",
+            5,
+            2
+          ]
         ]
       }
     },
     {
       "id": "road-label",
       "type": "symbol",
-      "source": "ward",
+      "source": "area",
       "source-layer": "roads",
       "minzoom": 15,
       "layout": {
         "symbol-placement": "line",
-        "text-field": ["get", "label"],
-        "text-font": ["Noto Sans Regular"],
+        "text-field": [
+          "get",
+          "label"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
         "text-size": 11,
         "text-max-angle": 30
       },
-      "paint": { "text-color": "#4a4740", "text-halo-color": "#ffffff", "text-halo-width": 1.2 }
+      "paint": {
+        "text-color": "#4a4740",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.2
+      }
     },
     {
       "id": "poi",
       "type": "circle",
-      "source": "ward",
+      "source": "area",
       "source-layer": "pois",
       "minzoom": 14,
       "paint": {
         "circle-radius": 4,
-        "circle-color": ["match", ["get", "class"], "hospital", "#6f42b8", "police", "#2c5aa0", "fire_station", "#2f7f7a", "#7f8c8d"],
+        "circle-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          "hospital",
+          "#6f42b8",
+          "police",
+          "#2c5aa0",
+          "fire_station",
+          "#2f7f7a",
+          "#7f8c8d"
+        ],
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 1.5
       }
@@ -103,32 +241,65 @@
     {
       "id": "poi-label",
       "type": "symbol",
-      "source": "ward",
+      "source": "area",
       "source-layer": "pois",
       "minzoom": 15,
       "layout": {
-        "text-field": ["get", "label"],
-        "text-font": ["Noto Sans Regular"],
+        "text-field": [
+          "get",
+          "label"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
         "text-size": 11,
-        "text-offset": [0, 0.9],
+        "text-offset": [
+          0,
+          0.9
+        ],
         "text-anchor": "top",
         "text-max-width": 8
       },
-      "paint": { "text-color": "#333", "text-halo-color": "#ffffff", "text-halo-width": 1.2 }
+      "paint": {
+        "text-color": "#333",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.2
+      }
     },
     {
       "id": "place-label",
       "type": "symbol",
-      "source": "ward",
+      "source": "area",
       "source-layer": "places",
       "layout": {
-        "text-field": ["get", "label"],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 13, 12, 16, 15],
+        "text-field": [
+          "get",
+          "label"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          12,
+          16,
+          15
+        ],
         "text-transform": "uppercase",
         "text-letter-spacing": 0.1
       },
-      "paint": { "text-color": "#6b6760", "text-halo-color": "#f3f1ec", "text-halo-width": 1.5 }
+      "paint": {
+        "text-color": "#6b6760",
+        "text-halo-color": "#f3f1ec",
+        "text-halo-width": 1.5
+      }
     }
   ]
 }

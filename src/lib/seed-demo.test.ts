@@ -6,7 +6,7 @@ import { closeDb, getDb } from "./db";
 import { parseGraph } from "./graph";
 import { isSimulated, SIMULATED_PREFIX } from "./simulated";
 import { isUuid, validateReport } from "./validate";
-import { WARD, isInsideBbox } from "./ward";
+import { areaById, isInsideBbox } from "./areas";
 import { POST as postReport } from "../app/api/report/route";
 
 // T20: scripts/seed-demo.mjs posts simulated SOS and hazard reports through the real API.
@@ -14,12 +14,13 @@ import { POST as postReport } from "../app/api/report/route";
 // locate beacon (verifying is a signed-in coordinator's action, invariant 9), and so were the tests of that step.
 
 const root = path.resolve(import.meta.dirname, "../..");
-const graphJson = JSON.parse(fs.readFileSync(path.join(root, "public/graph.json"), "utf8"));
+const graphJson = JSON.parse(fs.readFileSync(path.join(root, "public/map/areas/old-dhaka/graph.json"), "utf8"));
+const AREA = areaById("old-dhaka")!; // S8a: the main demo area
 const graph = parseGraph(graphJson);
 const BASE = new Date("2026-11-20T09:00:00.000Z");
 
 describe("buildSeed", () => {
-  const seed = buildSeed({ graph: graphJson, ward: WARD, seed: 1, now: BASE });
+  const seed = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
   it("makes a mix of SOS and hazard reports", () => {
     const sos = seed.reports.filter((r: { kind: string }) => r.kind === "sos");
     const haz = seed.reports.filter((r: { kind: string }) => r.kind === "hazard");
@@ -36,17 +37,17 @@ describe("buildSeed", () => {
     expect(SCRIPT_PREFIX).toBe(SIMULATED_PREFIX);
     for (const r of seed.reports) expect(isSimulated(r.note)).toBe(true);
   });
-  it("all positions are inside the ward, ids are unique lowercase UUIDs", () => {
+  it("all positions are inside the area, ids are unique lowercase UUIDs", () => {
     const ids = new Set<string>();
     for (const r of seed.reports) {
-      expect(isInsideBbox(r.lat, r.lon, WARD.bbox)).toBe(true);
+      expect(isInsideBbox(r.lat, r.lon, AREA.bbox)).toBe(true);
       expect(isUuid(r.id)).toBe(true);
       expect(isUuid(r.device_id)).toBe(true);
       ids.add(r.id);
     }
     expect(ids.size).toBe(seed.reports.length);
   });
-  it("hazards sit on real edges of the ward graph, and never carry profile fields", () => {
+  it("hazards sit on real edges of the area graph, and never carry profile fields", () => {
     const edges = new Set(graph.edges.map((e) => e.id));
     for (const r of seed.reports.filter((x: { kind: string }) => x.kind === "hazard")) {
       expect(edges.has(r.edge_id as string)).toBe(true);
@@ -59,9 +60,9 @@ describe("buildSeed", () => {
     expect(seed.reports.some((r: { name?: string }) => r.name)).toBe(true);
   });
   it("is deterministic: same seed and time, same reports; another seed, different ones", () => {
-    const again = buildSeed({ graph: graphJson, ward: WARD, seed: 1, now: BASE });
+    const again = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
     expect(again.reports).toEqual(seed.reports);
-    const other = buildSeed({ graph: graphJson, ward: WARD, seed: 2, now: BASE });
+    const other = buildSeed({ graph: graphJson, area: AREA, seed: 2, now: BASE });
     expect(other.reports.map((r: { id: string }) => r.id)).not.toEqual(seed.reports.map((r: { id: string }) => r.id));
   });
   it("created_at is never in the future of the base time", () => {
@@ -86,7 +87,7 @@ const route = async (url: string, init: RequestInit = {}) => {
 describe("runSeed against the real handlers", () => {
   beforeEach(() => { calls.length = 0; closeDb(); });
   afterEach(() => { closeDb(); vi.unstubAllEnvs(); });
-  const seed = buildSeed({ graph: graphJson, ward: WARD, seed: 1, now: BASE });
+  const seed = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
   const count = () => (getDb().prepare("select count(*) c from reports").get() as { c: number }).c;
 
   it("posts everything: all 200, all stored, every row labelled", async () => {

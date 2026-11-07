@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mapBuildDate, parseMapBuild } from "./map-build";
 import { UI_KEYS } from "./strings";
-import build from "../../public/map/build.json";
+import build from "../../public/map/areas/old-dhaka/build.json";
 
 describe("map build info (T05)", () => {
   it("formats the build date as YYYY-MM-DD from built_at", () => {

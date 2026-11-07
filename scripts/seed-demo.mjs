@@ -36,9 +36,9 @@ const HAZARD_TYPES = ["blocked", "flood", "fire"];
 const BLOOD = ["A+", "B+", "O+", "AB+", "O-", "unknown"];
 
 /** Builds the reports. Pure and deterministic for (graph, seed, now). */
-export function buildSeed({ graph, ward, seed = 1, now = new Date() }) {
+export function buildSeed({ graph, area, seed = 1, now = new Date() }) {
   const rnd = mulberry32(seed * 7919 + 17);
-  const { west, south, east, north } = ward.bbox;
+  const { west, south, east, north } = area.bbox;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const nodes = graph.nodes; // [id, lat, lon]
   const edges = graph.edges.filter((e) => e.len_m >= 30);
@@ -138,10 +138,12 @@ async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const gateway = opt("--gateway", "http://localhost:3000");
   const seedNo = Number(opt("--seed", "1"));
-  const graph = JSON.parse(fs.readFileSync(path.join(root, "public/graph.json"), "utf8"));
-  const ward = JSON.parse(fs.readFileSync(path.join(root, "data/ward.json"), "utf8"));
-  const seed = buildSeed({ graph, ward, seed: seedNo, now: new Date() });
-  console.log(`Seeding ${gateway}: ${seed.reports.length} simulated reports`);
+  // S8a: any area; Old Dhaka (the main demo area) by default.
+  const areaId = opt("--area", "old-dhaka");
+  const graph = JSON.parse(fs.readFileSync(path.join(root, `public/map/areas/${areaId}/graph.json`), "utf8"));
+  const area = JSON.parse(fs.readFileSync(path.join(root, `data/areas/${areaId}.json`), "utf8"));
+  const seed = buildSeed({ graph, area, seed: seedNo, now: new Date() });
+  console.log(`Seeding ${gateway}: ${seed.reports.length} simulated reports in ${area.name}`);
   const out = await runSeed({ gateway, seed, assess: args.includes("--assess") });
   console.log(`posted ${out.posted}, failed ${out.failed}`);
   for (const e of out.errors) console.log("  " + e);

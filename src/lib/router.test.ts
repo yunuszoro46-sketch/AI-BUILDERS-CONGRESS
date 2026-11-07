@@ -231,8 +231,8 @@ describe("what changed after a sync", () => {
   });
 });
 
-describe("on the real ward graph", () => {
-  const real = parseGraph(JSON.parse(fs.readFileSync(path.join(root, "public/graph.json"), "utf8")));
+describe("on a real area graph (Old Dhaka, the main demo area)", () => {
+  const real = parseGraph(JSON.parse(fs.readFileSync(path.join(root, "public/map/areas/old-dhaka/graph.json"), "utf8")));
   it("routes between two far nodes quickly, and a confirmed edge on that path changes it", () => {
     const ids = [...real.nodes.keys()];
     const from = ids[0];

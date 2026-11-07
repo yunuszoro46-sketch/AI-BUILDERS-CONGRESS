@@ -15,7 +15,7 @@ uses QuakeShield.
 > Tickets S4–S11: top block of [docs/TASKS.md](docs/TASKS.md). Vocabulary: [GLOSSARY.md](GLOSSARY.md). Decisions: [docs/adr/](docs/adr/).
 > Sections 4–7 below still describe what is **built today** (plan v6 work); the slice changes them ticket by ticket.
 
-*Last updated: 7 Nov 2026, Plan v9 recorded (two submissions, Old Dhaka, any area, S8a/S8b); code as of S7.1. Update this file in the same commit as any task that changes what is done or what is next.*
+*Last updated: 7 Nov 2026, after S8a (any area: Old Dhaka main, Shyamoli second, `npm run area`). Update this file in the same commit as any task that changes what is done or what is next.*
 
 ## Contents
 
@@ -35,8 +35,8 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Product Direction v2 + Plan v9** (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S8a** any area: `data/areas/<id>.json`, an area switcher on `/ops`, Old Dhaka (main) and Shyamoli (second); then S8 on Old Dhaka. S1–S7.1 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
-| Automated checks | `npm run check` is green: type check, lint (0 warnings), **66 test files, 1174 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
+| Next task | **S8** on Old Dhaka: first the "in response after all missions aborted" fix, then the map-first operations board. S8a (any area) is built. S1–S8a are built and waiting for browser confirmation. S1–S7.1 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
+| Automated checks | `npm run check` is green: type check, lint (0 warnings), **66 test files, 1193 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
 | Deadlines | **Preliminary** submission **Fri 20 Nov 2026, 23:59 BST** (written sections + working prototype link). **Final** submission **Thu 24 Dec 2026, 24:00 BST** (demo link, repo, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance). Feature freeze **Sun 20 Dec 18:00**. Congress Day **Sat 26 Dec 2026** (live 3-minute pitch). |
@@ -79,6 +79,7 @@ npm run build && npm start                     # open http://localhost:3000  (re
 node scripts/seed-demo.mjs --assess            # optional: 14 SIMULATED reports, each assessed by the mock (no verifier actions)
 npm run eval                                   # run the 30-report evaluation set through the active provider -> docs/eval.md
 npm run users                                  # demo accounts (set SEED_COORDINATOR_PASSWORD and SEED_RESPONDER_PASSWORD in .env.local); sign in at /login
+npm run area -- old-dhaka                      # rebuild one area's map pack + street graph (add --fetch to download its box from OSM first)
 ```
 
 - **Browser checks** always run against `npm run build && npm start`, never `npm run dev`.
@@ -118,7 +119,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 - **Saving a report:** saved once, with its UUID as the idempotency key; a repeat returns the original receipt byte for byte. Tested with concurrent POSTs and two real OS processes on one SQLite file, including `kill -9` mid-write.
 - **Database:** SQLite in WAL mode, `synchronous = FULL`; each change and its history row in one transaction; history tables append-only, enforced by the database.
 - **Errors:** 400 with a reason for bad input; 503 (never 500) for storage trouble; outages and our own bugs logged separately; `X-Request-Id` on every `/api` response.
-- **Hazard reports** must name a real street of the ward graph (`public/graph.json`).
+- **Hazard reports** must name a real street of an area graph (`public/map/areas/<id>/graph.json`).
 - **Phone queue:** `/report` saves to IndexedDB (`queue.ts`) and the sync loop (`sync.ts`) delivers to `POST /api/report`; states change only through the locked `state.ts`.
 - **Deferred, owner to decide** ([cleanup record](docs/CLEANUP-2026-11-04.md)): the walking router (`router.ts`) and facilities data.
 
@@ -145,7 +146,7 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 | S6 | Missions with simulated teams, `/field` | **built** 4 Nov, awaiting confirmation |
 | S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | **built** 4 Nov, awaiting confirmation |
 | S7.1 | Remove a received report from the phone, queue cleanup, start-up race fixed | **built** 4 Nov, awaiting confirmation |
-| S8a | Any area: `data/areas/<id>.json`, one build per area, area switcher on `/ops`; Old Dhaka (main) and Shyamoli (second) | Sat 7 – Mon 9 Nov |
+| S8a | Any area: `data/areas/<id>.json`, one build per area, area switcher on `/ops`; Old Dhaka (main) and Shyamoli (second) | **built** 7 Nov, awaiting confirmation |
 | S8 | First the "in response after all missions aborted" fix; then the dark ops map on Old Dhaka: Buriganga, Bangla + English landmarks, incidents by priority, teams, 250 m grid of possibly trapped, estimated lane access, ghats, opening zoom, AI "Do this next" | Tue 10 – Fri 13 Nov |
 | S8b | Citizen sees the team (team, distance, ETA as estimates; Signal button; how the mission ended). Invariant 7 amended 7 Nov | Sat 14 – Sun 15 Nov |
 | S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples, a "before" risk layer per grid cell | Mon 16 – Wed 18 Nov |
@@ -187,7 +188,7 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 | No photos | Not in the slice; a bounded upload endpoint is on the platform list. |
 | Login backoff is per username | Route handlers cannot see the client address; set `TRUST_PROXY=1` only behind a real proxy. |
 | Nothing tested on a real phone | All checks ran in headless Chromium against the production build; network failures were simulated. |
-| The built map is still only the Shyamoli box | S8a adds Old Dhaka as the main area and keeps Shyamoli as the second. Neither is an official ward; facility facts still need a person to verify them. |
+| Two area maps: Old Dhaka (main) and Shyamoli (second) | Neighbourhood boxes, not official wards. `/report` shows Old Dhaka only (a device location works anywhere). The facilities list covers Shyamoli only and still needs a person to verify it. |
 
 ## 7. Pages and API
 
@@ -258,7 +259,7 @@ src/lib/db.ts          SQLite, schema 7                                src/lib/r
 src/lib/incidents.ts   incidents, links                                src/lib/strings.ts all UI text (en, bn)
 src/lib/quakes.ts, quake-feed.ts, quake-stats.ts, quake-view.ts         earthquake feed, stats, labels
 src/lib/report-view.ts helpers for /report                              src/lib/state.ts   delivery states (locked)
-public/map/            ward PMTiles, style, local fonts, world outline   public/graph.json  ward walking graph
+public/map/            style, local fonts, world outline; areas/<id>/ map pack + street graph (S8a)
 data/                  map/graph/world build scripts and sources         scripts/seed-demo.mjs  simulated reports
 design-system/quakeshield/  design rules and tokens                     docs/              plan, tasks, decisions, logs
 ```

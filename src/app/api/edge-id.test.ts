@@ -12,7 +12,7 @@ import { GET as getReady } from "./ready/route";
 import { signedIn } from "./__helpers__/session";
 import { GET as getHazards } from "./ops/hazards/route";
 
-// R12: a hazard's edge_id must be the canonical "min-max-key" id of an edge that exists in public/graph.json.
+// R12: a hazard's edge_id must be the canonical "min-max-key" id of an edge that exists in an area graph (S8a).
 // The wire format and the error shape ({error: "invalid_report", reason}) are unchanged.
 
 const base = {
@@ -176,7 +176,7 @@ describe("the graph file is re-read when it changes (a rebuilt graph.json needs 
     vi.stubEnv("GRAPH_PATH", file);
     expect(isKnownEdge("1-2-0")).toBe(true);
     fs.rmSync(file);
-    expect(() => isKnownEdge("1-2-0")).toThrow(/ward graph/);
+    expect(() => isKnownEdge("1-2-0")).toThrow(/area graph/);
   });
 });
 

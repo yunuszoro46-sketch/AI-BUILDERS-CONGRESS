@@ -1,4 +1,4 @@
-// T05: when the map pack was built, read from /map/build.json (written by `npm run map`).
+// T05: when the map pack was built, read from /map/areas/<id>/build.json (written by `npm run area`; S8a).
 export type MapBuild = { built_at: string };
 
 export function parseMapBuild(x: unknown): MapBuild | null {

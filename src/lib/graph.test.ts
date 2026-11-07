@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { edgeId, GraphError, parseGraph } from "./graph";
-import { WARD, isInsideBbox } from "./ward";
+import { AREAS, isInsideBbox } from "./areas";
 
 // T09: the routing graph format, the 20-node fixture with hand-computed answers, and the built graph.json.
 
@@ -77,21 +77,22 @@ describe("graph20 hand-computed paths", () => {
   }
 });
 
-describe("public/graph.json (built by npm run graph)", () => {
-  const file = path.join(root, "public/graph.json");
+// S8a: one graph per area, each checked the same way.
+describe.each(AREAS.map((a) => [a.id, a] as const))("public/map/areas/%s/graph.json (built by npm run area)", (id, area) => {
+  const file = path.join(root, `public/map/areas/${id}/graph.json`);
   const exists = fs.existsSync(file);
   it("exists", () => expect(exists).toBe(true));
   if (!exists) return;
-  const raw = read("public/graph.json");
+  const raw = read(`public/map/areas/${id}/graph.json`);
   const g = parseGraph(raw);
-  it("counts are sane for the ward", () => {
+  it("counts are sane for the area", () => {
     expect(g.nodes.size).toBeGreaterThan(300);
     expect(g.nodes.size).toBeLessThan(3000);
     expect(g.edges.length).toBeGreaterThan(400);
     expect(g.edges.length).toBeLessThan(6000);
   });
-  it("every node is inside the ward box", () => {
-    for (const [, n] of g.nodes) expect(isInsideBbox(n.lat, n.lon, WARD.bbox)).toBe(true);
+  it("every node is inside the area box", () => {
+    for (const [, n] of g.nodes) expect(isInsideBbox(n.lat, n.lon, area.bbox)).toBe(true);
   });
   it("is one connected component (a route can exist between any two nodes)", () => {
     const adj = new Map<number, number[]>();
@@ -105,9 +106,9 @@ describe("public/graph.json (built by npm run graph)", () => {
     while (stack.length) for (const m of adj.get(stack.pop()!) ?? []) if (!seen.has(m)) { seen.add(m); stack.push(m); }
     expect(seen.size).toBe(g.nodes.size);
   });
-  it("records which ward and which OSM extract it came from", () => {
-    expect(raw.ward).toBe(WARD.id);
-    expect(raw.osm_extract_timestamp).toBe(read("public/map/build.json").osm_extract_timestamp);
+  it("records which area and which OSM extract it came from", () => {
+    expect(raw.area).toBe(id);
+    expect(raw.osm_extract_timestamp).toBe(read(`public/map/areas/${id}/build.json`).osm_extract_timestamp);
   });
   it("loads and parses in under 1 second", () => {
     const t = performance.now();
