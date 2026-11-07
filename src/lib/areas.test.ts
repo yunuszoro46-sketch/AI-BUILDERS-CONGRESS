@@ -84,6 +84,8 @@ describe("Old Dhaka holds the places the owner named (checked on OSM, 7 Nov 2026
     ["Chawkbazar", 23.7153, 90.3954],
     ["Babu Bazar bridge (Buriganga 2nd bridge)", 23.7107, 90.4027],
     ["Badamtali Ghat", 23.7086, 90.4037],
+    ["Ahsan Manzil (owner, 7 Nov: box widened east)", 23.7086, 90.4062],
+    ["Sadarghat river terminal", 23.7058, 90.4093],
   ])("%s is inside", (_name, lat, lon) => {
     expect(isInsideBbox(lat, lon, b)).toBe(true);
   });

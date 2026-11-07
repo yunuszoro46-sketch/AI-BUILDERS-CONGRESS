@@ -44,7 +44,8 @@ EOF
 
 if [ "${2:-}" = "--fetch" ]; then
   echo "build-area: fetching the box from the Overpass API"
-  curl -sf -A "QuakeShield map build (data/build-area.sh)" -o "$TMP/fetched.osm" "https://overpass-api.de/api/map?bbox=$W,$S,$E,$N"
+  curl -sf -A "QuakeShield map build (data/build-area.sh)" -o "$TMP/fetched.osm" "https://overpass-api.de/api/map?bbox=$W,$S,$E,$N" \
+    || { echo "build-area: the Overpass download failed (the service may be busy); nothing changed, try again in a minute" >&2; exit 3; }
   osmium extract --overwrite -b "$W,$S,$E,$N" -s complete_ways "$TMP/fetched.osm" -o "$PBF"
   set_timestamp "$(python3 -c 'import re,sys;print(re.search(r"osm_base=\"([^\"]+)\"",open(sys.argv[1]).read(4096)).group(1))' "$TMP/fetched.osm")"
 elif [ -n "${2:-}" ]; then
