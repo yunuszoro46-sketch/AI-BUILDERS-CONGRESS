@@ -22,6 +22,10 @@ describe("package.json scripts", () => {
     expect(pkg.scripts.users).toBe("node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/seed-users.ts");
   });
 
+  it("demo:reset keeps the old demo database and starts a fresh, seeded one (S8)", () => {
+    expect(pkg.scripts["demo:reset"]).toBe("node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/demo-reset.ts");
+  });
+
   it("eval runs the frozen evaluation set through the active provider (S5)", () => {
     expect(pkg.scripts.eval).toBe("node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/eval.ts");
   });

@@ -40,10 +40,10 @@ const BLOOD = ["A+", "B+", "O+", "AB+", "O-", "unknown"];
 // (7 Nov 2026); one old building on Shakhari Bazar Road has four reports from three phones that disagree on how many
 // people are inside. Notes are Bangla, English and Banglish, as people write them. The full scenario is S10.
 const OLD_DHAKA = [
-  { at: [23.70998, 90.4087], dev: 0, ago: 41, people: "6+", situation: "trapped", note: "old 4-storey building collapsed on Shakhari Bazar Road, many people inside" },
+  { at: [23.70998, 90.4087], dev: 0, ago: 41, people: "6+", situation: "trapped", note: "old 4-storey building collapsed on Shakhari Bazar Road, many people trapped inside" },
   { at: [23.70998, 90.4087], dev: 1, ago: 38, people: "1", situation: "trapped", note: "শাঁখারী বাজারে পুরনো বিল্ডিং ভেঙে পড়েছে, একজন আটকা মনে হয়" },
-  { at: [23.70998, 90.4087], dev: 2, ago: 35, people: "6+", situation: "trapped", note: "Shakhari bazar e building venge porse, onek manush bhitore atka" },
-  { at: [23.70998, 90.4087], dev: 1, ago: 22, situation: "trapped", note: "dust and screaming near the collapsed building, not sure how many" },
+  { at: [23.70998, 90.4087], dev: 2, ago: 35, people: "6+", situation: "trapped", note: "Shakhari bazar e building venge porse, onek manush bhitore trapped" },
+  { at: [23.70998, 90.4087], dev: 1, ago: 22, situation: "trapped", note: "dust and screaming near the collapsed building, people trapped, not sure how many" },
   { at: [23.71398, 90.39854], dev: 3, ago: 30, people: "2-5", situation: "injured", note: "মিটফোর্ড রোডে দেয়াল পড়ে দুইজন আহত" },
   { at: [23.71144, 90.40387], dev: 4, ago: 18, situation: "fire", note: "smoke from a cloth market on Islampur Road" },
   { at: [23.72096, 90.38877], dev: 5, ago: 26, situation: "other", note: "Lalbagh fort er pashe gali te ekta bari helano, manush ache kina jani na" },

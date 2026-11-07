@@ -79,6 +79,7 @@ npm run build && npm start                     # open http://localhost:3000  (re
 node scripts/seed-demo.mjs --assess            # optional: 14 SIMULATED reports, each assessed by the mock (no verifier actions)
 npm run eval                                   # run the 30-report evaluation set through the active provider -> docs/eval.md
 npm run users                                  # demo accounts (set SEED_COORDINATOR_PASSWORD and SEED_RESPONDER_PASSWORD in .env.local); sign in at /login
+npm run demo:reset                             # stop the server first: keeps the old demo database, starts a fresh one with the users and the Old Dhaka seed
 npm run area -- old-dhaka                      # rebuild one area's map pack + street graph (add --fetch to download its box from OSM first)
 ```
 

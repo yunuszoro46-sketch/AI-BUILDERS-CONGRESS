@@ -8,6 +8,8 @@ import { isSimulated, SIMULATED_PREFIX } from "./simulated";
 import { isUuid, validateReport } from "./validate";
 import { areaById, distanceM, isInsideBbox } from "./areas";
 import { POST as postReport } from "../app/api/report/route";
+import { POST as postSubmit } from "../app/api/submit/route";
+import { setAfterRunnerForTests } from "./after-response";
 
 // T20: scripts/seed-demo.mjs posts simulated SOS and hazard reports through the real API.
 // S3: it only reports. Its PIN-driven acknowledge/confirm/clear/locate step was retired with the verifier PIN and the
@@ -155,5 +157,42 @@ describe("runSeed against the real handlers", () => {
     expect(out.posted).toBe(0);
     expect(out.failed).toBe(seed.reports.length);
     expect(out.errors).toHaveLength(seed.reports.length);
+  });
+});
+
+// S8 (owner, 7 Nov): with --assess, the AI (mock) suggests linking the Shakhari Bazar building's reports, so a coordinator
+// can join them in /ops with one click per suggestion. Nothing is linked automatically.
+describe("the seeded building gets AI link suggestions (Old Dhaka, --assess)", () => {
+  let tasks: (() => Promise<unknown>)[] = [];
+  let restore: () => void;
+  beforeEach(() => {
+    vi.stubEnv("AI_PROVIDER", "mock");
+    closeDb();
+    tasks = [];
+    restore = setAfterRunnerForTests((task) => { tasks.push(task); });
+  });
+  afterEach(() => { restore(); closeDb(); vi.unstubAllEnvs(); });
+  const both = async (url: string, init: RequestInit = {}) => {
+    const u = new URL(url);
+    const request = new Request(url, { ...init, headers: new Headers(init.headers) });
+    const res = u.pathname === "/api/submit" ? await postSubmit(request) : await postReport(request);
+    while (tasks.length) { const t = tasks; tasks = []; for (const task of t) await task(); } // as after() does, in order
+    return res;
+  };
+
+  it("the building's reports are joined by pending link suggestions into one group; none is linked yet", async () => {
+    const seed = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
+    await runSeed({ fetch: both, gateway: "http://gw.test", seed, assess: true });
+    const building = (seed.reports as { id: string; note: string }[]).filter((r) => /Shakhari|শাঁখারী|collapsed building/i.test(r.note)).map((r) => r.id);
+    expect(building).toHaveLength(4);
+    const links = getDb().prepare("select report_id, target_report_id, decision from suggestions where kind = 'link'").all() as { report_id: string; target_report_id: string; decision: string | null }[];
+    // union the suggested links; all four reports must end up in one group
+    const parent = new Map(building.map((id) => [id, id]));
+    const find = (x: string): string => (parent.get(x) === x ? x : find(parent.get(x)!));
+    for (const l of links) if (parent.has(l.report_id) && parent.has(l.target_report_id)) parent.set(find(l.report_id), find(l.target_report_id));
+    expect(new Set(building.map(find)).size).toBe(1);
+    expect(links.every((l) => l.decision === null)).toBe(true);
+    const incidents = new Set(building.map((id) => (getDb().prepare("select incident_id from report_links where report_id = ?").get(id) as { incident_id: string }).incident_id));
+    expect(incidents.size).toBe(4); // not linked automatically
   });
 });
