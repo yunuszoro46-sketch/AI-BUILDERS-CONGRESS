@@ -11,7 +11,8 @@ Invariants 11 and 12 are drafted and wait for owner approval before they go into
 
 Before the preliminary:
 - [x] **S8b** Citizen sees the team (7–9 Nov). Built and approved by the owner 7 Nov.
-- [ ] **S9a-0 Grid export** (first; a teammate is waiting): `npm run grid:export -- <area>` → `data/areas/<id>.cells.geojson`, cell ids exactly as `grid.ts`. Spec: `docs/specs/S9a-flood.md` step 0.
+- [x] **S9a-0 Grid export** (first; a teammate is waiting): `npm run grid:export -- <area>` → `data/areas/<id>.cells.geojson`, cell ids exactly as `grid.ts`. Spec: `docs/specs/S9a-flood.md` step 0.
+  **Built 7 Nov.** Old Dhaka 96 cells, Shyamoli 49. Each feature: `id` (`r<row>c<col>`, row 0 south, col 0 west), `row`, `col`, `centre_lat`, `centre_lon`, a [lon, lat] polygon. The last row and column can overhang the area box (grid.ts rounds up); the app counts only points inside the box. A test fails if the committed files drift from `grid.ts`.
 - [ ] **R1** Rename to Rokkha (রক্ষা): app title, visible strings (English and Bangla), README, docs headings. Repo name, code identifiers and data-testids stay (10 Nov).
 - [ ] **S9a-1** Flood forecast per cell 24/48/72 h (Open-Meteo GFS + GloFAS), reasons, report boost, REPLAY; baseline rule until the model lands. Spec: `docs/specs/S9a-flood.md` part 1 (10–13 Nov).
 - [ ] **K1** City risk view: exposure counts per cell from OSM; never people, casualties or money (14 Nov).

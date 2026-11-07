@@ -10,6 +10,7 @@
     "test": "vitest run",
     "check": "tsc --noEmit && npm run lint && npm test && npm run build",
     "area": "bash data/build-area.sh",
+    "grid:export": "node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/grid-export.ts",
     "users": "node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/seed-users.ts",
     "demo:reset": "node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/demo-reset.ts",
     "eval": "node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/eval.ts"
