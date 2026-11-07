@@ -14,7 +14,8 @@
     "grid:export": "node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/grid-export.ts",
     "users": "node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/seed-users.ts",
     "demo:reset": "node --env-file=.env.local --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/demo-reset.ts",
-    "eval": "node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/eval.ts"
+    "eval": "node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/eval.ts",
+    "flood:observed": "node --experimental-transform-types --no-warnings --import ./src/lib/__fixtures__/ts-register.mjs scripts/flood-observed.ts"
   },
   "dependencies": {
     "@serwist/next": "9.5.13",

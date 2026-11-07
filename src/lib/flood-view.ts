@@ -18,7 +18,7 @@ export function floodFeatures(grid: Grid, board: FloodBoard, h: Horizon) {
     features: grid.cells.flatMap((c) => {
       const r = board.cells[c.id]?.[h];
       if (!r) return [];
-      const text = `${t("fl_cell", { level: t(`fl_level_${r.level}`), h })}: ${r.reasons.map((x) => t(x.key, x.vars)).join(" · ")}`;
+      const text = `${t(board.mode === "observed" ? "fl_cell_obs" : "fl_cell", { level: t(`fl_level_${r.level}`), h })}: ${r.reasons.map((x) => t(x.key, x.vars)).join(" · ")}`;
       return [{
         type: "Feature" as const,
         properties: { id: c.id, level: r.level, color: FLOOD_COLORS[r.level], text },
@@ -30,9 +30,10 @@ export function floodFeatures(grid: Grid, board: FloodBoard, h: Horizon) {
 
 export function floodSourceLine(b: FloodBoard, nowMs: number): string {
   const source = b.source.river ? `${b.source.rain.replace(" via Open-Meteo", "")} + GloFAS via Open-Meteo` : b.source.rain;
-  if (b.mode === "replay" && b.source.made_at) {
+  if ((b.mode === "replay" || b.mode === "observed") && b.source.made_at) {
     const d = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric" }).format(new Date(b.source.made_at));
-    return t("fl_source_replay", { source, issued: `${d} ${hhmmDhaka(b.source.made_at)}` });
+    const when = `${d} ${hhmmDhaka(b.source.made_at)}`;
+    return b.mode === "observed" ? t("fl_source_observed", { source, from: when }) : t("fl_source_replay", { source, issued: when });
   }
   const made = (b.source.made_at && hhmmDhaka(b.source.made_at)) || t("fl_made_unknown");
   const line = t("fl_source", { source, made, age: ageText(b.source.fetched_at, nowMs) });

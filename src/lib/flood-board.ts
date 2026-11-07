@@ -28,11 +28,15 @@ const FEATURES: Record<string, Record<string, CellFeatures>> = { feni: feniFeatu
 type ReplayDoc = typeof odReplay;
 export const REPLAYS: Record<string, ReplayDoc> = { feni: feniReplay, "old-dhaka": odReplay };
 
+// live: the latest forecast; replay: a saved past forecast; observed (F1.5): the rain that fell in that replay's 72 h.
+export type FloodMode = "live" | "replay" | "observed";
+export const FLOOD_MODES: readonly FloodMode[] = ["live", "replay", "observed"];
+
 export type FloodBoard = {
   area: string;
-  mode: "live" | "replay";
+  mode: FloodMode;
   version: string;
-  label: Line; // "Latest forecast" or "REPLAY: forecast of <date>"
+  label: Line; // "Latest forecast", "REPLAY: forecast of <date>" or "RAIN THAT FELL: <dates>"
   start: string; // the windows start here
   source: { rain: string; river: string | null; made_at: string | null; fetched_at: string; stale: boolean };
   rain: Record<Horizon, RainWindow>;
@@ -58,7 +62,7 @@ function readModel(areaId: string): unknown {
 const dhakaLabel = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)).replace(/ at /, ", ");
 
-export async function floodBoard(db: Database.Database, actor: Actor, area: Area, mode: "live" | "replay", deps: Deps = {}): Promise<FloodBoard | { error: "forecast_unavailable" | "no_replay" }> {
+export async function floodBoard(db: Database.Database, actor: Actor, area: Area, mode: FloodMode, deps: Deps = {}): Promise<FloodBoard | { error: "forecast_unavailable" | "no_replay" }> {
   if (!actor || actor.kind !== "coordinator") throw new IncidentError("forbidden", "only a coordinator sees the flood risk layer");
   const now = deps.now ?? new Date();
   const modelDoc = "modelDoc" in deps ? deps.modelDoc : readModel(area.id);
@@ -66,13 +70,16 @@ export async function floodBoard(db: Database.Database, actor: Actor, area: Area
   const grid = buildGrid(area.bbox);
 
   let start: string, label: Line, source: FloodBoard["source"], rain: Record<Horizon, RainWindow>, river: FloodBoard["river"];
-  if (mode === "replay") {
+  if (mode === "replay" || mode === "observed") {
     const r = REPLAYS[area.id];
     if (!r) return { error: "no_replay" };
-    const hourly = parseRainHourly(r.rain);
+    const hourly = parseRainHourly(mode === "observed" ? r.observed : r.rain);
     if (!hourly) return { error: "no_replay" };
     start = new Date(r.issued_at).toISOString();
-    label = { key: "fl_replay", vars: { date: `${dhakaLabel(r.issued_at)} Dhaka (${r.event})` } };
+    const end = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short" }).format(new Date(Date.parse(start) + 72 * 3_600_000));
+    label = mode === "observed"
+      ? { key: "fl_observed", vars: { from: dhakaLabel(r.issued_at), to: end, event: r.event } }
+      : { key: "fl_replay", vars: { date: `${dhakaLabel(r.issued_at)} Dhaka (${r.event})` } };
     rain = rainWindows(hourly, start);
     const daily = r.river && parseRiverDaily({ daily: r.river.daily });
     // The same rule as the live feed: a cell whose median flow is under RIVER_MIN_P50 is not the river.
@@ -81,7 +88,7 @@ export async function floodBoard(db: Database.Database, actor: Actor, area: Area
       : r.river.percentiles.p50 < RIVER_MIN_P50
         ? { usable: false, reason: "too_small", median: Math.round(r.river.percentiles.p50) }
         : { usable: true, cell: r.river.cell, note: area.river?.note ?? "", pct: r.river.percentiles, peak: riverWindows(daily, start), replay_note: true };
-    source = { rain: "GFS via Open-Meteo (Previous Runs)", river: river.usable ? "GloFAS via Open-Meteo" : null, made_at: start, fetched_at: r.fetched_at, stale: false };
+    source = { rain: mode === "observed" ? "ERA5 reanalysis via Open-Meteo" : "GFS via Open-Meteo (Previous Runs)", river: river.usable ? "GloFAS via Open-Meteo" : null, made_at: start, fetched_at: r.fetched_at, stale: false };
   } else {
     const f = await (deps.feed ?? floodFeed).get(area);
     if (!f.rain) return { error: "forecast_unavailable" };
@@ -109,7 +116,7 @@ export async function floodBoard(db: Database.Database, actor: Actor, area: Area
     cells[c.id] = Object.fromEntries(HORIZONS.map((h) => [h, cellRisk({
       rainMax24: rain[h].max24, rainMissing: rain[h].missing,
       river: river.usable ? river.peak[h] : null, riverPct: river.usable ? river.pct : null,
-      riverside, sus: s, reports: boost[c.id] ?? 0,
+      riverside, sus: s, reports: boost[c.id] ?? 0, rainKind: mode === "observed" ? "observed" : "forecast",
     })])) as Record<Horizon, CellRisk>;
   }
   return {

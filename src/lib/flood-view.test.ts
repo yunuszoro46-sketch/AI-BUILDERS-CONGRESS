@@ -30,6 +30,9 @@ describe("floodFeatures", () => {
     expect(first.properties.text).toBe("High flood risk, next 24 h: 128 mm of rain in 24 h (forecast) · 150 m from the river");
     expect(floodFeatures(grid, board(), 48).features[0].properties.level).toBe("low");
   });
+  it("F1.5: with the rain that fell, the text says so, not 'next 24 h'", () => {
+    expect(floodFeatures(grid, board({ mode: "observed" }), 24).features[0].properties.text).toMatch(/^High flood risk from the rain that fell in the first 24 h: /);
+  });
   it("colours: one cyan scale, darker to brighter; never the priority colours (red, orange, yellow) and no green", () => {
     const all = Object.values(FLOOD_COLORS);
     expect(new Set(all).size).toBe(4);
@@ -54,6 +57,10 @@ describe("floodSourceLine (invariant 11: source and time, always)", () => {
   it("REPLAY: when the replayed forecast was issued (date and Dhaka time), never an 'updated' age that reads as fresh", () => {
     const b = board({ mode: "replay", source: { rain: "GFS via Open-Meteo (Previous Runs)", river: "GloFAS via Open-Meteo", made_at: "2024-05-26T12:00:00.000Z", fetched_at: "2026-11-07T09:00:00.000Z", stale: false } });
     expect(floodSourceLine(b, now)).toBe("GFS (Previous Runs) + GloFAS via Open-Meteo, issued 26 May 2024 18:00 Dhaka time (REPLAY)");
+  });
+  it("F1.5 rain that fell: its source and the dates it covers, and that it is not a forecast", () => {
+    const b = board({ mode: "observed", source: { rain: "ERA5 reanalysis via Open-Meteo", river: null, made_at: "2024-08-19T12:00:00.000Z", fetched_at: "2026-11-07T09:00:00.000Z", stale: false } });
+    expect(floodSourceLine(b, now)).toBe("ERA5 reanalysis via Open-Meteo, rain that fell from 19 Aug 2024 18:00 Dhaka time for 72 h (not a forecast)");
   });
   it("rain only, run time unknown, and a stale copy are all said", () => {
     const b = board({ source: { rain: "GFS via Open-Meteo", river: null, made_at: null, fetched_at: "2026-07-01T08:20:00.000Z", stale: true } });

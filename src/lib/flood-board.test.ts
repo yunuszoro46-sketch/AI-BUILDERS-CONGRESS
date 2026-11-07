@@ -88,6 +88,25 @@ describe("REPLAY (Feni, F1: the GFS forecast issued 19 Aug 2024 18:00 Dhaka, bef
   });
 });
 
+describe("F1.5: rain that fell (ERA5 reanalysis), on the same map as the forecast at the time", () => {
+  const FENI = areaById("feni")!;
+  it("Feni: labelled with its dates and as not a forecast; 118 mm in the first 24 h (120 in the wettest 24 h of 72) makes every cell Moderate (the forecast had them all Low)", async () => {
+    const b = await floodBoard(getDb(), COORD, FENI, "observed", { feed: feed(dry), now: NOW, modelDoc: undefined });
+    if ("error" in b) throw new Error(b.error);
+    expect(b.mode).toBe("observed");
+    expect(uiText(b.label.key, "en", b.label.vars)).toBe("RAIN THAT FELL: 19 Aug 2024, 18:00 Dhaka to 22 Aug (ERA5 reanalysis, not a forecast; Eastern Bangladesh floods, Aug 2024)");
+    expect(b.source.rain).toBe("ERA5 reanalysis via Open-Meteo");
+    expect(Math.round(b.rain[72].total)).toBe(231);
+    expect(b.river).toEqual({ usable: false, reason: "too_small", median: 23 });
+    expect(new Set(Object.values(b.cells).map((c) => c[24].level))).toEqual(new Set(["moderate"]));
+    expect(Object.values(b.cells)[0][24].reasons[0]).toEqual({ key: "fl_r_rain_obs", vars: { mm: 118 } });
+    expect(Object.values(b.cells)[0][72].reasons[0]).toEqual({ key: "fl_r_rain_obs", vars: { mm: 120 } });
+  });
+  it("an area without a saved replay has nothing to compare", async () => {
+    expect(await floodBoard(getDb(), COORD, SH, "observed", { feed: feed(dry), now: NOW, modelDoc: undefined })).toEqual({ error: "no_replay" });
+  });
+});
+
 describe("who may see it", () => {
   it("only a coordinator (N1): a field responder or a citizen is refused", async () => {
     const field: Actor = { kind: "field_responder", userId: "u-f", username: "field.kestrel", organisation: "x", team: "t" };

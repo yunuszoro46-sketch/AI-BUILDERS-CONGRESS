@@ -46,6 +46,11 @@ describe("GET /api/ops/flood", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "no_replay" });
   });
+  it("F1.5: mode=observed gives the rain that fell for the saved replay", async () => {
+    const res = await get("?area=feni&mode=observed");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ area: "feni", mode: "observed", label: { key: "fl_observed" } });
+  });
   it("bad area or mode: 400", async () => {
     expect((await get("?area=mars&mode=live")).status).toBe(400);
     expect((await get("?area=old-dhaka&mode=tomorrow")).status).toBe(400);

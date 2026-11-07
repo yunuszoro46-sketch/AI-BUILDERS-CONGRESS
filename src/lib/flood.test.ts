@@ -1,3 +1,4 @@
+import { uiText } from "./strings";
 import { describe, expect, it } from "vitest";
 import {
   cellRisk, mentionsWater, parseRainHourly, parseRiverDaily, percentiles, rainPoints, rainWindows, reportBoost, riverPoints,
@@ -95,6 +96,13 @@ describe("cellRisk: one level per cell and window, with its top 3 reasons", () =
       { key: "fl_r_river_high", vars: { pct: 90 } },
       { key: "fl_r_river_near", vars: { m: 150 } },
     ]);
+  });
+  it("F1.5: with the rain that fell (ERA5) instead of a forecast, the same rule, and the reasons say 'fell (ERA5)', never 'forecast'", () => {
+    expect(cellRisk(base({ rainMax24: 120, rainKind: "observed" })).reasons[0]).toEqual({ key: "fl_r_rain_obs", vars: { mm: 120 } });
+    expect(cellRisk(base({ rainMax24: 3, rainKind: "observed" })).reasons[0]).toEqual({ key: "fl_r_little_rain_obs", vars: { mm: 3 } });
+    expect(cellRisk(base({ rainMax24: 120, rainKind: "observed" })).level).toBe(cellRisk(base({ rainMax24: 120 })).level);
+    expect(uiText("fl_r_rain_obs", "en", { mm: 120 })).toBe("120 mm of rain fell in 24 h (ERA5 reanalysis)");
+    expect(cellRisk(base({ rainMax24: 3, rainMissing: 2, rainKind: "observed" })).reasons).toContainEqual({ key: "fl_r_missing_obs", vars: { n: 2 } });
   });
   it("a Low cell still says why", () => {
     expect(cellRisk(base({ rainMax24: 3 })).reasons).toEqual([{ key: "fl_r_little_rain", vars: { mm: 3 } }]);

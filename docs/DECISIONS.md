@@ -4,6 +4,18 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — F1.5: the forecast missed Feni (engineer's finding; ADR 0006)
+
+- **Upstream check** (owner's item 1), GFS via the Open-Meteo Previous Runs API (https://open-meteo.com/en/docs/previous-runs-api), runs issued 19 Aug 00/12 UTC and 20 Aug 00/12 UTC 2024, rebuilt without hindsight (`replayRunDay`), unadjusted, 24 / 48 / 72 h:
+  - Belonia, on the Muhuri (23.2497 N, 91.4550 E, OSM node 2671615976): 28/35/41, **39/47/51**, 13/20/24, 5/8/12 mm.
+  - Sabroom, on the Feni River (23.0031 N, 91.7294 E, OSM node 245711451): 14/20/24, **10/19/22**, 6/15/18, 5/9/11 mm.
+  - Santirbazar, upper Muhuri (23.2807 N, 91.6289 E, OSM relation 19973123): 23/28/34, **10/21/22**, 7/17/18, 5/10/14 mm.
+  - Feni town, for comparison: 26/40/44, **36/45/47**, 19/25/27, 5/6/10 mm.
+  - Not extreme anywhere (the BMD "heavy" line is 44 mm in 24 h; no run reached it). So **no "upstream rain" reason was added**: it would not have fired.
+- **What fell** (ERA5, Open-Meteo Historical Weather API, https://open-meteo.com/en/docs/historical-weather-api, daily, Dhaka days 19–23 Aug): Belonia 75/117/36/46/19 (294 mm), Sabroom 46/34/46/38/16 (180 mm), Santirbazar 50/57/36/55/10 (208 mm), Feni 75/39/40/42/16 (212 mm). For the replay window at Feni (`models=era5`, the 25 km cell at 23.0 N 91.5 E): **118 / 182 / 231 mm** in 24 / 48 / 72 h.
+- **Compare mode on /ops** (owner's item 2): under REPLAY, "Forecast at the time" vs "Rain that fell (ERA5 reanalysis, not a forecast)", same map and rule (`mode=observed`; `npm run flood:observed -- <replay file>` adds the ERA5 rain to a saved replay without touching its forecast). Feni: forecast every cell Low; rain that fell every cell Moderate. Old Dhaka (Remal): ERA5 126 / 284 / 285 mm. Wording: the owner wrote "observed"; ERA5 is a reanalysis (a model estimate on a 25 km grid), so the screen says "ERA5 reanalysis" and "not a gauge reading".
+- **Honest limits:** ERA5 smooths local extremes, so the true local rain may have been higher. The flood in Feni also came down rivers from Tripura; no GloFAS cell near Feni carries them (F1). These are why M-B (a trained rain-to-flood model with upstream rain as a feature) and M2 (HAND extents) exist.
+
 ## 2026-11-07 — F1 approved; follow-ups (owner)
 
 - **F1 part 1 approved** by the owner, 7 Nov.

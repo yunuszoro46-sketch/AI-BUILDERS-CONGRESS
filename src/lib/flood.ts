@@ -117,6 +117,7 @@ export type CellInputs = {
   riverside: boolean;
   sus: CellSusceptibility;
   reports: number;
+  rainKind?: "forecast" | "observed"; // F1.5: rain that fell (ERA5), same rule, its own words
 };
 export type CellRisk = { level: Level; reasons: Line[] };
 
@@ -129,11 +130,12 @@ export function cellRisk(c: CellInputs): CellRisk {
   if (c.reports > 0) i = Math.min(3, i + 1);
   const reasons: Line[] = [];
   if (c.reports > 0) reasons.push(c.reports === 1 ? { key: "fl_r_report_1" } : { key: "fl_r_reports", vars: { n: c.reports } });
-  reasons.push(rain > 0 ? { key: "fl_r_rain", vars: { mm: Math.round(c.rainMax24) } } : { key: "fl_r_little_rain", vars: { mm: Math.round(c.rainMax24) } });
+  const obs = c.rainKind === "observed" ? "_obs" : "";
+  reasons.push({ key: `${rain > 0 ? "fl_r_rain" : "fl_r_little_rain"}${obs}`, vars: { mm: Math.round(c.rainMax24) } });
   if (river > 0) reasons.push({ key: "fl_r_river_high", vars: { pct: river === 2 ? 90 : 75 } });
   reasons.push(...c.sus.reasons);
   // Missing hours are always said: the level was set as if they were dry.
-  if (c.rainMissing > 0) return { level: LEVELS[i], reasons: [...reasons.slice(0, 2), { key: "fl_r_missing", vars: { n: c.rainMissing } }] };
+  if (c.rainMissing > 0) return { level: LEVELS[i], reasons: [...reasons.slice(0, 2), { key: `fl_r_missing${obs}`, vars: { n: c.rainMissing } }] };
   return { level: LEVELS[i], reasons: reasons.slice(0, 3) };
 }
 

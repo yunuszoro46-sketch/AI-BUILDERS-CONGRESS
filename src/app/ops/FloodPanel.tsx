@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { Area } from "@/lib/areas";
-import type { FloodBoard } from "@/lib/flood-board";
+import type { FloodBoard, FloodMode } from "@/lib/flood-board";
 import { HORIZONS, LEVELS, type Horizon } from "@/lib/flood";
 import { FLOOD_COLORS, floodFeatures, floodSourceLine } from "@/lib/flood-view";
 import type { Grid } from "@/lib/grid";
 import { uiText } from "@/lib/strings";
 
 // S9a part 1 (Plan v10; invariant 11): the controls and the key for the "Flood risk (forecast)" layer on /ops: latest
-// forecast or the saved REPLAY, the window (next 24/48/72 h), the source and its time, the river line, how
+// forecast or the saved REPLAY (F1.5: compared with the rain that fell, ERA5), the window (next 24/48/72 h), the source and its time, the river line, how
 // susceptibility was worked out, and the level key. Fetches GET /api/ops/flood only while the layer is on; the latest
 // forecast is asked again every 10 minutes (the server fetches Open-Meteo at most once an hour).
 
@@ -18,7 +18,7 @@ const REFRESH_MS = 10 * 60_000;
 type Failure = "forecast_unavailable" | "no_replay" | "load_failed";
 
 export default function FloodPanel({ area, grid, on, now, onFeatures }: { area: Area; grid: Grid; on: boolean; now: number; onFeatures: (fc: GeoJSON.FeatureCollection | null) => void }) {
-  const [mode, setMode] = useState<"live" | "replay">("live");
+  const [mode, setMode] = useState<FloodMode>("live");
   const [h, setH] = useState<Horizon>(24);
   const [board, setBoard] = useState<FloodBoard | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -55,8 +55,16 @@ export default function FloodPanel({ area, grid, on, now, onFeatures }: { area: 
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">{t("fl_mode_label")}</legend>
         <label className={radio}><input type="radio" name="flood-mode" checked={mode === "live"} onChange={() => setMode("live")} data-testid="flood-mode-live" />{t("fl_mode_live")}</label>
-        <label className={radio}><input type="radio" name="flood-mode" checked={mode === "replay"} onChange={() => setMode("replay")} data-testid="flood-mode-replay" />{t("fl_mode_replay")}</label>
+        <label className={radio}><input type="radio" name="flood-mode" checked={mode !== "live"} onChange={() => setMode("replay")} data-testid="flood-mode-replay" />{t("fl_mode_replay")}</label>
       </fieldset>
+      {mode !== "live" && (
+        // F1.5: the same map with the forecast issued then, or with the rain that fell (ERA5); both labelled.
+        <fieldset className="flex flex-wrap gap-2" data-testid="flood-compare">
+          <legend className="mb-1 text-xs font-semibold">{t("fl_compare_label")}</legend>
+          <label className={radio}><input type="radio" name="flood-compare" checked={mode === "replay"} onChange={() => setMode("replay")} data-testid="flood-compare-forecast" />{t("fl_compare_forecast")}</label>
+          <label className={radio}><input type="radio" name="flood-compare" checked={mode === "observed"} onChange={() => setMode("observed")} data-testid="flood-compare-observed" />{t("fl_compare_observed")}</label>
+        </fieldset>
+      )}
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">{t("fl_window_label")}</legend>
         {HORIZONS.map((x) => (
@@ -64,12 +72,13 @@ export default function FloodPanel({ area, grid, on, now, onFeatures }: { area: 
         ))}
       </fieldset>
 
-      {board?.mode === "replay" && <p className="rounded-md border-2 border-current px-2 py-1 font-bold" data-testid="flood-replay-label">{t(board.label.key, board.label.vars)}</p>}
+      {board && board.mode !== "live" && <p className="rounded-md border-2 border-current px-2 py-1 font-bold" data-testid="flood-replay-label">{t(board.label.key, board.label.vars)}</p>}
+      {board?.mode === "observed" && <p className="text-xs text-ink-muted" data-testid="flood-observed-note">{t("fl_observed_note")}</p>}
       {board && <p data-testid="flood-source">{floodSourceLine(board, now)}</p>}
       {board && (board.river.usable
         ? <p className="text-xs text-ink-muted" data-testid="flood-river">{t("fl_river_cell", { lat: board.river.cell.lat, lon: board.river.cell.lon, note: board.river.note })} {t(board.river.replay_note ? "fl_replay_river" : "fl_river_made_unknown")}</p>
         : <p className="font-medium" data-testid="flood-no-river">{t("fl_no_river", { reason: t(`fl_river_${board.river.reason}`, board.river.reason === "too_small" ? { q: board.river.median } : undefined) })}</p>)}
-      {board && <p data-testid="flood-rain">{t("fl_rain_totals", { a: Math.round(board.rain[24].total), b: Math.round(board.rain[48].total), c: Math.round(board.rain[72].total) })}</p>}
+      {board && <p data-testid="flood-rain">{t(board.mode === "observed" ? "fl_rain_totals_obs" : "fl_rain_totals", { a: Math.round(board.rain[24].total), b: Math.round(board.rain[48].total), c: Math.round(board.rain[72].total) })}</p>}
       {board && <p data-testid="flood-sus">{t(board.susceptibility.label.key, board.susceptibility.label.vars)}{board.susceptibility.model_error ? ` ${t("fl_model_rejected", { reason: board.susceptibility.model_error })}` : ""}</p>}
       {failure && !board && <p role="status" className="font-medium" data-testid="flood-failure">{t(failure === "no_replay" ? "fl_no_replay" : failure === "forecast_unavailable" ? "fl_unavailable" : "fl_load_failed")}</p>}
       {failure && board && <p role="status" className="text-xs text-warn-ink">{t("fl_load_failed")}</p>}
