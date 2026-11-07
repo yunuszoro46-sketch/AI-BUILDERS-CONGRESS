@@ -134,6 +134,12 @@ describe.each([
 describe("buildSeed for Feni (F1: flood, 10 to 12 SIMULATED reports)", () => {
   const seed = buildSeed({ graph: graphOf("feni"), area: areaById("feni")!, seed: 1, now: BASE });
   const notes = seed.reports.map((r: { note: string }) => r.note).join("\n");
+  it("shares no report or phone id with Old Dhaka's seed, so both can be seeded into one database (a repeat id stores nothing)", () => {
+    const od = buildSeed({ graph: graphOf("old-dhaka"), area: areaById("old-dhaka")!, seed: 1, now: BASE });
+    const ids = (x: { reports: { id: string; device_id: string }[] }) => new Set(x.reports.flatMap((r) => [r.id, r.device_id]));
+    const odIds = ids(od);
+    expect([...ids(seed)].filter((i) => odIds.has(i))).toEqual([]);
+  });
   it("has 10 to 12 reports", () => {
     expect(seed.reports.length).toBeGreaterThanOrEqual(10);
     expect(seed.reports.length).toBeLessThanOrEqual(12);

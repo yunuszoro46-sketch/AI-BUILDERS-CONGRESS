@@ -76,8 +76,10 @@ const FENI_HAZARDS = [
   { at: [23.01363, 91.40223], ago: 11, hazard_type: "flood", note: "Station Road flooded, strong current" },
 ];
 
-function writtenSeed({ graph, seed, now }, SOS, HAZARDS) {
-  const rnd = mulberry32(seed * 7919 + 17);
+// `salt` gives each area its own ids: the same seed number in two areas must not repeat ids, or the second area's
+// reports are taken as repeats and nothing is stored. Old Dhaka keeps salt 0, so its ids are unchanged.
+function writtenSeed({ graph, seed, now }, SOS, HAZARDS, salt) {
+  const rnd = mulberry32(seed * 7919 + 17 + salt);
   const nodes = graph.nodes; // [id, lat, lon]
   const nodeById = new Map(nodes.map((n) => [n[0], n]));
   const d2 = (lat, lon, n) => (n[1] - lat) ** 2 + (n[2] - lon) ** 2;
@@ -120,8 +122,8 @@ function writtenSeed({ graph, seed, now }, SOS, HAZARDS) {
 
 /** Builds the reports. Pure and deterministic for (graph, area, seed, now). */
 export function buildSeed({ graph, area, seed = 1, now = new Date() }) {
-  if (area.id === "old-dhaka") return writtenSeed({ graph, seed, now }, OLD_DHAKA, OLD_DHAKA_HAZARDS);
-  if (area.id === "feni") return writtenSeed({ graph, seed, now }, FENI, FENI_HAZARDS);
+  if (area.id === "old-dhaka") return writtenSeed({ graph, seed, now }, OLD_DHAKA, OLD_DHAKA_HAZARDS, 0);
+  if (area.id === "feni") return writtenSeed({ graph, seed, now }, FENI, FENI_HAZARDS, 104_729);
   const rnd = mulberry32(seed * 7919 + 17);
   const { west, south, east, north } = area.bbox;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
