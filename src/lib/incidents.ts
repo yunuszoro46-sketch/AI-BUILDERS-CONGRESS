@@ -358,12 +358,12 @@ export type TimelineEvent = { id: number; type: TimelineType; incident_id: strin
 export type IncidentSummary = { id: string; status: IncidentStatus; priority: IncidentPriority | null; ai_suggested_priority: IncidentPriority | null; reopened: boolean; created_at: string; updated_at: string; report_count: number };
 // S8: the list also carries what the map and "Do this next" need (src/lib/board.ts), read from what exists.
 export type ListedIncident = IncidentSummary & {
-  reports: { id: string; note: string | null; received_at: string }[];
+  reports: { id: string; note: string | null; received_at: string; lat: number; lon: number }[]; // positions feed the grid
   location: { lat: number; lon: number } | null; // the middle of its reports
   sources: number; // distinct reporting devices
   people_conflict: boolean; // reports disagree on a people count (never resolved by adding them up)
   pending_suggestions: number; // AI suggestions no coordinator has decided yet
-  missions: { id: string; team: string; status: string }[];
+  missions: { id: string; team: string; status: string; on_site_at: string | null }[]; // on_site_at: the team's first "on site"
   ai: { status: "ok" | "unavailable" | "pending"; confidence: number | null; uncertainty: string[] }; // the most urgent usable assessment
 };
 export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en"; state: "received" | "acknowledged" | "confirmed" | "cleared" }; // delivery state (S7: /ops acknowledges)
@@ -466,7 +466,10 @@ export function listIncidents(db: Database.Database, actor: Actor): ListedIncide
     `select r.id, r.kind, r.created_at, r.received_at, r.lat, r.lon, r.accuracy_m, r.note, r.situation, r.people, r.hazard_type, r.lang, r.state, r.device_id
      from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid`,
   );
-  const missionsOf = db.prepare("select id, team, status from missions where incident_id = ? order by created_at, rowid");
+  const missionsOf = db.prepare(
+    `select m.id, m.team, m.status, (select min(u.at) from mission_updates u where u.mission_id = m.id and u.to_status = 'on_site') as on_site_at
+     from missions m where m.incident_id = ? order by m.created_at, m.rowid`,
+  );
   const assessed = db.prepare(
     `select a.status, a.incident_type, a.priority, a.confidence, a.uncertainty from report_links l join assessments a on a.report_id = l.report_id and a.report_version = ?
      where l.incident_id = ?`,
@@ -480,7 +483,7 @@ export function listIncidents(db: Database.Database, actor: Actor): ListedIncide
     const best = assessments.filter((a) => a.status === "ok" && a.incident_type !== "unclassified").sort((a, b) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || b.confidence - a.confidence)[0];
     return {
       ...summary(db, r, r.report_count),
-      reports: reports.map((x) => ({ id: x.id, note: x.note, received_at: x.received_at })),
+      reports: reports.map((x) => ({ id: x.id, note: x.note, received_at: x.received_at, lat: x.lat, lon: x.lon })),
       location: reports.length ? { lat: round6(reports.reduce((s, x) => s + x.lat, 0) / reports.length), lon: round6(reports.reduce((s, x) => s + x.lon, 0) / reports.length) } : null,
       sources: new Set(reports.map((x) => x.device_id)).size,
       people_conflict: peopleOf(reports, [], []).some((c) => c.conflict), // conflicts are among reports only (S4)

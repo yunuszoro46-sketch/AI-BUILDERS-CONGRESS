@@ -15,11 +15,14 @@ import { MAPLIBRE_WORKER_URL } from "@/lib/maplibre-worker";
 import { ageText } from "@/lib/incident-view";
 import { uiText } from "@/lib/strings";
 import { areaFiles, styleForArea, type Area } from "@/lib/areas";
+import { darkStyle, HAZARD_COLOR } from "@/lib/map-theme";
 import { readToken } from "./tokens";
 
-// The area map (S8a: any area). /report uses it in "picker" mode; /ops shows the selected area, and its "workspace"
-// mode (incident markers coloured by priority, always with a letter so colour is never the only signal, and hazard
-// lines) is what S8 builds on. Tiles, glyphs and style are local (public/map), so the base map needs no internet. The
+// The area map (S8a: any area). /report uses it in "picker" mode (light). /ops uses "workspace" mode (S8): the dark
+// map, a short opening zoom from Dhaka, and separate layers that can be switched on and off: the 250 m report grid,
+// incidents by priority (always with a letter, so colour is never the only signal; "AI" under markers and clusters
+// whose priority is only the AI's suggestion), road hazards (purple: red, orange and yellow mean priority only),
+// missions and the SIMULATED teams' bases, and landmark labels in English and, where OSM has it, Bangla (HTML markers). Tiles, glyphs and style are local (public/map), so the base map needs no internet. The
 // area is fixed for one mount: a page that switches areas remounts this component (key = area id). Nothing here says
 // an area is safe. Hazard lines come from /api/ops/hazards (coordinators) and the area's street graph.
 
@@ -41,6 +44,22 @@ export type MapIncident = { id: string; lat: number; lon: number; priority: Prio
 // S8: a mission is drawn at its incident's location (no team positions are tracked); the label names the team, says
 // SIMULATED and gives the state.
 export type MapMission = { id: string; lat: number; lon: number; label: string; active: boolean };
+// S8: a SIMULATED team's declared base (a fixed attribute, never a tracked position), labelled "SIMULATED base".
+export type MapBase = { id: string; lat: number; lon: number; label: string };
+export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean };
+type Landmark = { name: string; name_bn: string | null; lat: number; lon: number; kind: "place" | "ghat" };
+
+const LAYER_IDS: Record<Exclude<keyof MapLayers, "landmarks">, string[]> = {
+  grid: ["grid-fill", "grid-line", "grid-label"],
+  incidents: ["incident-clusters", "incident-cluster-count", "incident-cluster-ai", "incident-selected", "incident-points", "incident-letters", "incident-ai"],
+  hazards: ["hazard-casing", "hazard-confirmed", "hazard-reported"],
+  missions: ["mission-labels", "base-points", "base-labels"],
+};
+const DHAKA: [number, number] = [90.4, 23.78];
+
+function baseFeatures(list: MapBase[] | null) {
+  return { type: "FeatureCollection" as const, features: (list ?? []).map((b): GeoJSON.Feature => ({ type: "Feature", properties: { id: b.id, label: b.label }, geometry: { type: "Point", coordinates: [b.lon, b.lat] } })) };
+}
 
 function incidentFeatures(list: MapIncident[] | null) {
   return {
@@ -72,7 +91,7 @@ function hazardFeatures(graph: Graph | null, hazards: HazardApi[]) {
     const coords = e.geom && e.geom.length >= 2 ? e.geom.map(([la, lo]) => [lo, la]) : [[u.lon, u.lat], [v.lon, v.lat]];
     features.push({
       type: "Feature",
-      properties: { confirmed: h.state === "confirmed" ? 1 : 0, text: `Road ${h.hazard_type}: ${h.state === "confirmed" ? "confirmed by a verifier" : "reported, not verified"}, ${ageText(h.received_at, Date.now())} (${h.report_count} report${h.report_count === 1 ? "" : "s"})` },
+      properties: { confirmed: h.state === "confirmed" ? 1 : 0, text: `Road ${h.hazard_type}: ${h.state === "confirmed" ? "confirmed by a coordinator" : "reported, not verified"}, ${ageText(h.received_at, Date.now())} (${h.report_count} report${h.report_count === 1 ? "" : "s"})` },
       geometry: { type: "LineString", coordinates: coords },
     });
   }
@@ -94,9 +113,14 @@ export type MapViewProps = {
   me?: { lat: number; lon: number; accuracy_m: number | null } | null;
   stale?: boolean;
   loading?: boolean;
+  /** S8 (/ops): the dark map with a short opening zoom from Dhaka, and these overlays */
+  theme?: "light" | "dark";
+  grid?: GeoJSON.FeatureCollection | null;
+  bases?: MapBase[] | null;
+  layers?: MapLayers;
 };
 
-export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false }: MapViewProps) {
+export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, bases = null, layers }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -104,8 +128,10 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
   const [buildDate, setBuildDate] = useState<string | null>(null);
   const [hazardsFailed, setHazardsFailed] = useState(false);
   // Latest props for handlers created once.
-  const live = useRef({ incidents, missions, onSelect, onBounds, onPick, mode });
-  live.current = { incidents, missions, onSelect, onBounds, onPick, mode };
+  const live = useRef({ incidents, missions, grid, bases, layers, onSelect, onBounds, onPick, mode });
+  live.current = { incidents, missions, grid, bases, layers, onSelect, onBounds, onPick, mode };
+  const landmarkRef = useRef<{ marker: maplibregl.Marker; kind: Landmark["kind"] }[]>([]);
+  const dark = theme === "dark";
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -118,12 +144,14 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
     // The shared style, with its one source pointed at this area's pack.
     const start = (style: Parameters<typeof styleForArea>[0]) => {
       if (cancelled) return;
+      const areaStyle = styleForArea(style, area.id);
+      // The dark ops map opens over Dhaka and zooms into the area once (skipped if the user prefers reduced motion).
+      const opening = dark && !prefersReducedMotion();
       const map = new maplibregl.Map({
         container,
-        style: styleForArea(style, area.id) as never,
-        bounds: [[west, south], [east, north]],
-        fitBoundsOptions: { padding: 24 },
-        minZoom: 12,
+        style: (dark ? darkStyle(areaStyle as never) : areaStyle) as never,
+        ...(opening ? { center: DHAKA, zoom: 11 } : { bounds: [[west, south], [east, north]] as [[number, number], [number, number]], fitBoundsOptions: { padding: 24 } }),
+        minZoom: dark ? 10 : 12,
         maxZoom: 19,
         attributionControl: { compact: true },
       });
@@ -131,16 +159,23 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
 
       map.on("load", () => {
         const ink = readToken("--qs-p-ink");
+        const text = dark ? "#e6edf3" : ink;
+        const halo = dark ? "#0d1117" : "#ffffff";
         map.addSource("me", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "me-accuracy", type: "fill", source: "me", filter: ["==", ["get", "kind"], "accuracy"], paint: { "fill-color": readToken("--qs-action"), "fill-opacity": 0.15 } });
         map.addLayer({ id: "me-dot", type: "circle", source: "me", filter: ["==", ["get", "kind"], "dot"], paint: { "circle-radius": 7, "circle-color": readToken("--qs-action"), "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
 
+        // S8: the 250 m report grid, under everything else. Neutral greys only; the label carries the count.
+        map.addSource("grid", { type: "geojson", data: live.current.grid ?? { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "grid-fill", type: "fill", source: "grid", paint: { "fill-color": dark ? "#c9d1d9" : "#4b5563", "fill-opacity": ["match", ["get", "state"], "reports", 0.22, "field", 0.08, 0] } });
+        map.addLayer({ id: "grid-line", type: "line", source: "grid", paint: { "line-color": dark ? "#8b949e" : "#6b7280", "line-opacity": ["match", ["get", "state"], "field", 0.9, 0.35], "line-width": ["match", ["get", "state"], "field", 2, 0.6], "line-dasharray": ["literal", [2, 2]] } });
+        map.addLayer({ id: "grid-label", type: "symbol", source: "grid", filter: ["!=", ["get", "label"], ""], layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-allow-overlap": false }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 1.5, "text-opacity": 0.9 } });
+
         map.addSource("hazards", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        const haz = readToken("--qs-p-high");
-        map.addLayer({ id: "hazard-casing", type: "line", source: "hazards", paint: { "line-color": "#ffffff", "line-width": 9, "line-opacity": 0.9 } });
+        map.addLayer({ id: "hazard-casing", type: "line", source: "hazards", paint: { "line-color": halo, "line-width": 9, "line-opacity": 0.9 } });
         // Confirmed = solid and wide; reported = dashed and narrower. Style, not just colour, carries the state.
-        map.addLayer({ id: "hazard-confirmed", type: "line", source: "hazards", filter: ["==", ["get", "confirmed"], 1], paint: { "line-color": haz, "line-width": 6 } });
-        map.addLayer({ id: "hazard-reported", type: "line", source: "hazards", filter: ["==", ["get", "confirmed"], 0], paint: { "line-color": haz, "line-width": 4, "line-dasharray": [1.2, 1.2] } });
+        map.addLayer({ id: "hazard-confirmed", type: "line", source: "hazards", filter: ["==", ["get", "confirmed"], 1], paint: { "line-color": HAZARD_COLOR, "line-width": 6 } });
+        map.addLayer({ id: "hazard-reported", type: "line", source: "hazards", filter: ["==", ["get", "confirmed"], 0], paint: { "line-color": HAZARD_COLOR, "line-width": 4, "line-dasharray": [1.2, 1.2] } });
 
         map.addSource("incidents", {
           type: "geojson",
@@ -148,17 +183,22 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
           cluster: true,
           clusterRadius: 38,
           clusterMaxZoom: 16,
-          clusterProperties: { maxRank: ["max", ["get", "rank"]] },
+          clusterProperties: { maxRank: ["max", ["get", "rank"]], aiCount: ["+", ["get", "ai"]] },
         });
         const rankColor = ["match", ["get", "maxRank"], 4, readToken("--qs-p-urgent"), 3, readToken("--qs-p-high"), 2, readToken("--qs-p-medium"), 1, readToken("--qs-p-low"), readToken("--qs-p-unknown")] as never;
         map.addLayer({ id: "incident-clusters", type: "circle", source: "incidents", filter: ["has", "point_count"], paint: { "circle-radius": ["step", ["get", "point_count"], 17, 10, 22, 50, 28], "circle-color": rankColor, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
         map.addLayer({ id: "incident-cluster-count", type: "symbol", source: "incidents", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Regular"], "text-size": 14, "text-allow-overlap": true }, paint: { "text-color": ink } });
+        // A cluster holding any incident whose priority is only the AI's suggestion keeps the "AI" mark.
+        map.addLayer({ id: "incident-cluster-ai", type: "symbol", source: "incidents", filter: ["all", ["has", "point_count"], [">", ["get", "aiCount"], 0]], layout: { "text-field": t("op_ai_mark"), "text-font": ["Noto Sans Regular"], "text-size": 12, "text-offset": [0, 2.3], "text-allow-overlap": true }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2 } });
         map.addLayer({ id: "incident-selected", type: "circle", source: "incidents", filter: ["==", ["get", "id"], ""], paint: { "circle-radius": 20, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": readToken("--qs-focus"), "circle-stroke-width": 4 } });
         map.addLayer({ id: "incident-points", type: "circle", source: "incidents", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 12, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": ["case", ["==", ["get", "hazard"], 1], 4, 2.5] } });
         map.addLayer({ id: "incident-letters", type: "symbol", source: "incidents", filter: ["!", ["has", "point_count"]], layout: { "text-field": ["get", "letter"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ink } });
-        map.addLayer({ id: "incident-ai", type: "symbol", source: "incidents", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "ai"], 1]], layout: { "text-field": "AI", "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.7], "text-allow-overlap": true }, paint: { "text-color": ink, "text-halo-color": "#ffffff", "text-halo-width": 2 } });
+        map.addLayer({ id: "incident-ai", type: "symbol", source: "incidents", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "ai"], 1]], layout: { "text-field": t("op_ai_mark"), "text-font": ["Noto Sans Regular"], "text-size": 12, "text-offset": [0, 1.7], "text-allow-overlap": true }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2 } });
         map.addSource("missions", { type: "geojson", data: missionFeatures(live.current.missions) });
-        map.addLayer({ id: "mission-labels", type: "symbol", source: "missions", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -1.4], "text-allow-overlap": true, "text-max-width": 14 }, paint: { "text-color": ink, "text-halo-color": "#ffffff", "text-halo-width": 2, "text-opacity": ["case", ["==", ["get", "active"], 1], 1, 0.6] } });
+        map.addLayer({ id: "mission-labels", type: "symbol", source: "missions", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -1.4], "text-allow-overlap": true, "text-max-width": 14 }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2, "text-opacity": ["case", ["==", ["get", "active"], 1], 1, 0.6] } });
+        map.addSource("bases", { type: "geojson", data: baseFeatures(live.current.bases) });
+        map.addLayer({ id: "base-points", type: "circle", source: "bases", paint: { "circle-radius": 6, "circle-color": halo, "circle-stroke-color": text, "circle-stroke-width": 2 } });
+        map.addLayer({ id: "base-labels", type: "symbol", source: "bases", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.9], "text-max-width": 12 }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2 } });
 
         map.on("click", "incident-points", (e) => {
           const id = e.features?.[0]?.properties?.id;
@@ -191,18 +231,28 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
         };
         map.on("moveend", emit);
         emit();
+        if (opening) {
+          map.fitBounds([[west, south], [east, north]], { padding: 24, duration: 2200 });
+          // After the opening, keep the coordinator on the area (there are no tiles around it) and fit any resize missed.
+          map.once("moveend", () => {
+            openingDone = true;
+            map.setMinZoom(12);
+            if (!touched) map.fitBounds([[west, south], [east, north]], { padding: 24, animate: false });
+          });
+        }
         setLoaded(true);
       });
 
       // The panel beside the map changes size with the window; keep the canvas in step.
       // Until the person moves the map, a resize also re-fits the area, so a large panel never leaves it small in the middle.
       let touched = false;
+      let openingDone = !opening; // until the opening zoom ends, a resize must not jump straight to the area
       const touch = (e: { originalEvent?: unknown }) => { if (e.originalEvent) touched = true; };
       map.on("dragstart", touch);
       map.on("zoomstart", touch);
       ro = new ResizeObserver(() => {
         map.resize();
-        if (!touched) map.fitBounds([[west, south], [east, north]], { padding: 24, animate: false });
+        if (!touched && openingDone && !map.isMoving()) map.fitBounds([[west, south], [east, north]], { padding: 24, animate: false });
       });
       ro.observe(container);
       mapRef.current = map;
@@ -234,6 +284,62 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
     if (!map || !loaded) return;
     (map.getSource("missions") as GeoJSONSource | undefined)?.setData(missionFeatures(missions));
   }, [missions, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("grid") as GeoJSONSource | undefined)?.setData(grid ?? { type: "FeatureCollection", features: [] });
+  }, [grid, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("bases") as GeoJSONSource | undefined)?.setData(baseFeatures(bases));
+  }, [bases, loaded]);
+
+  // Landmarks: HTML markers (Bangla is never put in map tiles). Ghats only from zoom 16, so the area view stays legible.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || mode !== "workspace") return;
+    let alive = true;
+    const showGhats = () => { for (const l of landmarkRef.current) if (l.kind === "ghat") l.marker.getElement().style.visibility = map.getZoom() >= 16 ? "visible" : "hidden"; };
+    fetch(areaFiles(area.id).landmarks).then((r) => r.json()).then((list: Landmark[]) => {
+      if (!alive) return;
+      landmarkRef.current = list.map((l) => {
+        const el = document.createElement("div");
+        el.className = `qs-landmark qs-landmark-${l.kind}`;
+        const en = document.createElement("span");
+        en.textContent = l.name;
+        el.appendChild(en);
+        if (l.name_bn) {
+          const bn = document.createElement("span");
+          bn.lang = "bn";
+          bn.textContent = l.name_bn;
+          el.appendChild(bn);
+        }
+        if (live.current.layers && !live.current.layers.landmarks) el.style.display = "none"; // switched off before they loaded
+        return { marker: new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([l.lon, l.lat]).addTo(map), kind: l.kind };
+      });
+      showGhats();
+    }).catch(() => {});
+    map.on("zoomend", showGhats);
+    return () => {
+      alive = false;
+      map.off("zoomend", showGhats);
+      for (const l of landmarkRef.current) l.marker.remove();
+      landmarkRef.current = [];
+    };
+  }, [loaded, mode, area.id]);
+
+  // Layer switches (S8): each overlay can be hidden on its own; nothing is merged into one score.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !layers) return;
+    for (const [key, ids] of Object.entries(LAYER_IDS)) {
+      for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", layers[key as keyof typeof LAYER_IDS] ? "visible" : "none");
+    }
+    for (const l of landmarkRef.current) l.marker.getElement().style.display = layers.landmarks ? "" : "none";
+  }, [layers, loaded]);
 
   // Selected marker ring, and fly to it.
   useEffect(() => {
@@ -330,6 +436,23 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
           border: 3px solid #fff;
           transform: rotate(-45deg);
           box-shadow: var(--shadow-panel);
+        }
+        .qs-landmark {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          padding: 2px 6px;
+          border-radius: 4px;
+          background: rgba(13, 17, 23, 0.78);
+          color: #e6edf3;
+          font-size: 12px;
+          line-height: 1.25;
+          white-space: nowrap;
+          pointer-events: none;
+        }
+        .qs-landmark-ghat {
+          font-size: 12px;
+          background: rgba(31, 111, 184, 0.85);
         }
         .maplibregl-popup-content {
           background: var(--qs-surface);

@@ -11,5 +11,6 @@
   "chosen_on": "2026-11-03",
   "chosen_how": "Pivot of 3 Nov 2026: chosen at the desk from OpenStreetMap, not by walking. A 1.5 x 1.7 km grid cell over Dhaka was scored on hospitals, open spaces, Bangla-named places and walkable-network connectivity; Shyamoli scored highest (40 hospital-tagged places, 13 named open spaces, one connected walking network of 618 nodes and 851 edges, 66% of roads named). It is a neighbourhood box, not a City Corporation ward boundary. The team lead chose it from a shortlist of three on 3 Nov 2026. name_bn is OSM's spelling and still needs the Bangla sign-off.",
   "osm_extract_timestamp": "2026-11-01T17:13:56Z",
-  "role": "second area (proves any-area; owner, 7 Nov 2026)"
+  "role": "second area (proves any-area; owner, 7 Nov 2026)",
+  "landmarks": []
 }

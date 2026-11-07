@@ -11,5 +11,11 @@
   },
   "chosen_on": "2026-11-07",
   "chosen_how": "Owner's choice, 7 Nov 2026 (Plan v9): Lalbagh Fort - Chawkbazar - Buriganga riverfront; widened east the same day (owner) from 90.405 to 90.414 so Ahsan Manzil (90.4062 E) and the Sadarghat river terminal (90.4093 E) are inside. Checked on OpenStreetMap on 7 Nov: Lalbagh Fort, Chawkbazar, Babu Bazar bridge, Armanitola, Ahsan Manzil, Sadarghat, the ghats, hospitals and the river lie inside. A neighbourhood box, not a City Corporation ward boundary. name_bn still needs the Bangla sign-off.",
-  "osm_extract_timestamp": "2026-11-07T05:02:35Z"
+  "osm_extract_timestamp": "2026-11-07T05:54:21Z",
+  "landmarks": [
+    "Lalbagh Fort",
+    "Chawkbazar",
+    "Ahsan Manzil",
+    "Sadar Ghat"
+  ]
 }

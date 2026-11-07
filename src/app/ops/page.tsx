@@ -2,10 +2,13 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AREAS, areaOrDefault } from "@/lib/areas";
 import type { Priority } from "@/lib/assessment";
 import { nextDecisions, suggestTeam, type BoardIncident, type Decision } from "@/lib/board";
+import { buildGrid, cellStates, gridFeatures, GRID_LEGEND_NO_REPORTS } from "@/lib/grid";
+import { HAZARD_COLOR } from "@/lib/map-theme";
+import type { MapLayers } from "../map/MapView";
 import { ageText, priorityColor, priorityLetter } from "@/lib/incident-view";
 import { rangeLabel } from "@/lib/people";
 import { uiText } from "@/lib/strings";
@@ -21,7 +24,8 @@ const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: (
 const AREA_KEY = "qs_ops_area"; // this browser's last chosen area (a convenience; nothing else depends on it)
 
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
-type Listed = BoardIncident & { status: Status; reopened: boolean; reports: { id: string; note: string | null; received_at: string }[] };
+type Listed = BoardIncident & { status: Status; reopened: boolean; reports: { id: string; note: string | null; received_at: string; lat: number; lon: number }[] };
+type Layers = MapLayers;
 type Ai = { status: "ok"; incident_type: string; priority: string; confidence: number; summary: string; evidence: string[]; uncertainty: string[]; missing_information: string[]; recommended_human_action: string; provider: string; model: string; prompt_version?: string } | { status: "unavailable"; failure_reason: string } | { status: "pending" };
 type Ev = { id: number; type: string; actor_kind: string; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string; report_id: string | null };
 type Source = { kind: "report" | "mission"; sourceId: string; min: number | null; max: number | null; at: string; team?: string; mission_status?: string };
@@ -71,6 +75,8 @@ export default function OpsPage() {
     }
   }, []);
   const area = areaOrDefault(areaId);
+  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true });
+  const grid = useMemo(() => buildGrid(area.bbox), [area.bbox]);
   function chooseArea(id: string) {
     setAreaId(areaOrDefault(id).id);
     try {
@@ -133,6 +139,14 @@ export default function OpsPage() {
     return r.ok;
   }
 
+  const incidents = useMemo(() => list ?? [], [list]);
+  // S8 part 2: the 250 m grid from report positions and the times a team reported itself on site (never people counts).
+  // A team on site at an incident marks the cells of that incident's reports, where it went.
+  const states = useMemo(() => cellStates(grid, incidents.flatMap((i) => i.reports), incidents.flatMap((i) => i.missions.filter((m) => m.on_site_at).flatMap((m) => i.reports.map((r) => ({ lat: r.lat, lon: r.lon, at: m.on_site_at! }))))), [grid, incidents]);
+  const gridData = useMemo(() => gridFeatures(grid, states), [grid, states]);
+  const gridSummary = t("op_grid_summary", { reports: Object.values(states).filter((c) => c.state === "reports").length, field: Object.values(states).filter((c) => c.state === "field").length });
+  const bases = useMemo(() => teams.filter((tm) => tm.base).map((tm) => ({ id: tm.name, lat: tm.base!.lat, lon: tm.base!.lon, label: `${teamShort(tm.name)} · ${t("op_simulated_base")}` })), [teams]);
+
   if (gate !== "ok") {
     return (
       <main className="mx-auto max-w-md p-6 text-ink">
@@ -144,7 +158,7 @@ export default function OpsPage() {
 
   const others = (list ?? []).filter((i) => i.id !== selected).flatMap((i) => i.reports.map((r) => ({ ...r, incident: i.id })));
 
-  const incidents = list ?? [];
+
   const decisions = nextDecisions(incidents, now);
   const byId = new Map(incidents.map((i) => [i.id, i]));
   const mapIncidents = incidents.filter((i) => i.location && i.status !== "merged").map((i) => ({ id: i.id, lat: i.location!.lat, lon: i.location!.lon, priority: i.priority ?? i.ai_suggested_priority, byAi: i.priority === null && i.ai_suggested_priority !== null }));
@@ -154,6 +168,7 @@ export default function OpsPage() {
     label: i.missions.map((m) => `${teamShort(m.team)} · ${t("op_simulated")} · ${t(`ms_${m.status}`)}`).join("\n"),
     active: i.missions.some((m) => m.status !== "completed" && m.status !== "aborted"),
   }));
+
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
@@ -172,9 +187,9 @@ export default function OpsPage() {
         <section aria-labelledby="ops-area-h" className="min-w-0 space-y-1 lg:col-start-1 lg:row-start-1" data-testid="ops-area">
           <h2 id="ops-area-h" className="sr-only">{t("op_area_map", { area: area.name })}</h2>
           <div className="h-80 overflow-hidden rounded-md border border-line-strong lg:h-[58vh]" data-testid="ops-area-map" data-area={area.id}>
-            <MapView key={area.id} area={area} mode="workspace" showHazards incidents={mapIncidents} missions={mapMissions} selectedId={selected} onSelect={(id) => id && open(id)} />
+            <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData} layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
           </div>
-          <p className="text-xs text-ink-muted">{t("op_map_note")}</p>
+          <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} />
         </section>
 
         <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1" aria-label={t("op_side_panel")}>
@@ -420,6 +435,34 @@ export default function OpsPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+// S8 part 2: one legend entry and one switch per layer. The layers stay separate; nothing is merged into one score.
+function MapLegend({ layers, onChange, summary }: { layers: Layers; onChange: (l: Layers) => void; summary: string }) {
+  const row = (key: keyof Layers, swatch: React.ReactNode, text: string) => (
+    <li className="flex items-start gap-2">
+      <input id={`layer-${key}`} type="checkbox" className="mt-1 h-5 w-5" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} data-testid={`layer-${key}`} />
+      <label htmlFor={`layer-${key}`} className="flex items-start gap-2">
+        <span aria-hidden="true" className="mt-1 inline-flex h-4 w-6 shrink-0 items-center justify-center">{swatch}</span>
+        <span>{text}</span>
+      </label>
+    </li>
+  );
+  return (
+    <fieldset className="rounded-md border border-line bg-surface p-3 text-sm" data-testid="ops-legend">
+      <legend className="px-1 font-semibold">{t("op_legend_title")}</legend>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {row("grid", <span className="h-4 w-6 border border-dashed border-ink-muted bg-ink/20" />, t("op_legend_grid"))}
+        {row("incidents", <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--qs-p-urgent)] text-xs text-ink">{priorityLetter("urgent")}</span>, t("op_legend_incidents"))}
+        {row("hazards", <span className="h-1 w-6 border-t-4 border-dashed" style={{ borderColor: HAZARD_COLOR }} />, t("op_legend_hazards"))}
+        {row("missions", <span className="h-3 w-3 rounded-full border-2 border-ink" />, t("op_legend_missions"))}
+        {row("landmarks", <span className="rounded-sm bg-ink px-1 text-xs text-canvas">{t("op_legend_landmark_swatch")}</span>, t("op_legend_landmarks"))}
+      </ul>
+      <p className="mt-2 font-semibold" data-testid="ops-grid-warning">{GRID_LEGEND_NO_REPORTS}</p>
+      <p className="mt-1" data-testid="ops-grid-summary">{summary}</p>
+      <p className="mt-1 text-xs text-ink-muted">{t("op_legend_grid_limit")} {t("op_map_note")}</p>
+    </fieldset>
   );
 }
 

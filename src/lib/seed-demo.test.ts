@@ -106,6 +106,17 @@ describe("buildSeed for Old Dhaka (written, S8)", () => {
       expect(nearest, r.note).toBeLessThan(25);
     }
   });
+  it("road hazards sit on street segments long enough to see on the map (40 m or more), at a point on the street", () => {
+    const edges = new Map((graphJson.edges as { id: string; len_m: number; u: number; v: number; geom?: [number, number][] }[]).map((e) => [e.id, e]));
+    for (const h of seed.reports.filter((r: { kind: string }) => r.kind === "hazard") as { edge_id: string; lat: number; lon: number }[]) {
+      const e = edges.get(h.edge_id)!;
+      expect(e.len_m).toBeGreaterThanOrEqual(40);
+      const pts = e.geom ?? [nodes.get(e.u)!, nodes.get(e.v)!].map((n) => [n.lat, n.lon] as [number, number]);
+      const nearest = Math.min(...pts.map(([la, lo]) => distanceM(h.lat, h.lon, la, lo)));
+      expect(nearest).toBeLessThan(e.len_m / 2 + 1);
+    }
+  });
+
   it("one building has several reports from different phones that disagree on the people count", () => {
     const clusters = (sos as (R & { device_id: string })[]).map((a) => (sos as (R & { device_id: string })[]).filter((b) => distanceM(a.lat, a.lon, b.lat, b.lon) < 25));
     const building = clusters.find((c) => c.length >= 3 && new Set(c.map((r) => r.device_id)).size >= 2);

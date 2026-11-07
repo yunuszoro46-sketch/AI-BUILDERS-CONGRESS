@@ -4,6 +4,9 @@
 //   3. create a fresh database with the demo users (npm run users) and seed Old Dhaka with --assess, through the real
 //      route handlers in this process, so the AI's link suggestions are there and nothing is linked automatically.
 // Reads DB_PATH, AI_PROVIDER and the SEED_* passwords from .env.local. Then start the server as usual.
+// The running-server check asks localhost on PORT (default 3000); a server on another port must be stopped by hand.
+// The AI link suggestions for the seeded building come from the local mock (AI_PROVIDER=mock); another provider may
+// suggest differently.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -33,6 +36,7 @@ export async function resetDemo(o: { env: Env; now?: Date; serverRunning?: (env:
   if (!dbPath || dbPath === ":memory:") throw new Error("DB_PATH must name the demo database file (see .env.local)");
   if (await (o.serverRunning ?? serverAnswers)(o.env)) throw new Error("a QuakeShield server is running; stop the server first, then run demo:reset again");
   closeDb();
+  process.env.DB_PATH = dbPath; // getDb() opens the database this function moves and recreates
   const keptAs = moveAside(dbPath, o.now ?? new Date());
   seedUsers(getDb(), o.env);
 

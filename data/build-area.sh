@@ -7,7 +7,7 @@
 #
 # Input: data/areas/<id>.json (id, name, bbox). The extract it cuts is committed as data/areas/<id>.osm.pbf, so a
 # rebuild needs no internet.
-# Outputs, in public/map/areas/<id>/: area.pmtiles, build.json, graph.json.
+# Outputs, in public/map/areas/<id>/: area.pmtiles, build.json, graph.json, landmarks.json (S8).
 # Tools: osmium-tool, tippecanoe, pmtiles, curl (only with --fetch), and the .venv with osmnx (data/requirements.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -46,11 +46,19 @@ if [ "${2:-}" = "--fetch" ]; then
   echo "build-area: fetching the box from the Overpass API"
   curl -sf -A "QuakeShield map build (data/build-area.sh)" -o "$TMP/fetched.osm" "https://overpass-api.de/api/map?bbox=$W,$S,$E,$N" \
     || { echo "build-area: the Overpass download failed (the service may be busy); nothing changed, try again in a minute" >&2; exit 3; }
-  osmium extract --overwrite -b "$W,$S,$E,$N" -s complete_ways "$TMP/fetched.osm" -o "$PBF"
+  # S8: a river's area (e.g. the Buriganga) is one relation far larger than the box; fetch the water areas that cross
+  # the box whole, so the map can fill the river. The "smart" cut keeps such a relation complete; tippecanoe clips it.
+  Q="[out:xml][timeout:90];(way[\"natural\"=\"water\"][\"water\"=\"river\"]($S,$W,$N,$E);relation[\"natural\"=\"water\"][\"water\"=\"river\"]($S,$W,$N,$E);way[\"waterway\"=\"riverbank\"]($S,$W,$N,$E);relation[\"waterway\"=\"riverbank\"]($S,$W,$N,$E););(._;>;);out meta;"
+  curl -sf -A "QuakeShield map build (data/build-area.sh)" --data-urlencode "data=$Q" -o "$TMP/water.osm" "https://overpass-api.de/api/interpreter" \
+    || { echo "build-area: the Overpass download of the river areas failed; nothing changed, try again in a minute" >&2; exit 3; }
+  osmium sort "$TMP/fetched.osm" -o "$TMP/a.osm.pbf" --overwrite
+  osmium sort "$TMP/water.osm" -o "$TMP/b.osm.pbf" --overwrite
+  osmium merge "$TMP/a.osm.pbf" "$TMP/b.osm.pbf" -o "$TMP/merged.osm.pbf" --overwrite
+  osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$TMP/merged.osm.pbf" -o "$PBF"
   set_timestamp "$(python3 -c 'import re,sys;print(re.search(r"osm_base=\"([^\"]+)\"",open(sys.argv[1]).read(4096)).group(1))' "$TMP/fetched.osm")"
 elif [ -n "${2:-}" ]; then
   echo "build-area: cutting the box out of $2"
-  osmium extract --overwrite -b "$W,$S,$E,$N" -s complete_ways "$2" -o "$PBF"
+  osmium extract --overwrite -b "$W,$S,$E,$N" -s smart "$2" -o "$PBF"
   set_timestamp "$(osmium fileinfo -e -g data.timestamp.last "$2")"
 fi
 [ -f "$PBF" ] || { echo "build-area: $PBF missing; pass --fetch or a country extract" >&2; exit 2; }
@@ -61,6 +69,7 @@ mkdir -p "$OUT"
 osmium export -f geojsonseq -x print_record_separator=false --geometry-types=point,linestring,polygon \
   "$PBF" -o "$TMP/all.geojsonseq" --overwrite
 python3 data/osm-to-geojson.py < "$TMP/all.geojsonseq" > "$TMP/layers.geojsonseq"
+python3 data/landmarks.py "$TMP/all.geojsonseq" "$AREA" "$OUT/landmarks.json"
 tippecanoe --force -o "$OUT/area.pmtiles" \
   -n "QuakeShield $ID" -A "© OpenStreetMap contributors" \
   -Z 13 -z 16 --clip-bounding-box="$W,$S,$E,$N" \

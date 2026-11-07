@@ -62,8 +62,15 @@ function oldDhakaSeed({ graph, seed, now }) {
   const nodeById = new Map(nodes.map((n) => [n[0], n]));
   const d2 = (lat, lon, n) => (n[1] - lat) ** 2 + (n[2] - lon) ** 2;
   const nearestNode = ([lat, lon]) => nodes.reduce((best, n) => (d2(lat, lon, n) < d2(lat, lon, best) ? n : best));
-  const mid = (e) => { const a = nodeById.get(e.u), b = nodeById.get(e.v); return [(a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; };
-  const nearestEdge = ([lat, lon]) => graph.edges.reduce((best, e) => { const m = mid(e), mb = mid(best); return (m[0] - lat) ** 2 + (m[1] - lon) ** 2 < (mb[0] - lat) ** 2 + (mb[1] - lon) ** 2 ? e : best; });
+  // A point on the street itself: the middle vertex of its drawn line, or the middle of a straight segment.
+  const mid = (e) => {
+    if (e.geom && e.geom.length > 2) return e.geom[Math.floor(e.geom.length / 2)];
+    const a = nodeById.get(e.u), b = nodeById.get(e.v);
+    return [(a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  };
+  // Only segments of 40 m or more, so the hazard line is longer than the marker drawn on it.
+  const visible = graph.edges.filter((e) => e.len_m >= 40);
+  const nearestEdge = ([lat, lon]) => visible.reduce((best, e) => { const m = mid(e), mb = mid(best); return (m[0] - lat) ** 2 + (m[1] - lon) ** 2 < (mb[0] - lat) ** 2 + (mb[1] - lon) ** 2 ? e : best; });
   const minutesAgo = (m) => new Date(now.getTime() - m * 60_000).toISOString();
   const devices = Array.from({ length: 9 }, () => uuid(rnd));
   const lang = (text) => (/[ঀ-৿]/u.test(text) ? "bn" : "en");

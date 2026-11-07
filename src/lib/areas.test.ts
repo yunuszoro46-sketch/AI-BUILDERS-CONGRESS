@@ -29,7 +29,7 @@ describe("the area registry", () => {
     expect(areaOrDefault("shyamoli").id).toBe("shyamoli");
   });
   it("the built files live under /map/areas/<id>/", () => {
-    expect(areaFiles("old-dhaka")).toEqual({ tiles: "pmtiles:///map/areas/old-dhaka/area.pmtiles", build: "/map/areas/old-dhaka/build.json", graph: "/map/areas/old-dhaka/graph.json" });
+    expect(areaFiles("old-dhaka")).toEqual({ tiles: "pmtiles:///map/areas/old-dhaka/area.pmtiles", build: "/map/areas/old-dhaka/build.json", graph: "/map/areas/old-dhaka/graph.json", landmarks: "/map/areas/old-dhaka/landmarks.json" });
   });
 });
 
@@ -74,6 +74,34 @@ describe.each(areaFilesOnDisk)("data/areas/%s.json and its build", (id) => {
     expect(graph.osm_extract_timestamp).toBe(json.osm_extract_timestamp);
     expect(graph.nodes.length).toBeGreaterThan(300);
     for (const [, lat, lon] of graph.nodes) expect(isInsideBbox(lat, lon, json.bbox)).toBe(true);
+  });
+});
+
+// S8 part 2, item 9: landmark labels come from OSM, built with the area. Bangla only from OSM itself (name:bn, or a name
+// written in Bangla script); never invented.
+describe.each(areaFilesOnDisk)("public/map/areas/%s/landmarks.json", (id) => {
+  const list = readJson(`public/map/areas/${id}/landmarks.json`) as { name: string; name_bn: string | null; lat: number; lon: number; kind: string }[];
+  const json = readJson(`data/areas/${id}.json`);
+  it("every landmark is inside the box, has an English name, and Bangla only in Bangla script from OSM", () => {
+    for (const l of list) {
+      expect(isInsideBbox(l.lat, l.lon, json.bbox), l.name).toBe(true);
+      expect(l.name).toMatch(/[A-Za-z]/);
+      expect(l.name_bn === null || /[ঀ-৿]/u.test(l.name_bn)).toBe(true);
+      expect(["place", "ghat"]).toContain(l.kind);
+    }
+  });
+  it("lists every landmark the area file names", () => {
+    for (const name of json.landmarks ?? []) expect(list.map((l) => l.name)).toContain(name);
+  });
+});
+
+describe("Old Dhaka's landmarks (owner, S8 spec item 9)", () => {
+  const list = readJson("public/map/areas/old-dhaka/landmarks.json") as { name: string; name_bn: string | null; kind: string }[];
+  it("has Lalbagh Fort, Chawkbazar, Ahsan Manzil and Sadarghat, and the ghats", () => {
+    expect(list.map((l) => l.name)).toEqual(expect.arrayContaining(["Lalbagh Fort", "Chawkbazar", "Ahsan Manzil", "Sadar Ghat"]));
+    expect(list.filter((l) => l.kind === "ghat").length).toBeGreaterThanOrEqual(3);
+    expect(list.find((l) => l.name === "Chawkbazar")?.name_bn).toBe("চকবাজার");
+    expect(list.find((l) => l.name === "Ahsan Manzil")?.name_bn).toBeNull(); // OSM has no Bangla name for it here
   });
 });
 

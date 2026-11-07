@@ -64,6 +64,6 @@ export function styleForArea<S extends { sources: { area: { url?: string } } }>(
   return { ...style, sources: { ...style.sources, area: { ...style.sources.area, url: areaFiles(id).tiles } } };
 }
 
-export function areaFiles(id: string): { tiles: string; build: string; graph: string } {
-  return { tiles: `pmtiles:///map/areas/${id}/area.pmtiles`, build: `/map/areas/${id}/build.json`, graph: `/map/areas/${id}/graph.json` };
+export function areaFiles(id: string): { tiles: string; build: string; graph: string; landmarks: string } {
+  return { tiles: `pmtiles:///map/areas/${id}/area.pmtiles`, build: `/map/areas/${id}/build.json`, graph: `/map/areas/${id}/graph.json`, landmarks: `/map/areas/${id}/landmarks.json` };
 }

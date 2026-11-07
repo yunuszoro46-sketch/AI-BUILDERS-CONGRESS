@@ -4,7 +4,7 @@ import { closeDb, getDb } from "./db";
 import type { AiAssessmentProvider } from "./ai/provider";
 import { autoAssess } from "./auto-assess";
 import { decideSuggestion, IncidentError, incidentOf, link, listIncidents, recordVerifiedCount, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
-import { ensureTeam, requestMission } from "./missions";
+import { ensureTeam, requestMission, updateMission } from "./missions";
 import { applyVerify, saveReport } from "./reports";
 import { validateReport } from "./validate";
 
@@ -500,12 +500,25 @@ describe("board fields on the incident list (S8)", () => {
     expect(listed(incidentOf(getDb(), R[0])!).ai).toEqual({ status: "unavailable", confidence: null, uncertainty: [] });
   });
 
+  it("S8 part 2: each report carries its position (for the grid), and a mission says when its team was on site", () => {
+    saveWith(R[0], "2-5", "trapped", "building fell");
+    const inc = incidentOf(getDb(), R[0])!;
+    ensureTeam(getDb(), { name: "Rescue Unit Kestrel (simulated)", organisation: "Riverside Emergency Coordination (simulated)", capabilities: "search" });
+    const m = requestMission(getDb(), COORD, { incidentId: inc, team: "Rescue Unit Kestrel (simulated)", brief: "Search" });
+    expect(listed(inc).reports[0]).toMatchObject({ id: R[0], lat: 23.7691, lon: 90.3668 });
+    expect(listed(inc).missions[0].on_site_at).toBeNull();
+    for (const [to, from] of [["acknowledged", "requested"], ["en_route", "acknowledged"], ["on_site", "en_route"]] as const) {
+      updateMission(getDb(), COORD, { missionId: m, to, expectedFrom: from, rescued: null, note: null });
+    }
+    expect(listed(inc).missions[0].on_site_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
   it("missions are listed with their team and state, and leave the list's location alone", () => {
     saveWith(R[0], "2-5", "trapped", "building fell");
     const inc = incidentOf(getDb(), R[0])!;
     ensureTeam(getDb(), { name: "Rescue Unit Kestrel (simulated)", organisation: "Riverside Emergency Coordination (simulated)", capabilities: "search" });
     const m = requestMission(getDb(), COORD, { incidentId: inc, team: "Rescue Unit Kestrel (simulated)", brief: "Search" });
-    expect(listed(inc).missions).toEqual([{ id: m, team: "Rescue Unit Kestrel (simulated)", status: "requested" }]);
+    expect(listed(inc).missions).toEqual([{ id: m, team: "Rescue Unit Kestrel (simulated)", status: "requested", on_site_at: null }]);
     expect(listed(inc).location).toEqual({ lat: 23.7691, lon: 90.3668 });
   });
 });

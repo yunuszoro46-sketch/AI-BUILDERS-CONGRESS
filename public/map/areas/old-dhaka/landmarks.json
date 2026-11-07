@@ -1,0 +1,128 @@
+[
+ {
+  "name": "Lalbagh Fort",
+  "name_bn": "লালবাগ কেল্লা",
+  "lat": 23.718323,
+  "lon": 90.388262,
+  "kind": "place"
+ },
+ {
+  "name": "Chawkbazar",
+  "name_bn": "চকবাজার",
+  "lat": 23.715323,
+  "lon": 90.395435,
+  "kind": "place"
+ },
+ {
+  "name": "Ahsan Manzil",
+  "name_bn": null,
+  "lat": 23.708673,
+  "lon": 90.405938,
+  "kind": "place"
+ },
+ {
+  "name": "Sadar Ghat",
+  "name_bn": "সদরঘাট",
+  "lat": 23.705788,
+  "lon": 90.409295,
+  "kind": "place"
+ },
+ {
+  "name": "Alir Ghat, Ferry terminal",
+  "name_bn": null,
+  "lat": 23.711929,
+  "lon": 90.388841,
+  "kind": "ghat"
+ },
+ {
+  "name": "Babu Bazar Boat Terminal",
+  "name_bn": null,
+  "lat": 23.709105,
+  "lon": 90.402633,
+  "kind": "ghat"
+ },
+ {
+  "name": "Badamtali Ghat",
+  "name_bn": null,
+  "lat": 23.70856,
+  "lon": 90.403713,
+  "kind": "ghat"
+ },
+ {
+  "name": "Chairman Ghat, Ferry terminal",
+  "name_bn": null,
+  "lat": 23.71218,
+  "lon": 90.387344,
+  "kind": "ghat"
+ },
+ {
+  "name": "Chinar Ghat",
+  "name_bn": null,
+  "lat": 23.710964,
+  "lon": 90.388094,
+  "kind": "ghat"
+ },
+ {
+  "name": "Koyla Ghat",
+  "name_bn": "কয়লা ঘাট",
+  "lat": 23.71112,
+  "lon": 90.385517,
+  "kind": "ghat"
+ },
+ {
+  "name": "Mather Ghat",
+  "name_bn": null,
+  "lat": 23.708619,
+  "lon": 90.387273,
+  "kind": "ghat"
+ },
+ {
+  "name": "Mitford Ghat, Ferry terminal",
+  "name_bn": null,
+  "lat": 23.710915,
+  "lon": 90.399508,
+  "kind": "ghat"
+ },
+ {
+  "name": "Mosjid Ghat",
+  "name_bn": null,
+  "lat": 23.71098,
+  "lon": 90.387701,
+  "kind": "ghat"
+ },
+ {
+  "name": "Mostan Ghat",
+  "name_bn": "মোস্তান ঘাট",
+  "lat": 23.710963,
+  "lon": 90.389306,
+  "kind": "ghat"
+ },
+ {
+  "name": "Muslimbagh Club Ghat",
+  "name_bn": null,
+  "lat": 23.709406,
+  "lon": 90.387579,
+  "kind": "ghat"
+ },
+ {
+  "name": "Showari Ghat",
+  "name_bn": null,
+  "lat": 23.710865,
+  "lon": 90.394355,
+  "kind": "ghat"
+ },
+ {
+  "name": "Thoda Gudara Ghat",
+  "name_bn": null,
+  "lat": 23.710257,
+  "lon": 90.390554,
+  "kind": "ghat"
+ },
+ {
+  "name": "Zinzira Ferry Ghat",
+  "name_bn": null,
+  "lat": 23.709344,
+  "lon": 90.393228,
+  "kind": "ghat"
+ }
+]

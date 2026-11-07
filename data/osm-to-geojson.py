@@ -59,7 +59,7 @@ def classify(feature):
     if tags.get("building") and gtype in ("Polygon", "MultiPolygon"):
         out.append(("buildings", {}))
 
-    if (tags.get("natural") == "water" or tags.get("landuse") in ("reservoir", "basin")) and gtype in ("Polygon", "MultiPolygon"):
+    if (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or tags.get("landuse") in ("reservoir", "basin")) and gtype in ("Polygon", "MultiPolygon"):
         out.append(("water", {"label": label(tags)}))
     if tags.get("waterway") in ("river", "canal", "stream", "drain") and gtype == "LineString":
         out.append(("water", {"label": label(tags)}))

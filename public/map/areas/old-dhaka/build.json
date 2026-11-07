@@ -7,8 +7,8 @@
     "east": 90.414,
     "north": 23.722
   },
-  "osm_extract_timestamp": "2026-11-07T05:02:35Z",
-  "built_at": "2026-11-07T05:04:12Z",
-  "pmtiles_bytes": 1287971,
+  "osm_extract_timestamp": "2026-11-07T05:54:21Z",
+  "built_at": "2026-11-07T06:10:13Z",
+  "pmtiles_bytes": 1290775,
   "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
 }
