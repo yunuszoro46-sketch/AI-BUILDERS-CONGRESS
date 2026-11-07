@@ -6,7 +6,7 @@ import { closeDb, getDb } from "./db";
 import { parseGraph } from "./graph";
 import { isSimulated, SIMULATED_PREFIX } from "./simulated";
 import { isUuid, validateReport } from "./validate";
-import { areaById, isInsideBbox } from "./areas";
+import { areaById, distanceM, isInsideBbox } from "./areas";
 import { POST as postReport } from "../app/api/report/route";
 
 // T20: scripts/seed-demo.mjs posts simulated SOS and hazard reports through the real API.
@@ -14,19 +14,17 @@ import { POST as postReport } from "../app/api/report/route";
 // locate beacon (verifying is a signed-in coordinator's action, invariant 9), and so were the tests of that step.
 
 const root = path.resolve(import.meta.dirname, "../..");
-const graphJson = JSON.parse(fs.readFileSync(path.join(root, "public/map/areas/old-dhaka/graph.json"), "utf8"));
+const graphOf = (id: string) => JSON.parse(fs.readFileSync(path.join(root, `public/map/areas/${id}/graph.json`), "utf8"));
+const graphJson = graphOf("old-dhaka");
 const AREA = areaById("old-dhaka")!; // S8a: the main demo area
-const graph = parseGraph(graphJson);
 const BASE = new Date("2026-11-20T09:00:00.000Z");
 
-describe("buildSeed", () => {
+// S8: the same rules hold for every area's seed: Shyamoli's generated set and Old Dhaka's written one.
+describe.each(["shyamoli", "old-dhaka"])("buildSeed for %s", (areaId) => {
+  const AREA = areaById(areaId)!;
+  const graphJson = graphOf(areaId);
+  const graph = parseGraph(graphJson);
   const seed = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
-  it("makes a mix of SOS and hazard reports", () => {
-    const sos = seed.reports.filter((r: { kind: string }) => r.kind === "sos");
-    const haz = seed.reports.filter((r: { kind: string }) => r.kind === "hazard");
-    expect(sos.length).toBeGreaterThanOrEqual(6);
-    expect(haz.length).toBeGreaterThanOrEqual(5);
-  });
   it("every report passes the real validator", () => {
     for (const r of seed.reports) {
       const v = validateReport(r);
@@ -56,9 +54,6 @@ describe("buildSeed", () => {
       expect(r.age).toBeUndefined();
     }
   });
-  it("some SOS reports carry a fictional profile", () => {
-    expect(seed.reports.some((r: { name?: string }) => r.name)).toBe(true);
-  });
   it("is deterministic: same seed and time, same reports; another seed, different ones", () => {
     const again = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
     expect(again.reports).toEqual(seed.reports);
@@ -70,6 +65,51 @@ describe("buildSeed", () => {
   });
   it("plans no verifier actions: the seed is reports only", () => {
     expect(Object.keys(seed)).toEqual(["seed", "reports"]);
+  });
+});
+
+describe("buildSeed for Shyamoli (generated)", () => {
+  const seed = buildSeed({ graph: graphOf("shyamoli"), area: areaById("shyamoli")!, seed: 1, now: BASE });
+  it("makes a mix of SOS and hazard reports", () => {
+    expect(seed.reports.filter((r: { kind: string }) => r.kind === "sos").length).toBeGreaterThanOrEqual(6);
+    expect(seed.reports.filter((r: { kind: string }) => r.kind === "hazard").length).toBeGreaterThanOrEqual(5);
+  });
+  it("some SOS reports carry a fictional profile", () => {
+    expect(seed.reports.some((r: { name?: string }) => r.name)).toBe(true);
+  });
+});
+
+// S8 part 1: a small written set in real Old Dhaka lanes. The full scenario is S10.
+describe("buildSeed for Old Dhaka (written, S8)", () => {
+  const seed = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
+  const sos = seed.reports.filter((r: { kind: string }) => r.kind === "sos");
+  const nodes = parseGraph(graphJson).nodes;
+  type R = { lat: number; lon: number; note: string; people?: string };
+
+  it("has 8 to 12 reports, SOS and road hazards", () => {
+    expect(seed.reports.length).toBeGreaterThanOrEqual(8);
+    expect(seed.reports.length).toBeLessThanOrEqual(12);
+    expect(sos.length).toBeGreaterThanOrEqual(6);
+    expect(seed.reports.some((r: { kind: string }) => r.kind === "hazard")).toBe(true);
+  });
+  it("notes are in Bangla, English and Banglish", () => {
+    const notes = seed.reports.map((r: R) => r.note);
+    expect(notes.some((n: string) => /[ঀ-৿]/u.test(n))).toBe(true);
+    expect(notes.some((n: string) => /\b(collapsed|injured|smoke)\b/i.test(n))).toBe(true);
+    expect(notes.some((n: string) => !/[ঀ-৿]/u.test(n) && /\b(manush|venge|atka|ache|pashe)\b/i.test(n))).toBe(true);
+  });
+  it("every SOS stands on a real lane: within 25 m of a node of the area's street graph", () => {
+    for (const r of sos as R[]) {
+      const nearest = Math.min(...[...nodes.values()].map((n) => distanceM(r.lat, r.lon, n.lat, n.lon)));
+      expect(nearest, r.note).toBeLessThan(25);
+    }
+  });
+  it("one building has several reports from different phones that disagree on the people count", () => {
+    const clusters = (sos as (R & { device_id: string })[]).map((a) => (sos as (R & { device_id: string })[]).filter((b) => distanceM(a.lat, a.lon, b.lat, b.lon) < 25));
+    const building = clusters.find((c) => c.length >= 3 && new Set(c.map((r) => r.device_id)).size >= 2);
+    expect(building).toBeDefined();
+    const people = new Set(building!.map((r) => r.people));
+    expect(people.has("1") && people.has("6+")).toBe(true);
   });
 });
 

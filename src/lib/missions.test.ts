@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CITIZEN, SYSTEM, type Actor } from "./access";
 import { closeDb, getDb } from "./db";
-import { IncidentError, incidentOf, link, setStatus, viewIncident } from "./incidents";
+import { IncidentError, incidentOf, link, setStatus, verify, viewIncident } from "./incidents";
 import { ensureTeam, listMissions, listTeams, MissionError, requestMission, updateMission, type MissionStatus } from "./missions";
 import { saveReport } from "./reports";
 import { validateReport } from "./validate";
@@ -55,6 +55,22 @@ beforeEach(() => {
 });
 afterEach(() => closeDb());
 
+// S8: a simulated team has a declared base (a real station from OSM) so the board can suggest the nearest free team by
+// straight-line distance. A base is a fixed attribute, never a tracked position.
+describe("team bases (S8)", () => {
+  it("a team made with a base lists it; a team without one lists null", () => {
+    ensureTeam(getDb(), { name: "Rescue Unit Test (simulated)", organisation: ORG, capabilities: "x", base: { lat: 23.72162, lon: 90.39032, label: "Lalbagh Fire Station" } });
+    const teams = listTeams(getDb(), COORD);
+    expect(teams.find((t) => t.name === "Rescue Unit Test (simulated)")?.base).toEqual({ lat: 23.72162, lon: 90.39032, label: "Lalbagh Fire Station" });
+    expect(teams.find((t) => t.name === KESTREL)?.base).toBeNull();
+  });
+  it("ensureTeam sets a missing base on an existing team, and never moves one already set", () => {
+    ensureTeam(getDb(), { name: KESTREL, organisation: ORG, capabilities: "x", base: { lat: 23.7, lon: 90.4, label: "A" } });
+    ensureTeam(getDb(), { name: KESTREL, organisation: ORG, capabilities: "x", base: { lat: 23.8, lon: 90.5, label: "B" } });
+    expect(listTeams(getDb(), COORD).find((t) => t.name === KESTREL)?.base).toEqual({ lat: 23.7, lon: 90.4, label: "A" });
+  });
+});
+
 describe("teams", () => {
   it("teams are simulated and listed for a coordinator", () => {
     expect(listTeams(getDb(), COORD).map((t) => [t.name, t.simulated])).toEqual([[HERON, true], [KESTREL, true]]);
@@ -94,6 +110,55 @@ describe("the mission lifecycle (acceptance 1–7, 14)", () => {
     expect(status(m)).toBe("aborted");
     expect(history(m).map((x) => x.to_status)).toEqual(["requested", "acknowledged", "en_route", "aborted"]);
     expect(history(m).at(-1)).toMatchObject({ note: "Road blocked; second team needed", username: "coord.amina" });
+  });
+});
+
+// S8 (fix first): "in response" means a team is (or was) working on it. Once every mission of the incident is aborted
+// it goes back to the status it had when the team was requested, recorded under the coordinator who aborted.
+describe("leaving in response when every mission is aborted (S8)", () => {
+  const incidentStatus = () => viewIncident(getDb(), COORD, inc).incident.status;
+  const abort = (m: string, from: MissionStatus) => updateMission(getDb(), COORD, { missionId: m, to: "aborted", expectedFrom: from, rescued: null, note: "Lane blocked" });
+
+  it("an open incident whose only mission is aborted is open again, and the history says why and who", () => {
+    const m = requestMission(getDb(), COORD, { incidentId: inc, team: KESTREL, brief: "Search" });
+    expect(incidentStatus()).toBe("in_response");
+    abort(m, "requested");
+    expect(incidentStatus()).toBe("open");
+    const last = viewIncident(getDb(), COORD, inc).timeline.filter((e) => e.type === "status_changed").at(-1);
+    expect(last).toMatchObject({ from_value: "in_response", to_value: "open", username: "coord.amina" });
+    expect(last?.note).toMatch(/aborted/);
+  });
+
+  it("a verified incident goes back to verified, not open", () => {
+    verify(getDb(), COORD, { incidentId: inc, expectedFrom: "open", what: "collapse", how: "phone call" });
+    const m = requestMission(getDb(), COORD, { incidentId: inc, team: KESTREL, brief: "Search" });
+    abort(m, "requested");
+    expect(incidentStatus()).toBe("verified");
+  });
+
+  it("it stays in response while another mission is still active, and leaves only when the last one is aborted", () => {
+    const a = requestMission(getDb(), COORD, { incidentId: inc, team: KESTREL, brief: "Search" });
+    const b = requestMission(getDb(), COORD, { incidentId: inc, team: HERON, brief: "First aid" });
+    abort(a, "requested");
+    expect(incidentStatus()).toBe("in_response");
+    abort(b, "requested");
+    expect(incidentStatus()).toBe("open");
+  });
+
+  it("a completed mission keeps it in response (a team did the work; the coordinator resolves it)", () => {
+    const a = requestMission(getDb(), COORD, { incidentId: inc, team: KESTREL, brief: "Search" });
+    const b = requestMission(getDb(), COORD, { incidentId: inc, team: HERON, brief: "First aid" });
+    walk(a, K1, ["acknowledged", "en_route", "on_site", "completion_reported"]);
+    walk(a, COORD, ["completed"]);
+    abort(b, "requested");
+    expect(incidentStatus()).toBe("in_response");
+  });
+
+  it("a team can be requested again afterwards", () => {
+    const a = requestMission(getDb(), COORD, { incidentId: inc, team: KESTREL, brief: "Search" });
+    abort(a, "requested");
+    requestMission(getDb(), COORD, { incidentId: inc, team: HERON, brief: "Second try" });
+    expect(incidentStatus()).toBe("in_response");
   });
 });
 
@@ -229,7 +294,9 @@ describe("incident independence and counts (acceptance 12, 13)", () => {
   it("an incident cannot be resolved while a mission is still active (a team would be left working on it)", () => {
     const m = requestMission(getDb(), COORD, { incidentId: inc, team: KESTREL, brief: "Search" });
     expect(code(() => setStatus(getDb(), COORD, { incidentId: inc, to: "resolved", expectedFrom: "in_response", note: null }))).toBe("conflict");
-    updateMission(getDb(), COORD, { missionId: m, to: "aborted", expectedFrom: "requested", rescued: null, note: "Not needed" });
+    // S8: aborting the only mission now returns the incident to open (tested above), so the team finishes here instead.
+    walk(m, K1, ["acknowledged", "en_route", "on_site", "completion_reported"]);
+    walk(m, COORD, ["completed"]);
     setStatus(getDb(), COORD, { incidentId: inc, to: "resolved", expectedFrom: "in_response", note: null });
     expect(viewIncident(getDb(), COORD, inc).incident.status).toBe("resolved");
   });

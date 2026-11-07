@@ -155,7 +155,11 @@ create table if not exists teams (
   name          text primary key check (length(name) between 1 and 120),
   organisation  text not null,
   capabilities  text not null default '',
-  simulated     integer not null default 1 check (simulated = 1)
+  simulated     integer not null default 1 check (simulated = 1),
+  -- S8: a declared base (a real station), for "nearest free team"; a fixed attribute, never a tracked position
+  base_lat      real,
+  base_lon      real,
+  base_label    text
 );
 create table if not exists missions (
   id                      text primary key,
@@ -330,6 +334,17 @@ function createSchema(db: Database.Database): void {
   }
 }
 
+// S8: a teams table made before S8 gets the three base columns, once, in one write-locked transaction that checks again
+// first (two processes may open the file together). An up-to-date file is left untouched.
+function addTeamBaseColumns(db: Database.Database): void {
+  const missing = () => !(db.prepare("select name from pragma_table_info('teams')").all() as { name: string }[]).some((c) => c.name === "base_lat");
+  if (!missing()) return;
+  db.transaction(() => {
+    if (!missing()) return;
+    db.exec("alter table teams add column base_lat real; alter table teams add column base_lon real; alter table teams add column base_label text;");
+  }).immediate();
+}
+
 // A file made before the S6 review has the missions trigger without the requester columns. Replace it once, inside one
 // write-locked transaction that checks again first, so two processes opening the file together never interleave the
 // drop and the create. An up-to-date file is left untouched: opening it changes no schema.
@@ -374,6 +389,7 @@ export function getDb(): Database.Database {
     db.exec(SUGGESTIONS); // idempotent; see SUGGESTIONS above
     db.exec(MISSIONS); // idempotent; see MISSIONS above
     upgradeMissionsTrigger(db);
+    addTeamBaseColumns(db);
   } catch (err) {
     db.close();
     throw err;

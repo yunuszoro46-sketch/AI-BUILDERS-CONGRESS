@@ -31,6 +31,14 @@ describe("seedUsers", () => {
     ]);
   });
 
+  it("S8: each team has a declared base at a real Old Dhaka fire station (OSM), for the nearest-free-team suggestion", () => {
+    seedUsers(getDb(), env);
+    expect(getDb().prepare("select name, base_label, base_lat, base_lon from teams order by name").all()).toEqual([
+      { name: "Rescue Unit Heron (simulated)", base_label: "Kotowali Fire Station", base_lat: 23.70655, base_lon: 90.40886 },
+      { name: "Rescue Unit Kestrel (simulated)", base_label: "Lalbagh Fire Station", base_lat: 23.72162, base_lon: 90.39032 },
+    ]);
+  });
+
   it("running it again changes nothing", () => {
     seedUsers(getDb(), env);
     expect(seedUsers(getDb(), env)).toEqual({ created: [], skipped: ["coord.amina", "field.kestrel", "field.heron"] });

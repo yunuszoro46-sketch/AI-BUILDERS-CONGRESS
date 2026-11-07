@@ -22,8 +22,9 @@ export function seedUsers(db: Database.Database, env: Record<string, string | un
   const skipped: string[] = [];
   db.transaction(() => {
     // S6: the responders' teams, simulated (the database only accepts simulated teams).
-    ensureTeam(db, { name: "Rescue Unit Kestrel (simulated)", organisation: DEMO_ORGANISATION, capabilities: "collapsed-structure search and rescue (simulated)" });
-    ensureTeam(db, { name: "Rescue Unit Heron (simulated)", organisation: DEMO_ORGANISATION, capabilities: "first aid and light rescue (simulated)" });
+    // S8: declared bases at real fire stations in Old Dhaka (OpenStreetMap, 7 Nov 2026); the teams themselves are simulated.
+    ensureTeam(db, { name: "Rescue Unit Kestrel (simulated)", organisation: DEMO_ORGANISATION, capabilities: "collapsed-structure search and rescue (simulated)", base: { lat: 23.72162, lon: 90.39032, label: "Lalbagh Fire Station" } });
+    ensureTeam(db, { name: "Rescue Unit Heron (simulated)", organisation: DEMO_ORGANISATION, capabilities: "first aid and light rescue (simulated)", base: { lat: 23.70655, lon: 90.40886, label: "Kotowali Fire Station" } });
     for (const u of users) {
       if (db.prepare("select 1 from users where username = ?").get(u.username)) skipped.push(u.username);
       else {

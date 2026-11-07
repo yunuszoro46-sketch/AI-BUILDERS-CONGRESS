@@ -110,6 +110,7 @@ One Next.js process, one SQLite file, three web interfaces on one server. No mic
 | `open` → `verified` | Coordinator | Records what was verified and how, with name and organisation |
 | `open`/`verified` → `dismissed` | Coordinator | Reason required |
 | `open`/`verified` → `in_response` | Coordinator, by requesting a mission | A mission may be requested on an unverified incident; delaying rescue for verification is wrong |
+| `in_response` → `open`/`verified` | Coordinator, by aborting the last mission (S8) | Only when every mission of the incident is aborted; back to the status it had when the team was requested. A completed mission keeps it in response |
 | `in_response` → `resolved` | Coordinator | Never by mission completion. Refused (409) while any of its missions is not `completed` or `aborted` (S6 review) |
 | `resolved`/`dismissed` → `closed` | Coordinator | |
 | `dismissed`/`resolved`/`closed` → `open` | SystemActor, when a report is linked | Flagged "reopened by new report"; sorts first |

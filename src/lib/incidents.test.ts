@@ -4,6 +4,7 @@ import { closeDb, getDb } from "./db";
 import type { AiAssessmentProvider } from "./ai/provider";
 import { autoAssess } from "./auto-assess";
 import { decideSuggestion, IncidentError, incidentOf, link, listIncidents, recordVerifiedCount, setPriority, setStatus, unlink, verify, viewIncident } from "./incidents";
+import { ensureTeam, requestMission } from "./missions";
 import { applyVerify, saveReport } from "./reports";
 import { validateReport } from "./validate";
 
@@ -461,5 +462,50 @@ describe("report state in the incident view (S7)", () => {
     expect(viewIncident(getDb(), COORD, inc).reports[0].state).toBe("received");
     expect(applyVerify(getDb(), COORD, R[0], "acknowledged", undefined).status).toBe(200);
     expect(viewIncident(getDb(), COORD, inc).reports[0].state).toBe("acknowledged");
+  });
+});
+
+// S8 part 1: the coordinator's list carries what the map and "Do this next" need, so the board needs no extra request
+// per incident. All of it is read from what exists; nothing is added up across sources.
+describe("board fields on the incident list (S8)", () => {
+  const at = (id: string, device: string, lat: number, lon: number, people: string) => {
+    const v = validateReport({ id, kind: "sos", device_id: device, created_at: "2026-11-07T10:00:00Z", lat, lon, accuracy_m: 12, location_source: "gnss", lang: "en", app_version: "0.1.0", note: "wall fell, people trapped", people, situation: "trapped" });
+    if (!v.ok) throw new Error(v.reason);
+    saveReport(getDb(), v.report);
+  };
+  const listed = (id: string) => listIncidents(getDb(), COORD).find((i) => i.id === id)!;
+
+  it("location is the middle of its reports; sources are distinct devices; a people-count conflict is flagged", async () => {
+    at(R[0], "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e10", 23.7100, 90.4000, "1");
+    at(R[1], "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e11", 23.7102, 90.4004, "6+");
+    at(R[2], "9d1e7a52-0c3b-4f48-8a6e-5b2f7c9d3e11", 23.7104, 90.4002, "6+");
+    const inc = incidentOf(getDb(), R[0])!;
+    link(getDb(), COORD, { reportId: R[1], incidentId: inc, expectedFrom: incidentOf(getDb(), R[1])! });
+    link(getDb(), COORD, { reportId: R[2], incidentId: inc, expectedFrom: incidentOf(getDb(), R[2])! });
+    expect(listed(inc)).toMatchObject({ report_count: 3, sources: 2, people_conflict: true, location: { lat: 23.7102, lon: 90.4002 }, missions: [], ai: { status: "pending", confidence: null, uncertainty: [] } });
+  });
+
+  it("the AI part is the most urgent usable assessment's confidence and doubts; pending AI suggestions are counted", async () => {
+    saveWith(R[0], "2-5", "trapped", "building fell");
+    await autoAssess(getDb(), R[0], { provider: aiSays("urgent"), run: fast, sweep: 0 });
+    const inc = incidentOf(getDb(), R[0])!;
+    const pending = viewIncident(getDb(), COORD, inc).suggestions.filter((s) => s.decision === null).length;
+    expect(listed(inc)).toMatchObject({ ai_suggested_priority: "urgent", ai: { status: "ok", confidence: 0.8, uncertainty: [] }, pending_suggestions: pending });
+  });
+
+  it("an 'unclassified' result is not shown as an assessment with a confidence (invariant 6)", async () => {
+    saveWith(R[0], "2-5", "trapped", "building fell");
+    const unclassified: AiAssessmentProvider = { name: "fake", model: "fake-1", assess: async () => ({ incident_type: "unclassified", priority: "unknown", confidence: 0, evidence: [], missing_information: [], possible_related_report_ids: [], recommended_human_action: "A responder should read the report.", uncertainty: [], summary: "", requires_human_review: true }) };
+    await autoAssess(getDb(), R[0], { provider: unclassified, run: fast, sweep: 0 });
+    expect(listed(incidentOf(getDb(), R[0])!).ai).toEqual({ status: "unavailable", confidence: null, uncertainty: [] });
+  });
+
+  it("missions are listed with their team and state, and leave the list's location alone", () => {
+    saveWith(R[0], "2-5", "trapped", "building fell");
+    const inc = incidentOf(getDb(), R[0])!;
+    ensureTeam(getDb(), { name: "Rescue Unit Kestrel (simulated)", organisation: "Riverside Emergency Coordination (simulated)", capabilities: "search" });
+    const m = requestMission(getDb(), COORD, { incidentId: inc, team: "Rescue Unit Kestrel (simulated)", brief: "Search" });
+    expect(listed(inc).missions).toEqual([{ id: m, team: "Rescue Unit Kestrel (simulated)", status: "requested" }]);
+    expect(listed(inc).location).toEqual({ lat: 23.7691, lon: 90.3668 });
   });
 });

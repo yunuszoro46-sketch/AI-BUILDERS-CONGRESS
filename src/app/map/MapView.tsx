@@ -7,8 +7,8 @@ import { Protocol } from "pmtiles";
 import { useEffect, useRef, useState } from "react";
 import { parseGraph, type Graph } from "@/lib/graph";
 import type { Bounds } from "@/lib/incident-filter";
-import { effectivePriority } from "@/lib/incident-filter";
-import { PRIORITY_RANK, priorityLetter, priorityToken, type IncidentWire } from "@/lib/incident-view";
+import type { Priority } from "@/lib/assessment";
+import { PRIORITY_RANK, priorityLetter, priorityToken } from "@/lib/incident-view";
 import { circlePolygon } from "@/lib/location";
 import { mapBuildDate, parseMapBuild } from "@/lib/map-build";
 import { MAPLIBRE_WORKER_URL } from "@/lib/maplibre-worker";
@@ -35,17 +35,28 @@ function registerPmtiles() {
 type HazardApi = { edge_id: string; hazard_type: string; state: "received" | "confirmed"; received_at: string; report_count: number };
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function incidentFeatures(list: IncidentWire[] | null) {
+// S8: one marker per incident at the middle of its reports. Priority is the coordinator's, else the AI's suggestion,
+// which is marked "AI" under the marker (never shown as a decision).
+export type MapIncident = { id: string; lat: number; lon: number; priority: Priority | null; byAi: boolean };
+// S8: a mission is drawn at its incident's location (no team positions are tracked); the label names the team, says
+// SIMULATED and gives the state.
+export type MapMission = { id: string; lat: number; lon: number; label: string; active: boolean };
+
+function incidentFeatures(list: MapIncident[] | null) {
   return {
     type: "FeatureCollection" as const,
-    features: (list ?? []).map((i): GeoJSON.Feature => {
-      const p = effectivePriority(i);
-      return {
-        type: "Feature",
-        properties: { id: i.id, rank: PRIORITY_RANK[p], letter: priorityLetter(p), color: readToken(priorityToken(p)), hazard: i.kind === "hazard" ? 1 : 0 },
-        geometry: { type: "Point", coordinates: [i.lon, i.lat] },
-      };
-    }),
+    features: (list ?? []).map((i): GeoJSON.Feature => ({
+      type: "Feature",
+      properties: { id: i.id, rank: PRIORITY_RANK[i.priority ?? "unknown"], letter: priorityLetter(i.priority), color: readToken(priorityToken(i.priority)), ai: i.byAi ? 1 : 0, hazard: 0 },
+      geometry: { type: "Point", coordinates: [i.lon, i.lat] },
+    })),
+  };
+}
+
+function missionFeatures(list: MapMission[] | null) {
+  return {
+    type: "FeatureCollection" as const,
+    features: (list ?? []).map((m): GeoJSON.Feature => ({ type: "Feature", properties: { id: m.id, label: m.label, active: m.active ? 1 : 0 }, geometry: { type: "Point", coordinates: [m.lon, m.lat] } })),
   };
 }
 
@@ -71,7 +82,8 @@ function hazardFeatures(graph: Graph | null, hazards: HazardApi[]) {
 export type MapViewProps = {
   area: Area;
   mode?: "workspace" | "picker";
-  incidents?: IncidentWire[] | null;
+  incidents?: MapIncident[] | null;
+  missions?: MapMission[] | null;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onBounds?: (b: Bounds) => void;
@@ -84,7 +96,7 @@ export type MapViewProps = {
   loading?: boolean;
 };
 
-export default function MapView({ area, mode = "workspace", incidents = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false }: MapViewProps) {
+export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -92,8 +104,8 @@ export default function MapView({ area, mode = "workspace", incidents = null, se
   const [buildDate, setBuildDate] = useState<string | null>(null);
   const [hazardsFailed, setHazardsFailed] = useState(false);
   // Latest props for handlers created once.
-  const live = useRef({ incidents, onSelect, onBounds, onPick, mode });
-  live.current = { incidents, onSelect, onBounds, onPick, mode };
+  const live = useRef({ incidents, missions, onSelect, onBounds, onPick, mode });
+  live.current = { incidents, missions, onSelect, onBounds, onPick, mode };
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -144,6 +156,9 @@ export default function MapView({ area, mode = "workspace", incidents = null, se
         map.addLayer({ id: "incident-selected", type: "circle", source: "incidents", filter: ["==", ["get", "id"], ""], paint: { "circle-radius": 20, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": readToken("--qs-focus"), "circle-stroke-width": 4 } });
         map.addLayer({ id: "incident-points", type: "circle", source: "incidents", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": 12, "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": ["case", ["==", ["get", "hazard"], 1], 4, 2.5] } });
         map.addLayer({ id: "incident-letters", type: "symbol", source: "incidents", filter: ["!", ["has", "point_count"]], layout: { "text-field": ["get", "letter"], "text-font": ["Noto Sans Regular"], "text-size": 13, "text-allow-overlap": true, "text-ignore-placement": true }, paint: { "text-color": ink } });
+        map.addLayer({ id: "incident-ai", type: "symbol", source: "incidents", filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "ai"], 1]], layout: { "text-field": "AI", "text-font": ["Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.7], "text-allow-overlap": true }, paint: { "text-color": ink, "text-halo-color": "#ffffff", "text-halo-width": 2 } });
+        map.addSource("missions", { type: "geojson", data: missionFeatures(live.current.missions) });
+        map.addLayer({ id: "mission-labels", type: "symbol", source: "missions", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -1.4], "text-allow-overlap": true, "text-max-width": 14 }, paint: { "text-color": ink, "text-halo-color": "#ffffff", "text-halo-width": 2, "text-opacity": ["case", ["==", ["get", "active"], 1], 1, 0.6] } });
 
         map.on("click", "incident-points", (e) => {
           const id = e.features?.[0]?.properties?.id;
@@ -213,6 +228,12 @@ export default function MapView({ area, mode = "workspace", incidents = null, se
     if (!map || !loaded) return;
     (map.getSource("incidents") as GeoJSONSource | undefined)?.setData(incidentFeatures(incidents));
   }, [incidents, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("missions") as GeoJSONSource | undefined)?.setData(missionFeatures(missions));
+  }, [missions, loaded]);
 
   // Selected marker ring, and fly to it.
   useEffect(() => {

@@ -38,7 +38,9 @@ export class IncidentError extends Error {
 }
 
 // What a coordinator may do by hand with setStatus. `verified` goes through verify() (it records what and how);
-// `in_response` is set by requesting a mission (S6); `open` and `merged` are set by the system only.
+// `in_response` is set by requesting a mission (S6) and left again when its last mission is aborted (S8,
+// leaveResponseIfAllAborted: back to open, or to verified without a new what/how record); `open` and `merged` are
+// otherwise set by the system only.
 const MANUAL: Record<string, readonly IncidentStatus[]> = {
   dismissed: ["open", "verified"],
   resolved: ["in_response"],
@@ -242,6 +244,22 @@ export function markInResponse(db: Database.Database, actor: Actor, incidentId: 
   record(db, { incidentId: row.id, type: "status_changed", actor: coord, from: row.status, to: "in_response", note: "a team was requested", at });
 }
 
+// S8: the reverse of markInResponse. Called in the abort's transaction: once every mission of the incident is aborted,
+// it goes back to the status it had when the team was requested (open or verified), recorded under the same
+// coordinator. A completed mission keeps it in response: a team did the work, and resolving stays a coordinator's call.
+export function leaveResponseIfAllAborted(db: Database.Database, actor: Actor, incidentId: string, at: string): void {
+  const coord = requireCoordinator(actor);
+  const row = loadIncident(db, incidentId);
+  if (row.status !== "in_response") return;
+  if (db.prepare("select 1 from missions where incident_id = ? and status != 'aborted' limit 1").get(row.id)) return;
+  const before = db
+    .prepare("select from_value from events where incident_id = ? and type = 'status_changed' and to_value = 'in_response' order by id desc limit 1")
+    .get(row.id) as { from_value: string | null } | undefined;
+  const to: IncidentStatus = before?.from_value === "verified" ? "verified" : "open";
+  setRow(db, row.id, to, at);
+  record(db, { incidentId: row.id, type: "status_changed", actor: coord, from: "in_response", to, note: "every mission was aborted", at });
+}
+
 // S4: a coordinator records the official count for one condition. It never replaces or edits what reports said: those
 // stay beside it. Append-only: a correction is a new row, the latest is shown, all are history.
 const COUNT_MAX = 100000;
@@ -338,7 +356,16 @@ function suggestionsOf(db: Database.Database, reports: IncidentReport[]): Sugges
 
 export type TimelineEvent = { id: number; type: TimelineType; incident_id: string | null; report_id: string | null; actor_kind: Actor["kind"]; username: string | null; organisation: string | null; from_value: string | null; to_value: string | null; note: string | null; at: string };
 export type IncidentSummary = { id: string; status: IncidentStatus; priority: IncidentPriority | null; ai_suggested_priority: IncidentPriority | null; reopened: boolean; created_at: string; updated_at: string; report_count: number };
-export type ListedIncident = IncidentSummary & { reports: { id: string; note: string | null; received_at: string }[] };
+// S8: the list also carries what the map and "Do this next" need (src/lib/board.ts), read from what exists.
+export type ListedIncident = IncidentSummary & {
+  reports: { id: string; note: string | null; received_at: string }[];
+  location: { lat: number; lon: number } | null; // the middle of its reports
+  sources: number; // distinct reporting devices
+  people_conflict: boolean; // reports disagree on a people count (never resolved by adding them up)
+  pending_suggestions: number; // AI suggestions no coordinator has decided yet
+  missions: { id: string; team: string; status: string }[];
+  ai: { status: "ok" | "unavailable" | "pending"; confidence: number | null; uncertainty: string[] }; // the most urgent usable assessment
+};
 export type IncidentReport = { id: string; kind: "sos" | "hazard"; created_at: string; received_at: string; lat: number; lon: number; accuracy_m: number; note: string | null; situation: string | null; people: string | null; hazard_type: string | null; lang: "bn" | "en"; state: "received" | "acknowledged" | "confirmed" | "cleared" }; // delivery state (S7: /ops acknowledges)
 
 // The AI's advisory priority for an incident (S4): the most urgent usable AI priority among the reports it holds now.
@@ -435,9 +462,35 @@ export function listIncidents(db: Database.Database, actor: Actor): ListedIncide
        where i.status != 'merged' order by i.reopened desc, i.updated_at desc, i.rowid desc`,
     )
     .all() as (IncidentRow & { report_count: number })[];
-  const reportsOf = db.prepare("select r.id, r.note, r.received_at from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid");
+  const reportsOf = db.prepare(
+    `select r.id, r.kind, r.created_at, r.received_at, r.lat, r.lon, r.accuracy_m, r.note, r.situation, r.people, r.hazard_type, r.lang, r.state, r.device_id
+     from report_links l join reports r on r.id = l.report_id where l.incident_id = ? order by r.received_at, r.rowid`,
+  );
+  const missionsOf = db.prepare("select id, team, status from missions where incident_id = ? order by created_at, rowid");
+  const assessed = db.prepare(
+    `select a.status, a.incident_type, a.priority, a.confidence, a.uncertainty from report_links l join assessments a on a.report_id = l.report_id and a.report_version = ?
+     where l.incident_id = ?`,
+  );
   const rank = (i: IncidentSummary) => { const p = i.priority ?? i.ai_suggested_priority; return p ? PRIORITY_RANK[p] : -1; };
-  const listed = rows.map((r) => ({ ...summary(db, r, r.report_count), reports: reportsOf.all(r.id) as ListedIncident["reports"] }));
+  const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+  const listed = rows.map((r): ListedIncident => {
+    const reports = reportsOf.all(r.id) as (IncidentReport & { device_id: string })[];
+    const assessments = assessed.all(REPORT_VERSION, r.id) as { status: "ok" | "unavailable"; incident_type: string; priority: Priority; confidence: number; uncertainty: string }[];
+    // "unclassified" is the AI saying it cannot tell (invariant 6): never shown as an assessment with a confidence.
+    const best = assessments.filter((a) => a.status === "ok" && a.incident_type !== "unclassified").sort((a, b) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || b.confidence - a.confidence)[0];
+    return {
+      ...summary(db, r, r.report_count),
+      reports: reports.map((x) => ({ id: x.id, note: x.note, received_at: x.received_at })),
+      location: reports.length ? { lat: round6(reports.reduce((s, x) => s + x.lat, 0) / reports.length), lon: round6(reports.reduce((s, x) => s + x.lon, 0) / reports.length) } : null,
+      sources: new Set(reports.map((x) => x.device_id)).size,
+      people_conflict: peopleOf(reports, [], []).some((c) => c.conflict), // conflicts are among reports only (S4)
+      pending_suggestions: suggestionsOf(db, reports).filter((s) => s.decision === null).length,
+      missions: missionsOf.all(r.id) as ListedIncident["missions"],
+      ai: best
+        ? { status: "ok", confidence: best.confidence, uncertainty: JSON.parse(best.uncertainty) as string[] }
+        : { status: assessments.length ? "unavailable" : "pending", confidence: null, uncertainty: [] },
+    };
+  });
   // Array.prototype.sort is stable: inside one rank the SQL order (reopened, most recently changed) is kept.
   return listed.sort((a, b) => Number(b.reopened) - Number(a.reopened) || rank(b) - rank(a));
 }

@@ -88,3 +88,20 @@ describe("opening an up-to-date file changes nothing", () => {
     expect(schemaVersion(f)).toBe(after);
   });
 });
+
+// S8: teams gain a declared base (three nullable columns). A file made before S8 gets them on open; its teams are kept.
+describe("teams gain base columns (S8)", () => {
+  it("an older teams table is given base_lat, base_lon and base_label; existing rows stay, with no base", () => {
+    const f = tmpFile();
+    vi.stubEnv("DB_PATH", f);
+    getDb();
+    closeDb();
+    const d = new Database(f);
+    d.exec("create table teams_old as select name, organisation, capabilities, simulated from teams; drop table teams; create table teams (name text primary key, organisation text not null, capabilities text not null default '', simulated integer not null default 1 check (simulated = 1)); insert into teams values ('Old Team (simulated)', 'Org', '', 1); drop table teams_old;");
+    d.close();
+    const db = getDb();
+    const cols = (db.prepare("select name from pragma_table_info('teams')").all() as { name: string }[]).map((c) => c.name);
+    expect(cols).toEqual(expect.arrayContaining(["base_lat", "base_lon", "base_label"]));
+    expect(db.prepare("select name, base_lat from teams").all()).toEqual([{ name: "Old Team (simulated)", base_lat: null }]);
+  });
+});

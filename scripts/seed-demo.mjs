@@ -1,10 +1,11 @@
 // Seeds a running gateway with simulated reports through the real API (T20). No dependencies: Node's fetch.
 //
-//   node scripts/seed-demo.mjs [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
+//   node scripts/seed-demo.mjs [--area old-dhaka|shyamoli] [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
 //
 // Every report's note starts with "SIMULATED: ", the only mark the report contract allows (device_id is never
 // shown on the dashboard). Ids come from a seeded generator, so running it twice is a set of repeats: no new
-// rows and byte-identical receipts. Hazards sit on real edges of public/graph.json. It only reports, as a citizen
+// rows and byte-identical receipts. Hazards sit on real edges of the area's street graph. S8: Old Dhaka (the default) gets a
+// small written set in real lanes; any other area gets the generated set. It only reports, as a citizen
 // would: verifying, confirming and clearing are a signed-in coordinator's actions (invariant 9; S3 retired the
 // verifier PIN and the locate beacon this script used to drive).
 
@@ -35,8 +36,64 @@ const PEOPLE = ["1", "2-5", "6+"];
 const HAZARD_TYPES = ["blocked", "flood", "fire"];
 const BLOOD = ["A+", "B+", "O+", "AB+", "O-", "unknown"];
 
-/** Builds the reports. Pure and deterministic for (graph, seed, now). */
+// S8 part 1: Old Dhaka's written set. Each SOS is placed at the street node nearest a named lane from OpenStreetMap
+// (7 Nov 2026); one old building on Shakhari Bazar Road has four reports from three phones that disagree on how many
+// people are inside. Notes are Bangla, English and Banglish, as people write them. The full scenario is S10.
+const OLD_DHAKA = [
+  { at: [23.70998, 90.4087], dev: 0, ago: 41, people: "6+", situation: "trapped", note: "old 4-storey building collapsed on Shakhari Bazar Road, many people inside" },
+  { at: [23.70998, 90.4087], dev: 1, ago: 38, people: "1", situation: "trapped", note: "শাঁখারী বাজারে পুরনো বিল্ডিং ভেঙে পড়েছে, একজন আটকা মনে হয়" },
+  { at: [23.70998, 90.4087], dev: 2, ago: 35, people: "6+", situation: "trapped", note: "Shakhari bazar e building venge porse, onek manush bhitore atka" },
+  { at: [23.70998, 90.4087], dev: 1, ago: 22, situation: "trapped", note: "dust and screaming near the collapsed building, not sure how many" },
+  { at: [23.71398, 90.39854], dev: 3, ago: 30, people: "2-5", situation: "injured", note: "মিটফোর্ড রোডে দেয়াল পড়ে দুইজন আহত" },
+  { at: [23.71144, 90.40387], dev: 4, ago: 18, situation: "fire", note: "smoke from a cloth market on Islampur Road" },
+  { at: [23.72096, 90.38877], dev: 5, ago: 26, situation: "other", note: "Lalbagh fort er pashe gali te ekta bari helano, manush ache kina jani na" },
+  { at: [23.71655, 90.39604], dev: 6, ago: 15, people: "1", situation: "injured", note: "elderly man injured, stairs broken, Urdu Road" },
+  { at: [23.71596, 90.39298], dev: 7, ago: 12, people: "1", situation: "medical", note: "ওয়াটার ওয়ার্কস রোডে একজন অসুস্থ, শ্বাসকষ্ট" },
+  { at: [23.70951, 90.40798], dev: 8, ago: 9, people: "2-5", situation: "trapped", note: "Patuatuli te dokan er upor chad pore gese, 2-3 jon atka" },
+];
+const OLD_DHAKA_HAZARDS = [
+  { at: [23.71708, 90.39894], ago: 20, hazard_type: "blocked", note: "rubble blocks Becharam Deory Lane" },
+  { at: [23.71425, 90.40908], ago: 14, hazard_type: "blocked", note: "English Road blocked by a fallen wall" },
+];
+
+function oldDhakaSeed({ graph, seed, now }) {
+  const rnd = mulberry32(seed * 7919 + 17);
+  const nodes = graph.nodes; // [id, lat, lon]
+  const nodeById = new Map(nodes.map((n) => [n[0], n]));
+  const d2 = (lat, lon, n) => (n[1] - lat) ** 2 + (n[2] - lon) ** 2;
+  const nearestNode = ([lat, lon]) => nodes.reduce((best, n) => (d2(lat, lon, n) < d2(lat, lon, best) ? n : best));
+  const mid = (e) => { const a = nodeById.get(e.u), b = nodeById.get(e.v); return [(a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; };
+  const nearestEdge = ([lat, lon]) => graph.edges.reduce((best, e) => { const m = mid(e), mb = mid(best); return (m[0] - lat) ** 2 + (m[1] - lon) ** 2 < (mb[0] - lat) ** 2 + (mb[1] - lon) ** 2 ? e : best; });
+  const minutesAgo = (m) => new Date(now.getTime() - m * 60_000).toISOString();
+  const devices = Array.from({ length: 9 }, () => uuid(rnd));
+  const lang = (text) => (/[ঀ-৿]/u.test(text) ? "bn" : "en");
+  const reports = OLD_DHAKA.map((x, i) => {
+    const n = nearestNode(x.at);
+    // reports of one building stand a few metres apart, as phones do
+    const jitter = (k) => round6(k + (i % 4) * 0.00002);
+    const r = {
+      id: uuid(rnd), kind: "sos", device_id: devices[x.dev], created_at: minutesAgo(x.ago),
+      lat: jitter(n[1]), lon: jitter(n[2]), accuracy_m: 10 + (i % 5) * 4, location_source: "gnss", app_version: "demo",
+      situation: x.situation, note: `${SIMULATED_PREFIX}${x.note}`, lang: lang(x.note),
+    };
+    if (x.people) r.people = x.people;
+    return r;
+  });
+  for (const h of OLD_DHAKA_HAZARDS) {
+    const e = nearestEdge(h.at);
+    const [lat, lon] = mid(e);
+    reports.push({
+      id: uuid(rnd), kind: "hazard", device_id: uuid(rnd), created_at: minutesAgo(h.ago), lat: round6(lat), lon: round6(lon),
+      accuracy_m: 12, location_source: "gnss", app_version: "demo", hazard_type: h.hazard_type, edge_id: e.id,
+      note: `${SIMULATED_PREFIX}${h.note}`, lang: "en",
+    });
+  }
+  return { seed, reports };
+}
+
+/** Builds the reports. Pure and deterministic for (graph, area, seed, now). */
 export function buildSeed({ graph, area, seed = 1, now = new Date() }) {
+  if (area.id === "old-dhaka") return oldDhakaSeed({ graph, seed, now });
   const rnd = mulberry32(seed * 7919 + 17);
   const { west, south, east, north } = area.bbox;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

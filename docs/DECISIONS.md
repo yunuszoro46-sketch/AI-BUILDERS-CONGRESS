@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — S8 part 1: leaving "in response"; team bases
+
+- **Decision:** an incident whose missions are all aborted goes back to the status it had when the team was requested (open or verified), recorded under the coordinator who aborted; a completed mission keeps it in response. Each SIMULATED team has a declared base at a real Old Dhaka fire station (Lalbagh, Kotowali; OSM), used only for the "nearest free team" suggestion; no position is tracked.
+- **Why:** the owner's S8 spec ("fix first"; "nearest free SIMULATED team by straight-line distance") without GPS or invented positions.
+- **Decided by:** the engineer's reading of the owner's S8 spec (`docs/specs/S8-map-board.md`), 7 Nov 2026. The old table had no way out of in_response except resolved, so this adds a transition (SPEC §2): **owner to confirm.** The base stations were chosen from OSM.
+
 ## 2026-11-07 — Plan v9 follow-up: both maps kept, invariant 7 amended, dates approved, hosting
 
 - **Decision:**
