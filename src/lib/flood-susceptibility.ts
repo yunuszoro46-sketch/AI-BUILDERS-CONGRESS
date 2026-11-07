@@ -1,7 +1,8 @@
 // S9a part 1 item 3 (Plan v10): how prone each 250 m cell is to flooding, 0 to 1, with its reasons. Pure.
 //
 // Owns: the baseline rule (from data/areas/<id>.cell-features.json, built by `npm run area`) and reading the
-// teammate's model file (data/areas/<id>.flood-model.json, spec section 4). Both return the same Susceptibility, so
+// teammate's model file (data/areas/<id>.flood-model.json): coefficients (spec S9a section 4) or, M2, a probability per
+// cell with a version and a test metric. Both return the same Susceptibility, so
 // the model is a drop-in swap; a model file that fails a check is not used and the reason is shown.
 // Baseline rule (baseline-1): river distance up to 0.5 (150 m 0.5, 400 m 0.3, 800 m 0.15), building density up to
 // 0.3 (300 mapped buildings 0.3, 150 0.15), road length up to 0.2 (1500 m 0.2, 800 m 0.1); capped at 1. Counts of
@@ -39,8 +40,26 @@ const PLAIN = new Set(["elev_m", "slope_deg", "dist_river_m", "building_density"
 const modelReason = (feature: string, value: number): Line =>
   PLAIN.has(feature) ? { key: `fl_f_${feature}`, vars: { v: Math.round(value * 100) / 100 } } : { key: "fl_r_model", vars: { feature, value } };
 
+// M2: the simpler file: a probability per cell (0 to 1), the model's version and a test metric, made outside the app.
+// Reasons are the file's own feature names per cell, in plain words, else the probability itself.
+function probabilitySusceptibility(doc: Record<string, unknown>, cellIds: readonly string[]): Susceptibility | { error: string } {
+  const { cells, model, version, metric } = doc;
+  if (!isRecord(metric) || typeof metric.name !== "string" || typeof metric.value !== "number") return { error: "metric: a test metric (name and value) is required" };
+  if (!isRecord(cells)) return { error: "cells: an object keyed by cell id" };
+  const out: Record<string, CellSusceptibility> = {};
+  for (const id of cellIds) {
+    const c = cells[id];
+    if (!isRecord(c) || typeof c.p !== "number" || !(c.p >= 0 && c.p <= 1)) return { error: `cells.${id}.p: a probability from 0 to 1` };
+    const named = Array.isArray(c.reasons) ? c.reasons.filter((r): r is string => typeof r === "string").slice(0, 2) : [];
+    out[id] = { p: c.p, reasons: named.length ? named.map((f) => (PLAIN.has(f) ? { key: `fl_f_${f}_named` } : { key: "fl_r_model", vars: { feature: f, value: "" } })) : [{ key: "fl_r_model_p", vars: { p: c.p } }] };
+  }
+  const on = typeof metric.on === "string" ? ` on ${metric.on}` : "";
+  return { kind: "model", version: String(version ?? "unknown"), label: { key: "fl_sus_model_metric", vars: { model: String(model ?? "model"), version: String(version ?? "unknown"), metric: `${metric.name} ${metric.value}${on}` } }, cells: out };
+}
+
 export function modelSusceptibility(doc: unknown, cellIds: readonly string[]): Susceptibility | { error: string } {
   if (!isRecord(doc)) return { error: "not a JSON object" };
+  if (!("coef" in doc)) return probabilitySusceptibility(doc, cellIds);
   const { features, scaler, coef, intercept, cells, model, version, metrics } = doc;
   if (!Array.isArray(features) || !features.length || !features.every((f) => typeof f === "string")) return { error: "features: a list of names" };
   const n = features.length;

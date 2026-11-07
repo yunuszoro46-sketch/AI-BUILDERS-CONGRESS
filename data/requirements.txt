@@ -1,1 +1,4 @@
 osmnx==2.1.1
+# M2 (owner-approved 7 Nov 2026; data scripts only, never the app): DEM reading and HAND
+rasterio==1.5.2
+pysheds==0.5

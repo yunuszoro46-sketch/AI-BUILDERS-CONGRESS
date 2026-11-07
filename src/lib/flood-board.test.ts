@@ -107,6 +107,24 @@ describe("F1.5: rain that fell (ERA5 reanalysis), on the same map as the forecas
   });
 });
 
+describe("M2: the time steps now, +24, +48, +72 h, each with a HAND water level from the stage table", () => {
+  it("Old Dhaka REPLAY (Remal): now none; +24 h 0.5 m (heavy rain); +48 h 2 m (river above p90, heavy rain); +72 h 3 m (above p95, heavy rain)", async () => {
+    const b = await floodBoard(getDb(), COORD, OD, "replay", { feed: feed(dry), now: NOW, modelDoc: undefined });
+    if ("error" in b) throw new Error(b.error);
+    expect([0, 24, 48, 72].map((h) => b.extent[h as 0 | 24 | 48 | 72].level)).toEqual([0, 0.5, 2, 3]);
+    expect(b.extent[48].reasons).toEqual([{ key: "fm_r_river", vars: { pct: 90, level: 1 } }, { key: "fm_r_rain_step" }, { key: "fm_assumed" }]);
+    expect(new Set(Object.values(b.cells).map((c) => c[0].level))).toEqual(new Set(["low"])); // no rain has fallen yet at the issue time
+  });
+  it("Feni: the forecast at the time gives no extent at any step; the rain that fell gives 0.5 m from +24 h", async () => {
+    const FENI = areaById("feni")!;
+    const f = await floodBoard(getDb(), COORD, FENI, "replay", { feed: feed(dry), now: NOW, modelDoc: undefined });
+    const o = await floodBoard(getDb(), COORD, FENI, "observed", { feed: feed(dry), now: NOW, modelDoc: undefined });
+    if ("error" in f || "error" in o) throw new Error("no board");
+    expect([0, 24, 48, 72].map((h) => f.extent[h as 0 | 24 | 48 | 72].level)).toEqual([0, 0, 0, 0]);
+    expect([0, 24, 48, 72].map((h) => o.extent[h as 0 | 24 | 48 | 72].level)).toEqual([0, 0.5, 0.5, 0.5]);
+  });
+});
+
 describe("who may see it", () => {
   it("only a coordinator (N1): a field responder or a citizen is refused", async () => {
     const field: Actor = { kind: "field_responder", userId: "u-f", username: "field.kestrel", organisation: "x", team: "t" };

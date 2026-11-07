@@ -64,6 +64,17 @@ describe("the teammate's model file (logistic regression) behind the same interf
     if ("error" in m) throw new Error(m.error);
     expect(m.cells.a.reasons).toContainEqual({ key: "fl_r_model", vars: { feature: "mystery", value: 100 } });
   });
+  it("M2: a file with a probability per cell, a version and a test metric is used as it is, and says so on screen", () => {
+    const doc = { area: "feni", model: "gradient-boosting", version: "2026-12-01", metric: { name: "AUC", value: 0.78, on: "held-out events" }, cells: { a: { p: 0.72, reasons: ["elev_m", "flow_acc_log"] }, b: { p: 0.1 } } };
+    const m = modelSusceptibility(doc, ["a", "b"]);
+    if ("error" in m) throw new Error(m.error);
+    expect(m.cells.a).toEqual({ p: 0.72, reasons: [{ key: "fl_f_elev_m_named" }, { key: "fl_f_flow_acc_log_named" }] });
+    expect(m.cells.b).toEqual({ p: 0.1, reasons: [{ key: "fl_r_model_p", vars: { p: 0.1 } }] });
+    expect(uiText(m.label.key, "en", m.label.vars)).toBe("Model: gradient-boosting, version 2026-12-01 (AUC 0.78 on held-out events)");
+    expect(uiText("fl_f_elev_m_named", "en")).toBe("low ground (model)");
+    expect(modelSusceptibility({ ...doc, cells: { a: { p: 1.2 }, b: { p: 0.1 } } }, ["a", "b"])).toHaveProperty("error");
+    expect(modelSusceptibility({ ...doc, metric: undefined }, ["a", "b"])).toEqual({ error: "metric: a test metric (name and value) is required" });
+  });
   it("a rejected model file falls back to the baseline, and says so", () => {
     const r = chooseSusceptibility({ ...model, coef: [1] }, { a: feat(100, 0, 0), b: feat(900, 0, 0) }, ["a", "b"]);
     expect(r.sus.kind).toBe("baseline");

@@ -11,7 +11,7 @@
 // Must not: fetch (flood-feed.ts does), estimate people, or turn a missing value into a dry one.
 
 export const RISK_VERSION = "flood-rules-1";
-export const HORIZONS = [24, 48, 72] as const;
+export const HORIZONS = [0, 24, 48, 72] as const; // M2: 0 = now (no rain yet; the river of the day)
 export type Horizon = (typeof HORIZONS)[number];
 export const LEVELS = ["low", "moderate", "high", "very_high"] as const;
 export type Level = (typeof LEVELS)[number];
@@ -76,13 +76,13 @@ export function rainWindows(r: RainHourly, startIso: string): Record<Horizon, Ra
   return out;
 }
 
-export type Percentiles = { p50: number; p75: number; p90: number };
+export type Percentiles = { p50: number; p75: number; p90: number; p95?: number; p99?: number }; // p95/p99: M2 stage table
 
 export function percentiles(values: readonly (number | null)[]): Percentiles | null {
   const v = values.filter((x): x is number => x !== null).sort((a, b) => a - b);
   if (!v.length) return null;
   const at = (q: number) => v[Math.max(0, Math.ceil((q / 100) * v.length) - 1)];
-  return { p50: at(50), p75: at(75), p90: at(90) };
+  return { p50: at(50), p75: at(75), p90: at(90), p95: at(95), p99: at(99) };
 }
 
 // The highest daily flow on the days the window touches; null when the source gave none of them.
@@ -90,7 +90,7 @@ export function riverWindows(d: RiverDaily, startIso: string): Record<Horizon, n
   const start = Date.parse(startIso);
   const out = {} as Record<Horizon, number | null>;
   for (const H of HORIZONS) {
-    const end = start + H * 3_600_000;
+    const end = start + Math.max(H, 1) * 3_600_000; // "now" is the day it starts
     const touched = d.dates.map((day, i) => ({ s: Date.parse(`${day}T00:00:00Z`), q: d.q[i] })).filter((x) => x.s < end && x.s + 86_400_000 > start && x.q !== null);
     out[H] = touched.length ? Math.max(...touched.map((x) => x.q as number)) : null;
   }

@@ -17,6 +17,9 @@ import { uiText } from "@/lib/strings";
 import { areaFiles, openingCenter, styleForArea, type Area } from "@/lib/areas";
 import { darkStyle, HAZARD_COLOR } from "@/lib/map-theme";
 import { readToken } from "./tokens";
+import { LEVELS, type Level } from "@/lib/flood";
+import { buildingRisk, type ExtentLevel } from "@/lib/flood-map";
+import { EXTENT_COLOR, FLOOD_COLORS } from "@/lib/flood-view";
 
 // The area map (S8a: any area). /report uses it in "picker" mode (light). /ops uses "workspace" mode (S8): the dark
 // map, a short opening zoom from Dhaka, and separate layers that can be switched on and off: the 250 m report grid,
@@ -46,12 +49,13 @@ export type MapIncident = { id: string; lat: number; lon: number; priority: Prio
 export type MapMission = { id: string; lat: number; lon: number; label: string; active: boolean };
 // S8: a SIMULATED team's declared base (a fixed attribute, never a tracked position), labelled "SIMULATED base".
 export type MapBase = { id: string; lat: number; lon: number; label: string };
-export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean; flood?: boolean };
+export type MapLayers = { grid: boolean; incidents: boolean; hazards: boolean; missions: boolean; landmarks: boolean; flood?: boolean; extent?: boolean; buildings?: boolean };
 type Landmark = { name: string; name_bn: string | null; lat: number; lon: number; kind: "place" | "ghat" };
 
-const LAYER_IDS: Record<Exclude<keyof MapLayers, "landmarks">, string[]> = {
+const LAYER_IDS: Record<Exclude<keyof MapLayers, "landmarks" | "buildings">, string[]> = {
   grid: ["grid-fill", "grid-line", "grid-label"],
   flood: ["flood-fill", "flood-line"],
+  extent: ["extent-fill", "extent-line"],
   incidents: ["incident-clusters", "incident-cluster-count", "incident-cluster-ai", "incident-selected", "incident-points", "incident-letters", "incident-ai"],
   hazards: ["hazard-casing", "hazard-confirmed", "hazard-reported"],
   missions: ["mission-labels", "base-points", "base-labels"],
@@ -118,11 +122,17 @@ export type MapViewProps = {
   grid?: GeoJSON.FeatureCollection | null;
   /** S9a: the flood risk (forecast) cells, from lib/flood-view.ts */
   flood?: GeoJSON.FeatureCollection | null;
+  /** M2: the likely flood extent (HAND) at the current water level, or null for none */
+  extent?: GeoJSON.Geometry | null;
+  /** M2: building risk inputs: each cell's level now and the current water level (lib/flood-map.ts buildingRisk) */
+  buildings?: { levels: Record<string, Level>; extent: ExtentLevel } | null;
+  /** M2: 3D buildings (fill-extrusion) and a pitched view */
+  three?: boolean;
   bases?: MapBase[] | null;
   layers?: MapLayers;
 };
 
-export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, flood = null, bases = null, layers }: MapViewProps) {
+export default function MapView({ area, mode = "workspace", incidents = null, missions = null, selectedId = null, onSelect, onBounds, showHazards = false, pin = null, onPick, me = null, stale = false, loading = false, theme = "light", grid = null, flood = null, extent = null, buildings = null, three = false, bases = null, layers }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -133,6 +143,9 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
   const live = useRef({ incidents, missions, grid, flood, bases, layers, onSelect, onBounds, onPick, mode });
   live.current = { incidents, missions, grid, flood, bases, layers, onSelect, onBounds, onPick, mode };
   const landmarkRef = useRef<{ marker: maplibregl.Marker; kind: Landmark["kind"] }[]>([]);
+  // M2: the area's buildings, loaded only when their layer is first switched on (Old Dhaka's file is 6 MB).
+  const buildingRef = useRef<{ props: { id: string; cell: string | null; low: boolean; hand_m: number | null }[]; state: Map<string, number> } | null>(null);
+  const [buildingsReady, setBuildingsReady] = useState(false);
   const dark = theme === "dark";
 
   useEffect(() => {
@@ -171,6 +184,11 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
         map.addSource("flood", { type: "geojson", data: live.current.flood ?? { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "flood-fill", type: "fill", source: "flood", layout: { visibility: live.current.layers?.flood ? "visible" : "none" }, paint: { "fill-color": ["get", "color"], "fill-opacity": ["match", ["get", "level"], "very_high", 0.6, "high", 0.5, "moderate", 0.38, 0.25] } });
         map.addLayer({ id: "flood-line", type: "line", source: "flood", layout: { visibility: live.current.layers?.flood ? "visible" : "none" }, paint: { "line-color": ["get", "color"], "line-width": 0.8, "line-opacity": 0.8 } });
+
+        // M2: the likely flood extent (HAND) at the current water level, above the risk cells.
+        map.addSource("extent", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({ id: "extent-fill", type: "fill", source: "extent", layout: { visibility: live.current.layers?.extent ? "visible" : "none" }, paint: { "fill-color": EXTENT_COLOR, "fill-opacity": 0.4 } });
+        map.addLayer({ id: "extent-line", type: "line", source: "extent", layout: { visibility: live.current.layers?.extent ? "visible" : "none" }, paint: { "line-color": "#93c5fd", "line-width": 1 } });
 
         // S8: the 250 m report grid, under everything else. Neutral greys only; the label carries the count.
         map.addSource("grid", { type: "geojson", data: live.current.grid ?? { type: "FeatureCollection", features: [] } });
@@ -317,6 +335,56 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
     if (!map || !loaded) return;
     (map.getSource("bases") as GeoJSONSource | undefined)?.setData(baseFeatures(bases));
   }, [bases, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    (map.getSource("extent") as GeoJSONSource | undefined)?.setData(extent ? { type: "Feature", properties: {}, geometry: extent } : { type: "FeatureCollection", features: [] });
+  }, [extent, loaded]);
+
+  // M2: buildings. Loaded once, when their layer is first on; two layers over one source: flat (2D) and extruded (3D).
+  // Colour comes from feature state "r" (0-3, the building's risk level, lib/flood-map.ts buildingRisk), so a time step
+  // changes only the buildings whose level changed; the file is never parsed again.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || !layers?.buildings || buildingRef.current) return;
+    let alive = true;
+    fetch(`/map/areas/${area.id}/buildings.geojson`).then((r) => r.json()).then((fc: GeoJSON.FeatureCollection) => {
+      if (!alive || map.getSource("buildings")) return;
+      buildingRef.current = { props: fc.features.map((f) => f.properties as { id: string; cell: string | null; low: boolean; hand_m: number | null }), state: new Map() };
+      map.addSource("buildings", { type: "geojson", data: fc, promoteId: "id" });
+      const color: maplibregl.ExpressionSpecification = ["match", ["coalesce", ["feature-state", "r"], -1], 0, FLOOD_COLORS.low, 1, FLOOD_COLORS.moderate, 2, FLOOD_COLORS.high, 3, FLOOD_COLORS.very_high, "#30363d"];
+      const before = map.getLayer("grid-fill") ? "grid-fill" : undefined;
+      map.addLayer({ id: "buildings-2d", type: "fill", source: "buildings", minzoom: 14, paint: { "fill-color": color, "fill-opacity": 0.85, "fill-outline-color": "#0d1117" } }, before);
+      // Height: OSM building:levels × 3 m where mapped, else 2 storeys (6 m) assumed (said in the legend).
+      map.addLayer({ id: "buildings-3d", type: "fill-extrusion", source: "buildings", minzoom: 14, paint: { "fill-extrusion-color": color, "fill-extrusion-height": ["*", ["coalesce", ["get", "levels"], 2], 3], "fill-extrusion-opacity": 0.9 } });
+      setBuildingsReady(true);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [layers?.buildings, loaded, area.id]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const b = buildingRef.current;
+    if (!map || !loaded || !buildingsReady || !b) return;
+    for (const p of b.props) {
+      const r = buildings ? LEVELS.indexOf(buildingRisk((p.cell && buildings.levels[p.cell]) || "low", p, buildings.extent)) : -1;
+      if (b.state.get(p.id) === r) continue;
+      b.state.set(p.id, r);
+      if (r < 0) map.removeFeatureState({ source: "buildings", id: p.id }, "r");
+      else map.setFeatureState({ source: "buildings", id: p.id }, { r });
+    }
+  }, [buildings, buildingsReady, loaded]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    const on = !!layers?.buildings;
+    if (map.getLayer("buildings-2d")) map.setLayoutProperty("buildings-2d", "visibility", on && !three ? "visible" : "none");
+    if (map.getLayer("buildings-3d")) map.setLayoutProperty("buildings-3d", "visibility", on && three ? "visible" : "none");
+    const pitch = on && three ? 50 : 0;
+    if (map.getPitch() !== pitch) map.easeTo({ pitch, duration: prefersReducedMotion() ? 0 : 500 });
+  }, [layers?.buildings, three, loaded, buildingsReady]);
 
   // Landmarks: HTML markers (Bangla is never put in map tiles). Ghats only from zoom 16, so the area view stays legible.
   useEffect(() => {

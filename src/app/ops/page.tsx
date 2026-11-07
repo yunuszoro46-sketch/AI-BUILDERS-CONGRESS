@@ -9,8 +9,8 @@ import { nextDecisions, suggestTeam, type BoardIncident, type Decision } from "@
 import { buildGrid, cellStates, gridFeatures, GRID_LEGEND_NO_REPORTS } from "@/lib/grid";
 import { HAZARD_COLOR } from "@/lib/map-theme";
 import type { MapLayers } from "../map/MapView";
-import FloodPanel from "./FloodPanel";
-import { FLOOD_COLORS } from "@/lib/flood-view";
+import FloodPanel, { type FloodView } from "./FloodPanel";
+import { EXTENT_COLOR, FLOOD_COLORS } from "@/lib/flood-view";
 import LastUpdate from "../components/LastUpdate";
 import MissionSteps from "../components/MissionSteps";
 import { ageText, priorityColor, priorityLetter } from "@/lib/incident-view";
@@ -84,8 +84,14 @@ export default function OpsPage() {
     }
   }, []);
   const area = opsAreaOrDefault(areaId);
-  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true, flood: false });
-  const [flood, setFlood] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true, flood: false, extent: false, buildings: false });
+  const [flood, setFlood] = useState<FloodView | null>(null);
+  // M2: 3D buildings on by default only on wide screens (a phone keeps the flat map; checked at 390 px).
+  const [three, setThree] = useState(false);
+  useEffect(() => {
+    try { setThree(window.matchMedia("(min-width: 1024px)").matches); } catch { /* keep 2D */ }
+  }, []);
+  const floodOn = !!(layers.flood || layers.extent || layers.buildings);
   const grid = useMemo(() => buildGrid(area.bbox), [area.bbox]);
   function chooseArea(id: string) {
     setAreaId(opsAreaOrDefault(id).id);
@@ -215,11 +221,14 @@ export default function OpsPage() {
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <section aria-labelledby="ops-area-h" className={`min-w-0 space-y-1 lg:col-start-1 lg:row-start-1 lg:block ${tab === "map" ? "" : "hidden"}`} data-testid="ops-area">
           <h2 id="ops-area-h" className="sr-only">{t("op_area_map", { area: area.name })}</h2>
+          {floodOn && flood?.impact && <p className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium" role="status" data-testid="ops-impact">{t(flood.impact.key, flood.impact.vars)}</p>}
           <div className="h-80 overflow-hidden rounded-md border border-line-strong lg:h-[58vh]" data-testid="ops-area-map" data-area={area.id}>
-            <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData} flood={flood} layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
+            <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData}
+              flood={flood?.cells ?? null} extent={flood?.extentGeometry ?? null} buildings={flood ? { levels: flood.cellLevels, extent: flood.extent } : null} three={three}
+              layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
           </div>
-          <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} />
-          <FloodPanel area={area} grid={grid} on={!!layers.flood} now={now} onFeatures={setFlood} />
+          <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} three={three} onThree={setThree} />
+          <FloodPanel area={area} grid={grid} on={floodOn} now={now} onView={setFlood} />
         </section>
 
         <aside className={`min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block ${tab === "next" || tab === "list" ? "" : "hidden"}`} aria-label={t("op_side_panel")}>
@@ -472,10 +481,10 @@ export default function OpsPage() {
 }
 
 // S8 part 2: one legend entry and one switch per layer. The layers stay separate; nothing is merged into one score.
-function MapLegend({ layers, onChange, summary }: { layers: Layers; onChange: (l: Layers) => void; summary: string }) {
+function MapLegend({ layers, onChange, summary, three, onThree }: { layers: Layers; onChange: (l: Layers) => void; summary: string; three: boolean; onThree: (v: boolean) => void }) {
   const row = (key: keyof Layers, swatch: React.ReactNode, text: string) => (
     <li className="flex items-start gap-2">
-      <input id={`layer-${key}`} type="checkbox" className="mt-1 h-5 w-5" checked={layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} data-testid={`layer-${key}`} />
+      <input id={`layer-${key}`} type="checkbox" className="mt-1 h-5 w-5" checked={!!layers[key]} onChange={(e) => onChange({ ...layers, [key]: e.target.checked })} data-testid={`layer-${key}`} />
       <label htmlFor={`layer-${key}`} className="flex items-start gap-2">
         <span aria-hidden="true" className="mt-1 inline-flex h-4 w-6 shrink-0 items-center justify-center">{swatch}</span>
         <span>{text}</span>
@@ -492,7 +501,15 @@ function MapLegend({ layers, onChange, summary }: { layers: Layers; onChange: (l
         {row("missions", <span className="h-3 w-3 rounded-full border-2 border-ink" />, t("op_legend_missions"))}
         {row("landmarks", <span className="rounded-sm bg-ink px-1 text-xs text-canvas">{t("op_legend_landmark_swatch")}</span>, t("op_legend_landmarks"))}
         {row("flood", <span className="h-4 w-6 rounded-sm" style={{ background: `linear-gradient(90deg, ${FLOOD_COLORS.low}, ${FLOOD_COLORS.very_high})` }} />, t("fl_legend"))}
+        {row("extent", <span className="h-4 w-6 rounded-sm border border-[#93c5fd]" style={{ background: EXTENT_COLOR, opacity: 0.7 }} />, t("fm_legend_extent"))}
+        {row("buildings", <span className="h-4 w-6 rounded-sm" style={{ background: `linear-gradient(90deg, ${FLOOD_COLORS.low}, ${FLOOD_COLORS.very_high})`, outline: "1px solid currentColor" }} />, t("fm_legend_buildings"))}
       </ul>
+      {layers.buildings && (
+        <label className="mt-2 flex min-h-11 items-center gap-2 font-medium">
+          <input type="checkbox" className="h-5 w-5" checked={three} onChange={(e) => onThree(e.target.checked)} data-testid="layer-3d" />
+          {t("fm_3d")}
+        </label>
+      )}
       <p className="mt-2 font-semibold" data-testid="ops-flood-warning">{t("fl_not_safe")}</p>
       <p className="mt-2 font-semibold" data-testid="ops-grid-warning">{GRID_LEGEND_NO_REPORTS}</p>
       <p className="mt-1" data-testid="ops-grid-summary">{summary}</p>

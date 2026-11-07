@@ -49,8 +49,13 @@ describe("rain windows: from the forecast start, the total and the largest 24 h 
 describe("river: percentiles from the record, and the highest flow in each window", () => {
   it("nearest-rank percentiles", () => {
     const v = Array.from({ length: 100 }, (_, i) => i + 1);
-    expect(percentiles(v)).toEqual({ p50: 50, p75: 75, p90: 90 });
+    expect(percentiles(v)).toEqual({ p50: 50, p75: 75, p90: 90, p95: 95, p99: 99 }); // p95/p99: M2 stage table
     expect(percentiles([])).toBeNull();
+  });
+  it("M2: 'now' (0 h) has no rain yet and the river of the day it starts", () => {
+    const w = rainWindows({ times: ["2024-05-26T12:00:00Z"], mm: [9] }, "2024-05-26T12:00:00Z");
+    expect(w[0]).toEqual({ total: 0, max24: 0, missing: 0 });
+    expect(riverWindows({ dates: ["2024-05-26", "2024-05-27"], q: [108.4, 110.94] }, "2024-05-26T12:00:00Z")[0]).toBe(108.4);
   });
   it("the window's peak covers the days the window touches", () => {
     const d = { dates: ["2024-05-26", "2024-05-27", "2024-05-28", "2024-05-29"], q: [108.4, 110.94, 425.58, 526.23] };

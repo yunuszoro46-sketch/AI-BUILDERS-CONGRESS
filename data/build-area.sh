@@ -8,7 +8,8 @@
 # Input: data/areas/<id>.json (id, name, bbox). The extract it cuts is committed as data/areas/<id>.osm.pbf, so a
 # rebuild needs no internet.
 # Outputs, in public/map/areas/<id>/: area.pmtiles, build.json, graph.json, landmarks.json (S8); in data/areas/:
-# <id>.cells.geojson and <id>.cell-features.json (S9a flood baseline).
+# <id>.cells.geojson and <id>.cell-features.json (S9a flood baseline); <id>.dem.tif, <id>.flood-extent.geojson and
+# public/map/areas/<id>/buildings.geojson (M2).
 # Tools: osmium-tool, tippecanoe, pmtiles, curl (only with --fetch), and the .venv with osmnx (data/requirements.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -74,6 +75,9 @@ python3 data/landmarks.py "$TMP/all.geojsonseq" "$AREA" "$OUT/landmarks.json"
 # S9a: the 250 m cells (same ids as grid.ts) and the per-cell facts the flood baseline uses.
 npm run -s grid:export -- "$ID"
 "$PY" data/cell-features.py "$TMP/all.geojsonseq" "$AREA" "data/areas/$ID.cells.geojson" "data/areas/$ID.cell-features.json"
+# M2: HAND flood extents (data/areas/<id>.flood-extent.geojson) and building facts (buildings.geojson) from the
+# Copernicus DEM (clipped once to data/areas/<id>.dem.tif) and the extract.
+"$PY" data/hand.py "$TMP/all.geojsonseq" "$AREA" "data/areas/$ID.cells.geojson" "$OUT"
 tippecanoe --force -o "$OUT/area.pmtiles" \
   -n "QuakeShield $ID" -A "© OpenStreetMap contributors" \
   -Z 13 -z 16 --clip-bounding-box="$W,$S,$E,$N" \

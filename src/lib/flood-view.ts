@@ -10,6 +10,8 @@ import { hhmmDhaka } from "./quake-view";
 import { uiText } from "./strings";
 
 export const FLOOD_COLORS: Record<Level, string> = { low: "#164e63", moderate: "#0e7490", high: "#06b6d4", very_high: "#a5f3fc" };
+// M2: the likely flood extent (HAND). Water blue, apart from the cyan risk scale; never a priority colour.
+export const EXTENT_COLOR = "#3b82f6";
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
 
 export function floodFeatures(grid: Grid, board: FloodBoard, h: Horizon) {

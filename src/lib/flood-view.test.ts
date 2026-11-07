@@ -14,10 +14,11 @@ const risk = (level: "low" | "high"): CellRisk => ({ level, reasons: [{ key: "fl
 const board = (over: Partial<FloodBoard> = {}): FloodBoard => ({
   area: "old-dhaka", mode: "live", version: "flood-rules-1", label: { key: "fl_mode_live" }, start: "2026-07-01T10:00:00.000Z",
   source: { rain: "GFS via Open-Meteo", river: "GloFAS via Open-Meteo", made_at: "2026-07-01T00:00:00.000Z", fetched_at: "2026-07-01T10:08:00.000Z", stale: false },
-  rain: { 24: { total: 0, max24: 0, missing: 0 }, 48: { total: 0, max24: 0, missing: 0 }, 72: { total: 0, max24: 0, missing: 0 } },
+  rain: { 0: { total: 0, max24: 0, missing: 0 }, 24: { total: 0, max24: 0, missing: 0 }, 48: { total: 0, max24: 0, missing: 0 }, 72: { total: 0, max24: 0, missing: 0 } },
   river: { usable: false, reason: "unreachable" },
   susceptibility: { kind: "baseline", version: "baseline-1", label: { key: "fl_sus_baseline" }, model_error: null },
-  cells: Object.fromEntries(grid.cells.map((c, i) => [c.id, { 24: risk(i === 0 ? "high" : "low"), 48: risk("low"), 72: risk("low") }])) as FloodBoard["cells"],
+  cells: Object.fromEntries(grid.cells.map((c, i) => [c.id, { 0: risk("low"), 24: risk(i === 0 ? "high" : "low"), 48: risk("low"), 72: risk("low") }])) as FloodBoard["cells"],
+  extent: { 0: { level: 0, reasons: [] }, 24: { level: 0, reasons: [] }, 48: { level: 0, reasons: [] }, 72: { level: 0, reasons: [] } },
   ...over,
 });
 

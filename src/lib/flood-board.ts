@@ -20,6 +20,7 @@ import {
   type CellRisk, type FloodReportRow, type Horizon, type Line, type Percentiles, type RainWindow,
 } from "./flood";
 import { floodFeed, RIVER_MIN_P50, type FloodFeedResult } from "./flood-feed";
+import { extentLevel, type ExtentLevel } from "./flood-map";
 import { chooseSusceptibility, type CellFeatures } from "./flood-susceptibility";
 import { buildGrid } from "./grid";
 import { IncidentError } from "./incidents";
@@ -45,6 +46,7 @@ export type FloodBoard = {
     | Extract<FloodFeedResult["river"], { usable: false }>;
   susceptibility: { kind: "baseline" | "model"; version: string; label: Line; model_error: string | null };
   cells: Record<string, Record<Horizon, CellRisk>>;
+  extent: Record<Horizon, { level: ExtentLevel; reasons: Line[] }>; // M2: the HAND water level per time step
 };
 
 type Deps = { feed?: { get(area: Area): Promise<FloodFeedResult> }; now?: Date; modelDoc?: unknown };
@@ -119,8 +121,11 @@ export async function floodBoard(db: Database.Database, actor: Actor, area: Area
       riverside, sus: s, reports: boost[c.id] ?? 0, rainKind: mode === "observed" ? "observed" : "forecast",
     })])) as Record<Horizon, CellRisk>;
   }
+  const extent = Object.fromEntries(HORIZONS.map((h) => [h, extentLevel({
+    river: river.usable ? river.peak[h] : null, pct: river.usable ? river.pct : null, rainMax24: rain[h].max24,
+  })])) as FloodBoard["extent"];
   return {
-    area: area.id, mode, version: RISK_VERSION, label, start, source, rain, river,
+    area: area.id, mode, version: RISK_VERSION, label, start, source, rain, river, extent,
     susceptibility: { kind: sus.kind, version: sus.version, label: sus.label, model_error: modelError },
     cells,
   };
