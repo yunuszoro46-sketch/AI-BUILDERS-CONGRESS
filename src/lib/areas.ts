@@ -1,9 +1,11 @@
+import feni from "../../data/areas/feni.json";
 import oldDhaka from "../../data/areas/old-dhaka.json";
 import shyamoli from "../../data/areas/shyamoli.json";
 
-// S8a (Plan v9): the areas QuakeShield has a map for. Each is data/areas/<id>.json, built by `npm run area -- <id>`
-// into public/map/areas/<id>/ (map tiles, build record, street graph). Old Dhaka is the main demo area; Shyamoli is kept
-// as the second to prove any area works. Pure helpers; no browser or network use.
+// S8a (Plan v9): the areas Rokkha has a map for. Each is data/areas/<id>.json, built by `npm run area -- <id>`
+// into public/map/areas/<id>/ (map tiles, build record, street graph). F1 (owner, 7 Nov 2026): Feni is the main flood
+// area and /ops opens on it; Old Dhaka stays for waterlogging and earthquake and is the citizen page's area; Shyamoli
+// stays in code but leaves the demo. Pure helpers; no browser or network use.
 // To extend: add data/areas/<id>.json, run `npm run area -- <id> --fetch`, and add one import and one line to AREAS.
 
 export type Bbox = { west: number; south: number; east: number; north: number };
@@ -49,8 +51,11 @@ function area(json: { id: string; name: string; name_bn?: string | null; bbox: B
   return { id: json.id, name: json.name, name_bn: json.name_bn ?? null, bbox, center: bboxCenter(bbox), river: json.river ?? null };
 }
 
-export const AREAS: readonly Area[] = [area(oldDhaka), area(shyamoli)];
+export const AREAS: readonly Area[] = [area(feni), area(oldDhaka), area(shyamoli)];
 export const DEFAULT_AREA_ID = "old-dhaka";
+// The /ops area switcher: the demo areas only, opening on Feni.
+export const OPS_DEFAULT_AREA_ID = "feni";
+export const DEMO_AREAS: readonly Area[] = ["feni", "old-dhaka"].map((id) => AREAS.find((a) => a.id === id) as Area);
 
 export function areaById(id: string): Area | undefined {
   return AREAS.find((a) => a.id === id);
@@ -59,6 +64,17 @@ export function areaById(id: string): Area | undefined {
 // For a remembered or requested id that may no longer exist.
 export function areaOrDefault(id: string | null | undefined): Area {
   return (id ? areaById(id) : undefined) ?? (areaById(DEFAULT_AREA_ID) as Area);
+}
+
+// For /ops: a remembered id that is not a demo area (Shyamoli, or one removed) opens Feni.
+export function opsAreaOrDefault(id: string | null | undefined): Area {
+  return DEMO_AREAS.find((a) => a.id === id) ?? (areaById(OPS_DEFAULT_AREA_ID) as Area);
+}
+
+// S8: /ops opens over Dhaka and zooms into the area; F1: an area far from Dhaka (Feni) opens over itself instead.
+const DHAKA: [number, number] = [90.4, 23.78]; // [lon, lat]
+export function openingCenter(a: Area): [number, number] {
+  return distanceM(DHAKA[1], DHAKA[0], a.center.lat, a.center.lon) < 50_000 ? DHAKA : [a.center.lon, a.center.lat];
 }
 
 // The shared map style (public/map/style.json) with its one source pointed at this area's pack.

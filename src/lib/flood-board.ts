@@ -8,8 +8,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
+import feniFeatures from "../../data/areas/feni.cell-features.json";
 import odFeatures from "../../data/areas/old-dhaka.cell-features.json";
 import shFeatures from "../../data/areas/shyamoli.cell-features.json";
+import feniReplay from "../../data/replays/feni-2024-08-19.json";
 import odReplay from "../../data/replays/old-dhaka-2024-05-26.json";
 import type { Actor } from "./access";
 import type { Area } from "./areas";
@@ -17,14 +19,14 @@ import {
   cellRisk, HORIZONS, parseRainHourly, parseRiverDaily, rainWindows, REPORT_WINDOW_H, reportBoost, RIVERSIDE_M, riverWindows, RISK_VERSION,
   type CellRisk, type FloodReportRow, type Horizon, type Line, type Percentiles, type RainWindow,
 } from "./flood";
-import { floodFeed, type FloodFeedResult } from "./flood-feed";
+import { floodFeed, RIVER_MIN_P50, type FloodFeedResult } from "./flood-feed";
 import { chooseSusceptibility, type CellFeatures } from "./flood-susceptibility";
 import { buildGrid } from "./grid";
 import { IncidentError } from "./incidents";
 
-const FEATURES: Record<string, Record<string, CellFeatures>> = { "old-dhaka": odFeatures.cells, shyamoli: shFeatures.cells };
+const FEATURES: Record<string, Record<string, CellFeatures>> = { feni: feniFeatures.cells, "old-dhaka": odFeatures.cells, shyamoli: shFeatures.cells };
 type ReplayDoc = typeof odReplay;
-export const REPLAYS: Record<string, ReplayDoc> = { "old-dhaka": odReplay };
+export const REPLAYS: Record<string, ReplayDoc> = { feni: feniReplay, "old-dhaka": odReplay };
 
 export type FloodBoard = {
   area: string;
@@ -73,9 +75,12 @@ export async function floodBoard(db: Database.Database, actor: Actor, area: Area
     label = { key: "fl_replay", vars: { date: `${dhakaLabel(r.issued_at)} Dhaka (${r.event})` } };
     rain = rainWindows(hourly, start);
     const daily = r.river && parseRiverDaily({ daily: r.river.daily });
-    river = r.river && daily && r.river.percentiles
-      ? { usable: true, cell: r.river.cell, note: area.river?.note ?? "", pct: r.river.percentiles, peak: riverWindows(daily, start), replay_note: true }
-      : { usable: false, reason: "no_cell" };
+    // The same rule as the live feed: a cell whose median flow is under RIVER_MIN_P50 is not the river.
+    river = !r.river || !daily || !r.river.percentiles
+      ? { usable: false, reason: "no_cell" }
+      : r.river.percentiles.p50 < RIVER_MIN_P50
+        ? { usable: false, reason: "too_small", median: Math.round(r.river.percentiles.p50) }
+        : { usable: true, cell: r.river.cell, note: area.river?.note ?? "", pct: r.river.percentiles, peak: riverWindows(daily, start), replay_note: true };
     source = { rain: "GFS via Open-Meteo (Previous Runs)", river: river.usable ? "GloFAS via Open-Meteo" : null, made_at: start, fetched_at: r.fetched_at, stale: false };
   } else {
     const f = await (deps.feed ?? floodFeed).get(area);

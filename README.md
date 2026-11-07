@@ -36,9 +36,9 @@ uses Rokkha.
 
 | Item | Status |
 | --- | --- |
-| Direction | **Product Direction v2 + Plan v9** (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S9** (AI v2), after the owner confirms S8b in the browser. S8 is confirmed; S8b (the citizen sees the team) is built and checked by the agent in a production build. The eval labels await the owner and a second labeller. |
-| Automated checks | `npm run check` is green: type check, lint (0 warnings), **73 test files, 1298 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
+| Direction | **Plan v10 (Rokkha, flood first)** with the compressed schedule (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). Feni is the main flood area, Old Dhaka the earthquake and waterlogging area. [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
+| Next task | **M2** (the flood map, spec part 2), after the owner confirms F1 (Feni) in the browser. S9a part 1 (flood forecast layer) is pushed; F1 is built and committed locally. |
+| Automated checks | `npm run check` is green: type check, lint (0 warnings), **81 test files, 1456 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
 | Deadlines | **Preliminary** submission **Fri 20 Nov 2026, 23:59 BST** (written sections + working prototype link). **Final** submission **Thu 24 Dec 2026, 24:00 BST** (demo link, repo, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance). Feature freeze **Sun 20 Dec 18:00**. Congress Day **Sat 26 Dec 2026** (live 3-minute pitch). |
@@ -111,6 +111,8 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 | S7.1 | "Remove from this phone" for received reports (the server keeps them); the phone's unused hazard store removed (IndexedDB v2, reports kept); a start-up race between two server processes fixed | Built 4 Nov, awaiting confirmation |
 | S8 | Map-first `/ops` on Old Dhaka: 250 m report grid, hazards, landmarks in English and Bangla, legend and layer switches, AI marks, SIMULATED bases | Built 7 Nov (part 1 confirmed) |
 | S8b | The citizen sees the team: on the way, estimated distance and time, age of the update, map, "Signal the team" (flash, tone, vibration), arrived, complete or stopped; `/field` signal alert, GPS or SIMULATED walk, "Found: N people" | Built 7 Nov, awaiting confirmation |
+| S9a-1 | Flood risk (forecast) per 250 m cell for 24/48/72 h from Open-Meteo GFS + GloFAS, baseline susceptibility, report boost, layer on `/ops`, REPLAY of Cyclone Remal's forecast (26 May 2024) | Built 7 Nov, awaiting confirmation |
+| F1 | Feni, the main flood area: area pack, `/ops` opens on Feni (Old Dhaka selectable), REPLAY of the forecast issued 19 Aug 2024 (rain only; every cell Low), 12 SIMULATED Feni reports | Built 7 Nov, awaiting confirmation |
 
 ### AI assessment (kept from plan v6)
 

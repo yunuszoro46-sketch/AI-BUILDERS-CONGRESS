@@ -22,7 +22,7 @@ const AREA = areaById("old-dhaka")!; // S8a: the main demo area
 const BASE = new Date("2026-11-20T09:00:00.000Z");
 
 // S8: the same rules hold for every area's seed: Shyamoli's generated set and Old Dhaka's written one.
-describe.each(["shyamoli", "old-dhaka"])("buildSeed for %s", (areaId) => {
+describe.each(["shyamoli", "old-dhaka", "feni"])("buildSeed for %s", (areaId) => {
   const AREA = areaById(areaId)!;
   const graphJson = graphOf(areaId);
   const graph = parseGraph(graphJson);
@@ -81,9 +81,14 @@ describe("buildSeed for Shyamoli (generated)", () => {
   });
 });
 
-// S8 part 1: a small written set in real Old Dhaka lanes. The full scenario is S10.
-describe("buildSeed for Old Dhaka (written, S8)", () => {
-  const seed = buildSeed({ graph: graphJson, area: AREA, seed: 1, now: BASE });
+// S8 part 1: a small written set in real Old Dhaka lanes (earthquake). F1: the same for Feni (flood, Aug 2024 style).
+// The full scenario is S10.
+describe.each([
+  ["old-dhaka", /\b(collapsed|injured|smoke)\b/i, /\b(manush|venge|atka|ache|pashe)\b/i],
+  ["feni", /\b(water|roof|flooded)\b/i, /\b(pani|chad|nouka|manush|pashe)\b/i],
+] as const)("buildSeed for %s (written)", (areaId, english, banglish) => {
+  const graphJson = graphOf(areaId);
+  const seed = buildSeed({ graph: graphJson, area: areaById(areaId)!, seed: 1, now: BASE });
   const sos = seed.reports.filter((r: { kind: string }) => r.kind === "sos");
   const nodes = parseGraph(graphJson).nodes;
   type R = { lat: number; lon: number; note: string; people?: string };
@@ -97,8 +102,8 @@ describe("buildSeed for Old Dhaka (written, S8)", () => {
   it("notes are in Bangla, English and Banglish", () => {
     const notes = seed.reports.map((r: R) => r.note);
     expect(notes.some((n: string) => /[ঀ-৿]/u.test(n))).toBe(true);
-    expect(notes.some((n: string) => /\b(collapsed|injured|smoke)\b/i.test(n))).toBe(true);
-    expect(notes.some((n: string) => !/[ঀ-৿]/u.test(n) && /\b(manush|venge|atka|ache|pashe)\b/i.test(n))).toBe(true);
+    expect(notes.some((n: string) => english.test(n))).toBe(true);
+    expect(notes.some((n: string) => !/[ঀ-৿]/u.test(n) && banglish.test(n))).toBe(true);
   });
   it("every SOS stands on a real lane: within 25 m of a node of the area's street graph", () => {
     for (const r of sos as R[]) {
@@ -123,6 +128,21 @@ describe("buildSeed for Old Dhaka (written, S8)", () => {
     expect(building).toBeDefined();
     const people = new Set(building!.map((r) => r.people));
     expect(people.has("1") && people.has("6+")).toBe(true);
+  });
+});
+
+describe("buildSeed for Feni (F1: flood, 10 to 12 SIMULATED reports)", () => {
+  const seed = buildSeed({ graph: graphOf("feni"), area: areaById("feni")!, seed: 1, now: BASE });
+  const notes = seed.reports.map((r: { note: string }) => r.note).join("\n");
+  it("has 10 to 12 reports", () => {
+    expect(seed.reports.length).toBeGreaterThanOrEqual(10);
+    expect(seed.reports.length).toBeLessThanOrEqual(12);
+  });
+  it("tells of water rising, people on roofs and an elderly person who cannot move; road hazards are floods", () => {
+    expect(notes).toMatch(/water rising|পানি বাড়ছে|pani bere/i);
+    expect(notes).toMatch(/roof|ছাদে|chade/i);
+    expect(notes).toMatch(/elderly|বয়স্ক|hatte pare na/i);
+    for (const h of seed.reports.filter((r: { kind: string }) => r.kind === "hazard")) expect(h.hazard_type).toBe("flood");
   });
 });
 

@@ -1,0 +1,25 @@
+{
+  "id": "feni",
+  "name": "Feni town (east)",
+  "name_bn": "ফেনী শহর (পূর্ব)",
+  "role": "main flood demo area (owner, 7 Nov 2026; spec F1)",
+  "bbox": {
+    "west": 91.392,
+    "south": 23.0045,
+    "east": 91.42,
+    "north": 23.031
+  },
+  "chosen_on": "2026-11-07",
+  "chosen_how": "Owner's choice, 7 Nov 2026 (spec F1): Feni was under water within 24 h of 20 Aug 2024 (IFRC). The box (2.9 x 2.9 km) was placed at the desk from OpenStreetMap on 7 Nov: the town centre (OSM's Feni city node), Feni General Hospital at the north edge, Feni Diabetic Hospital, Feni Government College, Feni Govt. Pilot High School, Feni Govt Girls High School and other schools, and to the east low land with ponds, streams and a canal. OSM does not mark which schools served as flood shelters in 2024. A town box, not a ward or upazila boundary. name_bn still needs the Bangla sign-off.",
+  "osm_extract_timestamp": "2026-11-07T13:13:06Z",
+  "landmarks": [
+    "Feni",
+    "Feni General Hospital",
+    "Feni Government College"
+  ],
+  "river": {
+    "lat": 23.025,
+    "lon": 91.425,
+    "note": "The nearest GloFAS cell, about 2 km east of the town centre. It carries a stream, not a large river: median flow about 21 m³/s (2020-2024), peak 145 m³/s in August 2024. The only nearby cell above 50 m³/s lies about 10 km south. GloFAS cells are about 5 km wide. Checked 7 Nov 2026."
+  }
+}

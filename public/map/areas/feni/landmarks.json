@@ -1,0 +1,23 @@
+[
+ {
+  "name": "Feni",
+  "name_bn": "ফেনী",
+  "lat": 23.006816,
+  "lon": 91.396528,
+  "kind": "place"
+ },
+ {
+  "name": "Feni General Hospital",
+  "name_bn": null,
+  "lat": 23.030044,
+  "lon": 91.405396,
+  "kind": "place"
+ },
+ {
+  "name": "Feni Government College",
+  "name_bn": null,
+  "lat": 23.012231,
+  "lon": 91.402071,
+  "kind": "place"
+ }
+]

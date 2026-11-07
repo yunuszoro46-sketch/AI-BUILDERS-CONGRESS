@@ -1,11 +1,12 @@
 // Seeds a running gateway with simulated reports through the real API (T20). No dependencies: Node's fetch.
 //
-//   node scripts/seed-demo.mjs [--area old-dhaka|shyamoli] [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
+//   node scripts/seed-demo.mjs [--area old-dhaka|feni|shyamoli] [--gateway http://localhost:3000] [--seed 1] [--log path] [--no-log] [--assess]
 //
 // Every report's note starts with "SIMULATED: ", the only mark the report contract allows (device_id is never
 // shown on the dashboard). Ids come from a seeded generator, so running it twice is a set of repeats: no new
 // rows and byte-identical receipts. Hazards sit on real edges of the area's street graph. S8: Old Dhaka (the default) gets a
-// small written set in real lanes; any other area gets the generated set. It only reports, as a citizen
+// small written set in real lanes (earthquake); F1: Feni gets one too (flood, August 2024 style); any other area gets the
+// generated set. It only reports, as a citizen
 // would: verifying, confirming and clearing are a signed-in coordinator's actions (invariant 9; S3 retired the
 // verifier PIN and the locate beacon this script used to drive).
 
@@ -56,7 +57,26 @@ const OLD_DHAKA_HAZARDS = [
   { at: [23.71425, 90.40908], ago: 14, hazard_type: "blocked", note: "English Road blocked by a fallen wall" },
 ];
 
-function oldDhakaSeed({ graph, seed, now }) {
+// F1: Feni's written set (flood). Each SOS at the street node nearest a named lane from OpenStreetMap (7 Nov 2026); one
+// house on Munshi Bari Road has four reports from three phones that disagree on how many people are on its roof.
+const FENI = [
+  { at: [23.00959, 91.40223], dev: 0, ago: 44, people: "6+", situation: "trapped", note: "water rising fast on Munshi Bari Road, ground floor under water, many people on the roof of a two-storey house" },
+  { at: [23.00959, 91.40223], dev: 1, ago: 39, people: "1", situation: "trapped", note: "মুন্সী বাড়ি রোডে পানি বাড়ছে, ছাদে একজন আটকা" },
+  { at: [23.00959, 91.40223], dev: 2, ago: 33, people: "6+", situation: "trapped", note: "Munshi bari road e pani buk porjonto, chade onek manush, nouka lagbe" },
+  { at: [23.00959, 91.40223], dev: 1, ago: 20, situation: "trapped", note: "still on the roof near Munshi Bari Road, water still rising, not sure how many people" },
+  { at: [23.00778, 91.40072], dev: 3, ago: 36, people: "2-5", situation: "trapped", note: "ট্রাঙ্ক রোডে কোমর পানি, দোকানের ভিতরে তিনজন আটকা" },
+  { at: [23.01073, 91.40102], dev: 4, ago: 28, people: "1", situation: "trapped", note: "elderly woman on College Road cannot walk, water inside the house" },
+  { at: [23.01136, 91.39694], dev: 5, ago: 24, people: "1", situation: "medical", note: "Doctor para te amar nana, 80 bochor, hatte pare na, ghore pani dhukse" },
+  { at: [23.02064, 91.40312], dev: 6, ago: 17, people: "2-5", situation: "trapped", note: "family of five on the roof, Kamal Hajari Road, water at the windows" },
+  { at: [23.01726, 91.4042], dev: 7, ago: 12, people: "2-5", situation: "trapped", note: "চিশতিয়া রোডে বাচ্চাসহ পরিবার টিনের চালে, পানি বাড়ছে" },
+  { at: [23.01782, 91.40174], dev: 8, ago: 7, people: "1", situation: "other", note: "school road er pashe pani bere jacche, srot onek, ekjon bhese gese mone hoy" },
+];
+const FENI_HAZARDS = [
+  { at: [23.02165, 91.4025], ago: 25, hazard_type: "flood", note: "Feni Road under water, cars cannot pass" },
+  { at: [23.01363, 91.40223], ago: 11, hazard_type: "flood", note: "Station Road flooded, strong current" },
+];
+
+function writtenSeed({ graph, seed, now }, SOS, HAZARDS) {
   const rnd = mulberry32(seed * 7919 + 17);
   const nodes = graph.nodes; // [id, lat, lon]
   const nodeById = new Map(nodes.map((n) => [n[0], n]));
@@ -74,7 +94,7 @@ function oldDhakaSeed({ graph, seed, now }) {
   const minutesAgo = (m) => new Date(now.getTime() - m * 60_000).toISOString();
   const devices = Array.from({ length: 9 }, () => uuid(rnd));
   const lang = (text) => (/[ঀ-৿]/u.test(text) ? "bn" : "en");
-  const reports = OLD_DHAKA.map((x, i) => {
+  const reports = SOS.map((x, i) => {
     const n = nearestNode(x.at);
     // reports of one building stand a few metres apart, as phones do
     const jitter = (k) => round6(k + (i % 4) * 0.00002);
@@ -86,7 +106,7 @@ function oldDhakaSeed({ graph, seed, now }) {
     if (x.people) r.people = x.people;
     return r;
   });
-  for (const h of OLD_DHAKA_HAZARDS) {
+  for (const h of HAZARDS) {
     const e = nearestEdge(h.at);
     const [lat, lon] = mid(e);
     reports.push({
@@ -100,7 +120,8 @@ function oldDhakaSeed({ graph, seed, now }) {
 
 /** Builds the reports. Pure and deterministic for (graph, area, seed, now). */
 export function buildSeed({ graph, area, seed = 1, now = new Date() }) {
-  if (area.id === "old-dhaka") return oldDhakaSeed({ graph, seed, now });
+  if (area.id === "old-dhaka") return writtenSeed({ graph, seed, now }, OLD_DHAKA, OLD_DHAKA_HAZARDS);
+  if (area.id === "feni") return writtenSeed({ graph, seed, now }, FENI, FENI_HAZARDS);
   const rnd = mulberry32(seed * 7919 + 17);
   const { west, south, east, north } = area.bbox;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

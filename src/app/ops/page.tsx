@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AREAS, areaOrDefault } from "@/lib/areas";
+import { DEMO_AREAS, opsAreaOrDefault } from "@/lib/areas";
 import type { Priority } from "@/lib/assessment";
 import { nextDecisions, suggestTeam, type BoardIncident, type Decision } from "@/lib/board";
 import { buildGrid, cellStates, gridFeatures, GRID_LEGEND_NO_REPORTS } from "@/lib/grid";
@@ -25,7 +25,7 @@ import { uiText } from "@/lib/strings";
 
 const t = (key: string, vars?: Record<string, string | number>) => uiText(key, "en", vars) ?? key;
 const MapView = dynamic(() => import("../map/MapView"), { ssr: false, loading: () => <div className="h-full w-full bg-canvas" /> });
-const AREA_KEY = "qs_ops_area"; // this browser's last chosen area (a convenience; nothing else depends on it)
+const AREA_KEY = "qs_ops_area_f1"; // this browser's last chosen area (a convenience; nothing else depends on it). F1: new key, so every browser opens on Feni once
 
 type Status = "open" | "verified" | "dismissed" | "in_response" | "resolved" | "closed" | "merged";
 type Listed = BoardIncident & { status: Status; reopened: boolean; reports: { id: string; note: string | null; received_at: string; lat: number; lon: number }[] };
@@ -74,21 +74,21 @@ export default function OpsPage() {
   const [tab, setTab] = useState<"map" | "next" | "list" | "details">("next");
   const [lastOk, setLastOk] = useState<number | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
-  // S8a: the area shown on the map. Old Dhaka by default; the choice is remembered in this browser only.
-  const [areaId, setAreaId] = useState<string>(() => areaOrDefault(null).id);
+  // S8a: the area shown on the map. F1: Feni by default; the choice is remembered in this browser only.
+  const [areaId, setAreaId] = useState<string>(() => opsAreaOrDefault(null).id);
   useEffect(() => {
     try {
-      setAreaId(areaOrDefault(localStorage.getItem(AREA_KEY)).id);
+      setAreaId(opsAreaOrDefault(localStorage.getItem(AREA_KEY)).id);
     } catch {
       // storage blocked: keep the default
     }
   }, []);
-  const area = areaOrDefault(areaId);
+  const area = opsAreaOrDefault(areaId);
   const [layers, setLayers] = useState<Layers>({ grid: true, incidents: true, hazards: true, missions: true, landmarks: true, flood: false });
   const [flood, setFlood] = useState<GeoJSON.FeatureCollection | null>(null);
   const grid = useMemo(() => buildGrid(area.bbox), [area.bbox]);
   function chooseArea(id: string) {
-    setAreaId(areaOrDefault(id).id);
+    setAreaId(opsAreaOrDefault(id).id);
     try {
       localStorage.setItem(AREA_KEY, id);
     } catch {
@@ -195,7 +195,7 @@ export default function OpsPage() {
         <label className="min-w-0 max-w-full text-sm font-semibold">
           {t("op_area")}
           <select value={area.id} onChange={(e) => chooseArea(e.target.value)} className="mt-1 block min-h-11 w-full max-w-full rounded-md border border-line-strong bg-raised px-3 py-2 text-base text-ink" data-testid="ops-area-select">
-            {AREAS.map((a) => <option key={a.id} value={a.id}>{a.name_bn ? `${a.name} · ${a.name_bn}` : a.name}</option>)}
+            {DEMO_AREAS.map((a) => <option key={a.id} value={a.id}>{a.name_bn ? `${a.name} · ${a.name_bn}` : a.name}</option>)}
           </select>
         </label>
         <Link href="/login" className="text-sm text-focus underline">{t("op_account")}</Link>

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AREAS, DEFAULT_AREA_ID, areaAt, areaById, areaFiles, areaOrDefault, bboxCenter, distanceM, isInsideBbox, validateBbox, type Bbox } from "./areas";
+import { AREAS, DEFAULT_AREA_ID, DEMO_AREAS, OPS_DEFAULT_AREA_ID, areaAt, areaById, areaFiles, openingCenter, areaOrDefault, bboxCenter, distanceM, isInsideBbox, opsAreaOrDefault, validateBbox, type Bbox } from "./areas";
 
 // S8a (Plan v9): any area. Each area is data/areas/<id>.json, built by `npm run area -- <id>` into
 // public/map/areas/<id>/. Old Dhaka (Buriganga riverfront) is the main demo area; Shyamoli, the first area (chosen from
@@ -22,6 +22,19 @@ describe("the area registry", () => {
     expect(DEFAULT_AREA_ID).toBe("old-dhaka");
     expect(areaById("old-dhaka")?.name).toMatch(/Old Dhaka/);
     expect(areaById("shyamoli")?.name).toBe("Shyamoli");
+  });
+  it("F1 (owner, 7 Nov): /ops opens on Feni, the main flood area; Old Dhaka stays selectable; Shyamoli stays in code but leaves the demo", () => {
+    expect(OPS_DEFAULT_AREA_ID).toBe("feni");
+    expect(DEMO_AREAS.map((a) => a.id)).toEqual(["feni", "old-dhaka"]);
+    expect(areaById("shyamoli")).toBeDefined();
+    expect(opsAreaOrDefault(null).id).toBe("feni");
+    expect(opsAreaOrDefault("old-dhaka").id).toBe("old-dhaka");
+    expect(opsAreaOrDefault("shyamoli").id).toBe("feni");
+    expect(opsAreaOrDefault("mirpur").id).toBe("feni");
+  });
+  it("the /ops opening zoom starts over Dhaka for a Dhaka area, over the area itself for one far away (Feni)", () => {
+    expect(openingCenter(areaById("old-dhaka")!)).toEqual([90.4, 23.78]);
+    expect(openingCenter(areaById("feni")!)).toEqual([91.406, 23.0178]);
   });
   it("an unknown id is not an area; areaOrDefault falls back to the default", () => {
     expect(areaById("mirpur")).toBeUndefined();
@@ -52,12 +65,12 @@ describe.each(areaFilesOnDisk)("data/areas/%s.json and its build", (id) => {
     expect(Object.keys(json.bbox).sort()).toEqual(["east", "north", "south", "west"]);
     expect(area.bbox).toEqual(json.bbox);
   });
-  it("is inside Dhaka and a neighbourhood: each side 1 to 3 km", () => {
+  it("is inside Bangladesh and a neighbourhood: each side 1 to 3 km (F1: Feni is outside Dhaka)", () => {
     const b: Bbox = json.bbox;
-    expect(b.south).toBeGreaterThan(23.6);
-    expect(b.north).toBeLessThan(23.95);
-    expect(b.west).toBeGreaterThan(90.3);
-    expect(b.east).toBeLessThan(90.5);
+    expect(b.south).toBeGreaterThan(20.5);
+    expect(b.north).toBeLessThan(26.7);
+    expect(b.west).toBeGreaterThan(88);
+    expect(b.east).toBeLessThan(92.7);
     const widthM = distanceM(b.south, b.west, b.south, b.east);
     const heightM = distanceM(b.south, b.west, b.north, b.west);
     for (const side of [widthM, heightM]) {
@@ -125,6 +138,23 @@ describe("Old Dhaka holds the places the owner named (checked on OSM, 7 Nov 2026
   });
 });
 
+describe("Feni holds the places named in data/areas/feni.json (checked on OSM, 7 Nov 2026)", () => {
+  const b = areaById("feni")!.bbox;
+  it.each([
+    ["Feni town centre (OSM city node)", 23.0068, 91.3965],
+    ["Feni General Hospital", 23.03, 91.4054],
+    ["Feni Diabetic Hospital", 23.0129, 91.3977],
+    ["Feni Government College", 23.0122, 91.4021],
+    ["Feni Govt Girls High School", 23.0107, 91.3979],
+  ])("%s is inside", (_name, lat, lon) => {
+    expect(isInsideBbox(lat, lon, b)).toBe(true);
+  });
+  it("its landmarks file has the town, the hospital and the college", () => {
+    const list = readJson("public/map/areas/feni/landmarks.json") as { name: string }[];
+    expect(list.map((l) => l.name)).toEqual(expect.arrayContaining(["Feni", "Feni General Hospital", "Feni Government College"]));
+  });
+});
+
 describe("data/facilities.json agrees with Shyamoli (facilities are deferred; S8a keeps them as they are)", () => {
   const list: { id: string; type: string; name: string; lat: number; lon: number; phone: unknown; verified_by: string; verified_on: string; source: string }[] =
     facilitiesJson.facilities;
@@ -157,6 +187,12 @@ describe("river forecast cell (S9a)", () => {
     expect(distanceM(od.center.lat, od.center.lon, od.river!.lat, od.river!.lon)).toBeLessThan(5000);
     expect(od.river!.note).toMatch(/Buriganga/);
     expect(areaById("shyamoli")!.river).toBeNull();
+  });
+  it("Feni names its nearest GloFAS cell, within 5 km, and the note says it is a stream (flood-feed then says it is too small)", () => {
+    const f = areaById("feni")!;
+    expect(f.river).toMatchObject({ lat: 23.025, lon: 91.425 });
+    expect(distanceM(f.center.lat, f.center.lon, f.river!.lat, f.river!.lon)).toBeLessThan(5000);
+    expect(f.river!.note).toMatch(/stream/);
   });
 });
 

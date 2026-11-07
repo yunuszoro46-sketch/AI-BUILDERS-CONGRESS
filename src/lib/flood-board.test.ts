@@ -67,6 +67,27 @@ describe("REPLAY (Old Dhaka, the GFS forecast issued 26 May 2024 18:00 Dhaka, be
   });
 });
 
+describe("REPLAY (Feni, F1: the GFS forecast issued 19 Aug 2024 18:00 Dhaka, before the eastern Bangladesh floods)", () => {
+  const FENI = areaById("feni")!;
+  it("is labelled with its date and event; GloFAS's nearest cell is a stream (median 23 m³/s), so the river is not used and the screen says why", async () => {
+    const b = await floodBoard(getDb(), COORD, FENI, "replay", { feed: feed(dry), now: NOW, modelDoc: undefined });
+    if ("error" in b) throw new Error(b.error);
+    expect(uiText(b.label.key, "en", b.label.vars)).toBe("REPLAY: forecast of 19 Aug 2024, 18:00 Dhaka (Eastern Bangladesh floods, Aug 2024)");
+    expect(b.start).toBe("2024-08-19T12:00:00.000Z");
+    expect(b.river).toEqual({ usable: false, reason: "too_small", median: 23 });
+    expect(b.source.river).toBeNull();
+    expect(Math.round(b.rain[72].total)).toBe(47); // what GFS forecast then, unadjusted
+  });
+  it("on rain alone (36 mm in the wettest 24 h) every cell is Low in every window: the forecast did not see the flood coming", async () => {
+    const b = await floodBoard(getDb(), COORD, FENI, "replay", { feed: feed(dry), now: NOW, modelDoc: undefined });
+    if ("error" in b) throw new Error(b.error);
+    expect(b.rain[24].max24).toBeCloseTo(36.1, 1);
+    expect(Object.keys(b.cells)).toHaveLength(buildGrid(FENI.bbox).cells.length);
+    const levels = new Set(Object.values(b.cells).flatMap((c) => [c[24].level, c[48].level, c[72].level]));
+    expect([...levels]).toEqual(["low"]);
+  });
+});
+
 describe("who may see it", () => {
   it("only a coordinator (N1): a field responder or a citizen is refused", async () => {
     const field: Actor = { kind: "field_responder", userId: "u-f", username: "field.kestrel", organisation: "x", team: "t" };

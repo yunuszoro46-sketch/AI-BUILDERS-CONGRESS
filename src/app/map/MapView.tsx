@@ -14,7 +14,7 @@ import { mapBuildDate, parseMapBuild } from "@/lib/map-build";
 import { MAPLIBRE_WORKER_URL } from "@/lib/maplibre-worker";
 import { ageText } from "@/lib/incident-view";
 import { uiText } from "@/lib/strings";
-import { areaFiles, styleForArea, type Area } from "@/lib/areas";
+import { areaFiles, openingCenter, styleForArea, type Area } from "@/lib/areas";
 import { darkStyle, HAZARD_COLOR } from "@/lib/map-theme";
 import { readToken } from "./tokens";
 
@@ -56,7 +56,6 @@ const LAYER_IDS: Record<Exclude<keyof MapLayers, "landmarks">, string[]> = {
   hazards: ["hazard-casing", "hazard-confirmed", "hazard-reported"],
   missions: ["mission-labels", "base-points", "base-labels"],
 };
-const DHAKA: [number, number] = [90.4, 23.78];
 
 function baseFeatures(list: MapBase[] | null) {
   return { type: "FeatureCollection" as const, features: (list ?? []).map((b): GeoJSON.Feature => ({ type: "Feature", properties: { id: b.id, label: b.label }, geometry: { type: "Point", coordinates: [b.lon, b.lat] } })) };
@@ -148,12 +147,12 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
     const start = (style: Parameters<typeof styleForArea>[0]) => {
       if (cancelled) return;
       const areaStyle = styleForArea(style, area.id);
-      // The dark ops map opens over Dhaka and zooms into the area once (skipped if the user prefers reduced motion).
+      // The dark ops map opens over Dhaka (or over a far area itself) and zooms into the area once (skipped if the user prefers reduced motion).
       const opening = dark && !prefersReducedMotion();
       const map = new maplibregl.Map({
         container,
         style: (dark ? darkStyle(areaStyle as never) : areaStyle) as never,
-        ...(opening ? { center: DHAKA, zoom: 11 } : { bounds: [[west, south], [east, north]] as [[number, number], [number, number]], fitBoundsOptions: { padding: 24 } }),
+        ...(opening ? { center: openingCenter(area), zoom: 11 } : { bounds: [[west, south], [east, north]] as [[number, number], [number, number]], fitBoundsOptions: { padding: 24 } }),
         minZoom: dark ? 10 : 12,
         maxZoom: 19,
         attributionControl: { compact: true },

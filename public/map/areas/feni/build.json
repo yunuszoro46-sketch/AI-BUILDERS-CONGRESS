@@ -1,0 +1,14 @@
+{
+  "area": "feni",
+  "name": "Feni town (east)",
+  "bbox": {
+    "west": 91.392,
+    "south": 23.0045,
+    "east": 91.42,
+    "north": 23.031
+  },
+  "osm_extract_timestamp": "2026-11-07T13:13:06Z",
+  "built_at": "2026-11-07T13:15:16Z",
+  "pmtiles_bytes": 492616,
+  "attribution": "\u00a9 OpenStreetMap contributors (ODbL)"
+}
