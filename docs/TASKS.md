@@ -15,15 +15,23 @@ Before the preliminary:
   **Built 7 Nov.** Old Dhaka 96 cells, Shyamoli 49. Each feature: `id` (`r<row>c<col>`, row 0 south, col 0 west), `row`, `col`, `centre_lat`, `centre_lon`, a [lon, lat] polygon. The last row and column can overhang the area box (grid.ts rounds up); the app counts only points inside the box. A test fails if the committed files drift from `grid.ts`.
 - [x] **R1** Rename to Rokkha (রক্ষা): app title, visible strings (English and Bangla), README, docs headings. Repo name, code identifiers and data-testids stay (10 Nov).
   **Built and approved 7 Nov.** `APP_NAME`/`APP_NAME_BN` in strings.ts; title "Rokkha · রক্ষা"; `brand.test.ts` fails if a visible string or page says QuakeShield. Historical plan sections, research and the progress log keep the old name. Map fix: on the light maps, labels drawn on the map were white on near-white (wrong token); the team label now sits to the right of its dot, clear of the copyright box and the person's pin.
-- [ ] **S9a-1** Flood forecast per cell 24/48/72 h (Open-Meteo GFS + GloFAS), reasons, report boost, REPLAY; baseline rule until the model lands. Spec: `docs/specs/S9a-flood.md` part 1 (10–13 Nov).
+- [ ] **S9a-1** Flood forecast per cell 24/48/72 h (Open-Meteo GFS + GloFAS), reasons, report boost, REPLAY; baseline rule until the model lands. Spec: `docs/specs/S9a-flood.md` part 1.
   **Built 7 Nov, awaiting browser confirmation.** `flood.ts` (windows, points rule `flood-rules-1`, levels, reasons, report boost), `flood-susceptibility.ts` (baseline-1 from `data/areas/<id>.cell-features.json`, built by `npm run area` via `data/cell-features.py`; the model file behind the same interface), `flood-feed.ts` (Open-Meteo GFS hourly and GloFAS daily, at most hourly; river record daily; last copy kept), `flood-board.ts` + `GET /api/ops/flood` (coordinator only), `flood-view.ts` + `FloodPanel` + the map layer on `/ops`. River: the GloFAS cell 23.675 N, 90.375 E (the cell inside the box carries under 10 m³/s); a cell is usable only with a median flow of at least 50 m³/s; Shyamoli runs on rain only and says so. REPLAY: `npm run flood:replay`, the GFS forecast issued by 26 May 2024 18:00 Dhaka (Cyclone Remal; 184 mm fell in Dhaka on 27 May, the wettest day of 2024–25 in ERA5), rebuilt only from runs made at or before that time: 150 / 188 / 192 mm in 24 / 48 / 72 h; river from GloFAS's own record (said on screen), peaking at 526 m³/s against a 90th percentile of 372. Reports raise risk only on the latest forecast. Code review fixes: no hindsight in the replay, missing hours always shown, plain-word model reasons, river reasons as codes, rain totals shown.
   Open for the owner: the new route; without the river a cell tops out at High (rain 3 + susceptibility 2); flood strings are English only (like /ops).
-- [ ] **K1** City risk view: exposure counts per cell from OSM; never people, casualties or money (14 Nov).
-- [ ] **K2** "What if?" scenario runner, labelled SCENARIO (15 Nov).
-- [ ] **D1** Deploy: free always-on VM, HTTPS, persistent disk; backup laptop + Cloudflare Tunnel (15–17 Nov).
-- [ ] **P1** Preliminary package (18–20 Nov).
+Compressed schedule (owner, 7 Nov): everything built by Wed 18 Nov.
+- [ ] **K1** City risk view: exposure counts per cell from OSM; never people, casualties or money (Wed 11 Nov).
+- [ ] **K2** "What if?" scenario runner, labelled SCENARIO (Wed 11 Nov).
+- [ ] **D1** Deploy: free always-on VM, HTTPS, persistent disk; backup laptop + Cloudflare Tunnel (Wed 11 Nov).
+- [ ] **S9a-2** Flood warnings (Thu 12 Nov). Spec: `docs/specs/S9a-flood.md` part 2.
+- [ ] **S9c** Flood-aware access (Fri 13 Nov).
+- [ ] **M1** Model + "where water collects" (Sat 14 Nov).
+- [ ] **S9b** Real language model on synthetic data (Sun 15 Nov).
+- [ ] **S10** Demo scenario + **X1** first impression (Mon 16 Nov). X1 spec: `docs/specs/X1-first-impression.md`.
+- [ ] **S11** Proof (Tue 17 Nov).
+- [ ] **Buffer** (Wed 18 Nov).
+- [ ] **P1** Preliminary package (19–20 Nov 23:59 BST).
 
-Final build: S9a-2 warnings (21–26 Nov), S9c flood-aware access (27 Nov – 2 Dec), M1 model + "where water collects" (3–6 Dec), S9b real language model on synthetic data (7–12 Dec), S10 demo scenario (13–17 Dec), S11 proof and freeze (18–20 Dec). X1 first impression: spec `docs/specs/X1-first-impression.md`, date to set. Cut order and never-cut list: Plan v10 §4.
+Cut order and never-cut list: Plan v10 §4. Freeze stays Sun 20 Dec 18:00; final Thu 24 Dec 24:00 BST.
 
 ## Plan v9 (owner, 7 Nov 2026) (superseded after S8 by Plan v10)
 Decisions: `docs/DECISIONS.md` (7 Nov). Product: `docs/PRODUCT-DIRECTION-v2.md`. S0–S7.1 are built (Plan v8 block below).
