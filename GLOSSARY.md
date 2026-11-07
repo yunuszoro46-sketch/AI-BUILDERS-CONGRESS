@@ -1,4 +1,4 @@
-# QuakeShield
+# Rokkha
 
 QuakeShield helps citizens report emergencies after an earthquake in Dhaka and helps authorised responders turn those
 reports into verified incidents, rescue missions and a reliable record of what happened.

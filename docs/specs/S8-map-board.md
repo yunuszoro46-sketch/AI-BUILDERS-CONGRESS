@@ -1,4 +1,4 @@
-# QuakeShield S8 — Map-First Rescue Operations Board (brief v2, 7 Nov 2026)
+# Rokkha S8 — Map-First Rescue Operations Board (brief v2, 7 Nov 2026)
 
 You are the lead engineer continuing QuakeShield. Implement S8: turn `/ops` into one map-first workspace where a
 coordinator sees reports, incidents, hazards and rescue missions together and knows what to decide next.

@@ -158,8 +158,8 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
       map.on("load", () => {
-        const ink = readToken("--qs-p-ink");
-        const text = dark ? "#e6edf3" : ink;
+        const ink = readToken("--qs-p-ink"); // text on a priority colour
+        const text = dark ? "#e6edf3" : "#12202c"; // text on the map itself; the light map stays light in dark mode, so not a token
         const halo = dark ? "#0d1117" : "#ffffff";
         map.addSource("me", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({ id: "me-accuracy", type: "fill", source: "me", filter: ["==", ["get", "kind"], "accuracy"], paint: { "fill-color": readToken("--qs-action"), "fill-opacity": 0.15 } });
@@ -198,7 +198,9 @@ export default function MapView({ area, mode = "workspace", incidents = null, mi
         map.addLayer({ id: "mission-labels", type: "symbol", source: "missions", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "bottom", "text-offset": [0, -1.4], "text-allow-overlap": true, "text-max-width": 14 }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2, "text-opacity": ["case", ["==", ["get", "active"], 1], 1, 0.6] } });
         map.addSource("bases", { type: "geojson", data: baseFeatures(live.current.bases) });
         map.addLayer({ id: "base-points", type: "circle", source: "bases", paint: { "circle-radius": 6, "circle-color": halo, "circle-stroke-color": text, "circle-stroke-width": 2 } });
-        map.addLayer({ id: "base-labels", type: "symbol", source: "bases", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "top", "text-offset": [0, 0.9], "text-max-width": 12 }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2 } });
+        map.addLayer({ id: "base-labels", type: "symbol", source: "bases", layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "left", "text-offset": [0.9, 0], "text-max-width": 12 }, paint: { "text-color": text, "text-halo-color": halo, "text-halo-width": 2 } });
+        // Labels sit to the right of the dot: below it, a dot near the bottom edge put its label under the copyright box;
+        // above it, the person's pin covered it when the team was close.
 
         map.on("click", "incident-points", (e) => {
           const id = e.features?.[0]?.properties?.id;

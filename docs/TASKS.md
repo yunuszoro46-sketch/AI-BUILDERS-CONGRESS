@@ -1,4 +1,4 @@
-# QuakeShield tasks
+# Rokkha tasks
 
 One task per Claude Code session, in order. Tick the box only after the "Done when" is confirmed on a real phone (or by curl for API tasks). Commit after each tick.
 
@@ -13,7 +13,8 @@ Before the preliminary:
 - [x] **S8b** Citizen sees the team (7–9 Nov). Built and approved by the owner 7 Nov.
 - [x] **S9a-0 Grid export** (first; a teammate is waiting): `npm run grid:export -- <area>` → `data/areas/<id>.cells.geojson`, cell ids exactly as `grid.ts`. Spec: `docs/specs/S9a-flood.md` step 0.
   **Built 7 Nov.** Old Dhaka 96 cells, Shyamoli 49. Each feature: `id` (`r<row>c<col>`, row 0 south, col 0 west), `row`, `col`, `centre_lat`, `centre_lon`, a [lon, lat] polygon. The last row and column can overhang the area box (grid.ts rounds up); the app counts only points inside the box. A test fails if the committed files drift from `grid.ts`.
-- [ ] **R1** Rename to Rokkha (রক্ষা): app title, visible strings (English and Bangla), README, docs headings. Repo name, code identifiers and data-testids stay (10 Nov).
+- [x] **R1** Rename to Rokkha (রক্ষা): app title, visible strings (English and Bangla), README, docs headings. Repo name, code identifiers and data-testids stay (10 Nov).
+  **Built and approved 7 Nov.** `APP_NAME`/`APP_NAME_BN` in strings.ts; title "Rokkha · রক্ষা"; `brand.test.ts` fails if a visible string or page says QuakeShield. Historical plan sections, research and the progress log keep the old name. Map fix: on the light maps, labels drawn on the map were white on near-white (wrong token); the team label now sits to the right of its dot, clear of the copyright box and the person's pin.
 - [ ] **S9a-1** Flood forecast per cell 24/48/72 h (Open-Meteo GFS + GloFAS), reasons, report boost, REPLAY; baseline rule until the model lands. Spec: `docs/specs/S9a-flood.md` part 1 (10–13 Nov).
 - [ ] **K1** City risk view: exposure counts per cell from OSM; never people, casualties or money (14 Nov).
 - [ ] **K2** "What if?" scenario runner, labelled SCENARIO (15 Nov).

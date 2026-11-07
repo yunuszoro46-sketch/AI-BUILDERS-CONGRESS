@@ -1,4 +1,4 @@
-# QuakeShield Product Direction v2
+# Rokkha Product Direction v2
 
 **Status:** approved by the project owner, 4 Nov 2026 (in chat, "S4 Authorization: Reconcile, Build, Verify").
 This document defines **what** we build. [Master Plan v8](MASTER-PLAN-v3.md) defines **how** and **when**.

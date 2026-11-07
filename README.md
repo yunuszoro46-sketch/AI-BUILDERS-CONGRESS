@@ -1,14 +1,16 @@
-# QuakeShield
+# Rokkha (রক্ষা)
+
+*Formerly QuakeShield. The repository, code identifiers and test ids keep the old name.*
 
 **AI-Powered Disaster Intelligence** (AI Builders Congress, Climate Shield challenge): turning fragmented emergency
 information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Old Dhaka (Buriganga riverfront) is the full
 demonstration; flood and cyclone are examples
 
-Citizens report emergencies in Bangla, English or both. QuakeShield organises those reports into **incidents** with an
+Citizens report emergencies in Bangla, English or both. Rokkha organises those reports into **incidents** with an
 uncertainty-aware AI assessment. A coordinator of an authorised organisation verifies them and requests missions from
 rescue teams, field responders report progress, and every step is recorded with who did it. **The AI is advisory and
 holds no authority.** In the demonstration every organisation and team is **simulated and labelled so**; no agency
-uses QuakeShield.
+uses Rokkha.
 
 > **Current direction: [Product Direction v2](docs/PRODUCT-DIRECTION-v2.md) (what) and Master Plan v8 (how; top of
 > [docs/MASTER-PLAN-v3.md](docs/MASTER-PLAN-v3.md))**, owner, 4 Nov 2026. Specification: [docs/SPEC.md](docs/SPEC.md).
@@ -48,7 +50,7 @@ uses QuakeShield.
    |  saved on the phone first (IndexedDB, queue.ts): "Saved on this phone…"
    |  sync loop (sync.ts), while the page is open and online:
    |  POST /api/report -> validate -> save once (id = idempotency key) -> receipt {node: "gateway", …}
-   |  only that receipt moves the phone's copy on: "Received by the QuakeShield server at HH:MM"
+   |  only that receipt moves the phone's copy on: "Received by the Rokkha server at HH:MM"
    v
 after the response (next/server after(), src/lib/auto-assess.ts)
    provider (mock) -> validate -> unsafe-claim screen -> confidence floor -> stored, or "unavailable" with a reason
@@ -86,7 +88,7 @@ npm run area -- old-dhaka                      # rebuild one area's map pack + s
 - **Browser checks** always run against `npm run build && npm start`, never `npm run dev`.
 - **Environment:** `.env.local` is never committed. Set `SEED_COORDINATOR_PASSWORD` and `SEED_RESPONDER_PASSWORD` there, then `npm run users`. `AI_MAX_PER_MINUTE` caps AI calls (default 20).
 - **Old database:** a file from schema 5 is upgraded on start. Any other old version must be moved aside ([docs/SCHEMA.md](docs/SCHEMA.md)).
-- **Try the citizen flow:** open `/report`, tap the map, write a note (Bangla, English or both) and save. The status reads "Saved on this phone…" and then "Received by the QuakeShield server at HH:MM". Sign in as a coordinator, open `/ops`, find the report and press "Mark report as seen"; the citizen's page then says a coordinator has seen it.
+- **Try the citizen flow:** open `/report`, tap the map, write a note (Bangla, English or both) and save. The status reads "Saved on this phone…" and then "Received by the Rokkha server at HH:MM". Sign in as a coordinator, open `/ops`, find the report and press "Mark report as seen"; the citizen's page then says a coordinator has seen it.
 - **Try offline:** with the production build, cut the network (DevTools → Offline) and save a report: it stays "Saved on this phone…" and turns "Received…" only after the network is back and the page is open.
 - **Try the AI failure path:** restart with `AI_PROVIDER=off`. Reports still save; `/ops` says the assessment is unavailable.
 

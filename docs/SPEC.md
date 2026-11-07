@@ -1,4 +1,4 @@
-# QuakeShield specification (draft for owner approval)
+# Rokkha specification (draft for owner approval)
 
 Status: **approved** by the owner ("go ahead"), revision 3, 4 Nov 2026. Nothing here is built unless marked *built*.
 Product: [PRODUCT-DIRECTION-v2.md](PRODUCT-DIRECTION-v2.md). Plan: Master Plan v8 (top of [MASTER-PLAN-v3.md](MASTER-PLAN-v3.md)). Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr/](adr/). Current code: [AUDIT-2026-11-04.md](AUDIT-2026-11-04.md).

@@ -1,4 +1,4 @@
-# QuakeShield S9a — Flood forecast, risk map and early warning (spec, 7 Nov 2026)
+# Rokkha S9a — Flood forecast, risk map and early warning (spec, 7 Nov 2026)
 
 Start only after S8b is done and confirmed. At the end of S9a, stop. Do not start S9b (the language model).
 

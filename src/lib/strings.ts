@@ -6,6 +6,10 @@ import { ISO_WITH_ZONE } from "./validate";
 
 export type Lang = "bn" | "en";
 
+// R1 (Plan v10, owner 7 Nov 2026): the product name. The repo and code identifiers keep "quakeshield".
+export const APP_NAME = "Rokkha";
+export const APP_NAME_BN = "রক্ষা";
+
 // One chip per lifecycle state (see state.ts).
 export const CHIP_STATES = ["saved", "gateway", "acknowledged", "confirmed", "cleared"] as const;
 export type ChipState = (typeof CHIP_STATES)[number];
@@ -105,12 +109,12 @@ const UI: Record<string, UiEntry> = {
   // with the server's receipt (N4). The locked chip text above is not used on the web.
   cs_saved: { en: "Saved on this phone. It goes to the server when this page is open and you are online.", bn: null },
   cs_sending: { en: "Sending to the server…", bn: null },
-  cs_received: { en: "Received by the QuakeShield server at {time}. Not yet seen by a coordinator.", bn: null },
+  cs_received: { en: "Received by the Rokkha server at {time}. Not yet seen by a coordinator.", bn: null },
   cs_acknowledged: { en: "A coordinator has seen your report. This does not mean a team is on the way.", bn: null },
   cs_refused: { en: "The server could not accept this report: {reason}. It is still on this phone.", bn: null },
   rp_retry: { en: "Try again", bn: null },
   rp_999_title: { en: "In danger now? Call 999.", bn: null },
-  rp_999_body: { en: "999 is Bangladesh's free National Emergency Service (police, fire service, ambulance). QuakeShield does not call 999 for you and does not replace it.", bn: null },
+  rp_999_body: { en: "999 is Bangladesh's free National Emergency Service (police, fire service, ambulance). Rokkha does not call 999 for you and does not replace it.", bn: null },
   rp_999_call: { en: "Call 999", bn: null },
   rp_sos_title: { en: "Need help where you are?", bn: null },
   rp_sos_button: { en: "Report an emergency here", bn: null },
@@ -122,10 +126,10 @@ const UI: Record<string, UiEntry> = {
   rp_mine_title: { en: "Your reports on this phone", bn: null },
   // S7.1 (shared phones): only a report the server has received can be removed from the phone.
   rp_remove: { en: "Remove from this phone", bn: null },
-  rp_remove_confirm: { en: "Remove this report from this phone? The report will remain on the QuakeShield server.", bn: null },
+  rp_remove_confirm: { en: "Remove this report from this phone? The report will remain on the Rokkha server.", bn: null },
   rp_remove_yes: { en: "Remove", bn: null },
   rp_remove_no: { en: "Keep it", bn: null },
-  rp_removed: { en: "Removed from this phone. The report is still on the QuakeShield server.", bn: null },
+  rp_removed: { en: "Removed from this phone. The report is still on the Rokkha server.", bn: null },
   rp_remove_changed: { en: "This report could not be removed: it changed or is already gone from this phone. The list has been refreshed.", bn: null },
   rp_remove_failed: { en: "This phone's storage did not respond, so the report was not removed. It is still listed; try again.", bn: null },
   rp_mine_note: { en: "Only this phone can see this list. A report is information for coordinators; it does not dispatch anyone.", bn: null },

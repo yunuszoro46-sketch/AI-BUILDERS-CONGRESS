@@ -1,4 +1,4 @@
-# QuakeShield test log
+# Rokkha test log
 
 Record only what was actually run. Every row needs a date, a phone, and a screenshot filename.
 

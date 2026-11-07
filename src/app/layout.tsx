@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { APP_NAME, APP_NAME_BN } from "@/lib/strings";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "QuakeShield",
-  description: "Earthquake reports from citizens, organised into incidents for an authorised organisation's coordinators. Demonstration: organisations and teams are simulated.",
+  title: `${APP_NAME} · ${APP_NAME_BN}`,
+  description: "Disaster reports from citizens, organised into incidents for an authorised organisation's coordinators. Demonstration: organisations and teams are simulated.",
 };
 
 export const viewport: Viewport = {

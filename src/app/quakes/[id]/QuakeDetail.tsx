@@ -8,7 +8,7 @@ import { ageText } from "@/lib/incident-view";
 import { findQuake } from "@/lib/quake-stats";
 import { dhakaDateTime, hhmmDhaka, magToken, utcDateTime } from "@/lib/quake-view";
 import { distanceKm, type Quake } from "@/lib/quakes";
-import { uiText } from "@/lib/strings";
+import { APP_NAME, uiText } from "@/lib/strings";
 import { useLocate, useNow } from "../useLocate";
 import { useQuakes } from "../useQuakes";
 
@@ -35,7 +35,7 @@ export default function QuakeDetail() {
   const updated = feed ? hhmmDhaka(feed.fetched_at) : null;
 
   useEffect(() => {
-    if (q) document.title = `${t("qd_heading", { mag: q.mag.toFixed(1) })} · QuakeShield`;
+    if (q) document.title = `${t("qd_heading", { mag: q.mag.toFixed(1) })} · ${APP_NAME}`;
   }, [q]);
 
   return (

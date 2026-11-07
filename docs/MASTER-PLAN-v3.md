@@ -1,4 +1,4 @@
-# QuakeShield Master Plan v8 — active execution plan
+# Rokkha Master Plan v8 — active execution plan
 
 > **Master Plan v8 supersedes Master Plan v7 as the active execution plan. Master Plan v7 is retained below as
 > historical planning context.** Approved: project owner, 4 Nov 2026 ("S4 Authorization").
