@@ -5,7 +5,23 @@ One task per Claude Code session, in order. Tick the box only after the "Done wh
 Session opener, every time:
 > Read CLAUDE.md and docs/TASKS.md. Do task T0X only. Write the test first. Stop at its Done-when.
 
-## Plan v9 (owner, 7 Nov 2026) — this block wins over everything below
+## Plan v10 — Rokkha (owner, 7 Nov 2026) — this block wins over everything below
+Plan: [docs/PLAN-v10.md](PLAN-v10.md). Decision: `docs/DECISIONS.md` (7 Nov). Supersedes Plan v9 for everything after S8; S0–S8b stay as built. Deadlines unchanged (preliminary Fri 20 Nov 23:59 BST; freeze Sun 20 Dec 18:00; final Thu 24 Dec 24:00 BST; Congress Day Sat 26 Dec).
+Invariants 11 and 12 are drafted and wait for owner approval before they go into CLAUDE.md.
+
+Before the preliminary:
+- [x] **S8b** Citizen sees the team (7–9 Nov). Built and approved by the owner 7 Nov.
+- [ ] **S9a-0 Grid export** (first; a teammate is waiting): `npm run grid:export -- <area>` → `data/areas/<id>.cells.geojson`, cell ids exactly as `grid.ts`. Spec: `docs/specs/S9a-flood.md` step 0.
+- [ ] **R1** Rename to Rokkha (রক্ষা): app title, visible strings (English and Bangla), README, docs headings. Repo name, code identifiers and data-testids stay (10 Nov).
+- [ ] **S9a-1** Flood forecast per cell 24/48/72 h (Open-Meteo GFS + GloFAS), reasons, report boost, REPLAY; baseline rule until the model lands. Spec: `docs/specs/S9a-flood.md` part 1 (10–13 Nov).
+- [ ] **K1** City risk view: exposure counts per cell from OSM; never people, casualties or money (14 Nov).
+- [ ] **K2** "What if?" scenario runner, labelled SCENARIO (15 Nov).
+- [ ] **D1** Deploy: free always-on VM, HTTPS, persistent disk; backup laptop + Cloudflare Tunnel (15–17 Nov).
+- [ ] **P1** Preliminary package (18–20 Nov).
+
+Final build: S9a-2 warnings (21–26 Nov), S9c flood-aware access (27 Nov – 2 Dec), M1 model + "where water collects" (3–6 Dec), S9b real language model on synthetic data (7–12 Dec), S10 demo scenario (13–17 Dec), S11 proof and freeze (18–20 Dec). X1 first impression: spec `docs/specs/X1-first-impression.md`, date to set. Cut order and never-cut list: Plan v10 §4.
+
+## Plan v9 (owner, 7 Nov 2026) (superseded after S8 by Plan v10)
 Decisions: `docs/DECISIONS.md` (7 Nov). Product: `docs/PRODUCT-DIRECTION-v2.md`. S0–S7.1 are built (Plan v8 block below).
 - **Preliminary submission: Fri 20 Nov 2026, 23:59 BST.** Written sections and a working prototype link.
 - **Final submission: Thu 24 Dec 2026, 24:00 BST.** Demo link, repository, 3–5 min YouTube video, tool and MCP disclosure, prompt library, data and AI provenance.
