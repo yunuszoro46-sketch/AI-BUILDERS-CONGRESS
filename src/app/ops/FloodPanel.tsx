@@ -23,6 +23,7 @@ type Failure = "forecast_unavailable" | "no_replay" | "load_failed";
 
 // What the map and the impact strip need for the chosen time.
 export type FloodView = {
+  mode: FloodMode;
   cells: GeoJSON.FeatureCollection;
   cellLevels: Record<string, Level>;
   extent: ExtentLevel;
@@ -87,6 +88,7 @@ export default function FloodPanel({ area, grid, on, now, onView }: { area: Area
     if (!on || !board) { onView(null); return; }
     const level = board.extent[h].level;
     onView({
+      mode: board.mode,
       cells: floodFeatures(grid, board, h),
       cellLevels: Object.fromEntries(Object.entries(board.cells).map(([id, c]) => [id, c[h].level])),
       extent: level,

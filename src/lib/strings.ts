@@ -299,6 +299,7 @@ const UI: Record<string, UiEntry> = {
   fm_legend_buildings: { en: "Building risk: each mapped building takes its cell's flood risk, one level higher on the area's lowest ground inside the likely extent. Height from OSM building:levels × 3 m, else 2 storeys assumed. Mapped buildings, never people.", bn: null },
   fm_3d: { en: "3D buildings", bn: null },
   su_rule: { en: "Rule: {min} or more SOS in {window} minutes in one cell, far above that cell's rate in the {base} minutes before (Poisson, p < {p}). Automatic; it only flags.", bn: null },
+  su_hidden_replay: { en: "Live surges hidden during REPLAY", bn: null },
   su_card: { en: "Unusual surge: {n} SOS in 10 min", bn: null },
   su_why: { en: "In one 250 m cell ({cell}); about {expected} expected from its last hour.", bn: null },
   su_open: { en: "Open the latest report's incident", bn: null },

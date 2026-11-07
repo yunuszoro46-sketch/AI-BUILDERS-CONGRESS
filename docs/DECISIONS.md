@@ -4,6 +4,12 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — Owner: surges route and refresh approved; surges hidden in REPLAY
+
+- **Approved by the owner:** `GET /api/ops/surges` (coordinator only, like the other `/api/ops` routes) and the 30 s refresh of the live flood layer.
+- **Changed (owner):** live surge outlines are hidden while the map shows REPLAY or the rain that fell, and the page says "Live surges hidden during REPLAY". The surge cards on Do this next stay (they are today's decisions).
+- ADR 0006 and 0007 stay "proposed": the owner's message left their status as a placeholder.
+
 ## 2026-11-07 — Code review since 91d9c25 (Standards + Spec): fixes and open points
 
 - **Fixed:** the extent label "Approximate flood extent (HAND, 30 m elevation). Drains and embankments are not modelled." is now on screen with every extent (it was only in the data); a tapped building says its level and why (invariant 11); a building's ground height is the mean of the 30 m DEM cells under its outline (spec item 9; it was the centre value); the stage table, the heavy-rain line and the surge rule are shown from their own values, so the words cannot drift from the rule; one `cellPolygon` for every per-cell layer; the surge rule moved to `surge-view.ts` so /ops does not pull server code.

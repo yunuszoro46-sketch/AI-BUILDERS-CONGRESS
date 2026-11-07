@@ -24,3 +24,8 @@ export function surgeFeatures(grid: Grid, surges: readonly { cell: string; n: nu
     }),
   };
 }
+
+// Owner, 7 Nov 2026: a surge is today's signal, so a REPLAY view (or the rain that fell) hides the outlines and says so.
+export function surgesOnMap<T>(data: T, floodMode: "live" | "replay" | "observed" | null): { data: T | null; note: { key: string } | null } {
+  return floodMode === "replay" || floodMode === "observed" ? { data: null, note: { key: "su_hidden_replay" } } : { data, note: null };
+}

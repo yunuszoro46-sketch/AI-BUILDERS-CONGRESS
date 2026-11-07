@@ -11,7 +11,7 @@ import { HAZARD_COLOR } from "@/lib/map-theme";
 import type { MapLayers } from "../map/MapView";
 import FloodPanel, { type FloodView } from "./FloodPanel";
 import { EXTENT_COLOR, FLOOD_COLORS } from "@/lib/flood-view";
-import { SURGE_RULE_VARS, surgeFeatures } from "@/lib/surge-view";
+import { SURGE_RULE_VARS, surgeFeatures, surgesOnMap } from "@/lib/surge-view";
 import type { Surge } from "@/lib/surge";
 import LastUpdate from "../components/LastUpdate";
 import MissionSteps from "../components/MissionSteps";
@@ -187,6 +187,8 @@ export default function OpsPage() {
   const gridSummary = t("op_grid_summary", { reports: Object.values(states).filter((c) => c.state === "reports").length, field: Object.values(states).filter((c) => c.state === "field").length });
   const bases = useMemo(() => teams.filter((tm) => tm.base).map((tm) => ({ id: tm.name, lat: tm.base!.lat, lon: tm.base!.lon, label: `${teamShort(tm.name)} · ${t("op_simulated_base")}` })), [teams]);
 
+  const surgeMap = surgesOnMap(surgeData, floodOn && flood ? flood.mode : null);
+
   if (gate !== "ok") {
     return (
       <main className="mx-auto max-w-md p-6 text-ink">
@@ -237,10 +239,11 @@ export default function OpsPage() {
       <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <section aria-labelledby="ops-area-h" className={`min-w-0 space-y-1 lg:col-start-1 lg:row-start-1 lg:block ${tab === "map" ? "" : "hidden"}`} data-testid="ops-area">
           <h2 id="ops-area-h" className="sr-only">{t("op_area_map", { area: area.name })}</h2>
+          {surgeMap.note && surges.length > 0 && <p className="text-sm font-medium" data-testid="ops-surge-hidden">{t(surgeMap.note.key)}</p>}
           {floodOn && flood?.impact && <p className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium" role="status" data-testid="ops-impact">{t(flood.impact.key, flood.impact.vars)}</p>}
           <div className="h-80 overflow-hidden rounded-md border border-line-strong lg:h-[58vh]" data-testid="ops-area-map" data-area={area.id}>
             <MapView key={area.id} area={area} mode="workspace" theme="dark" showHazards incidents={mapIncidents} missions={mapMissions} bases={bases} grid={gridData}
-              surge={surgeData} flood={flood?.cells ?? null} extent={flood?.extentGeometry ?? null} buildings={flood ? { levels: flood.cellLevels, extent: flood.extent } : null} three={three}
+              surge={surgeMap.data} flood={flood?.cells ?? null} extent={flood?.extentGeometry ?? null} buildings={flood ? { levels: flood.cellLevels, extent: flood.extent } : null} three={three}
               layers={layers} selectedId={selected} onSelect={(id) => id && open(id)} />
           </div>
           <MapLegend layers={layers} onChange={setLayers} summary={gridSummary} three={three} onThree={setThree} />
