@@ -4,6 +4,16 @@ Team lead decisions that change a locked contract, a task's Done-when, or the de
 
 Earlier decisions (state names and events for T02, the Bangla chip text, the receipt shape and state words for T03, the audit-fix batches) were recorded inline in plan section 4 before this file existed.
 
+## 2026-11-07 — Plan v9 follow-up: both maps kept, invariant 7 amended, dates approved, hosting
+
+- **Decision:**
+  1. **Both maps are kept.** Shyamoli is not removed: it becomes `data/areas/shyamoli.json`, the second area that proves any-area. Old Dhaka is the main demo area. Mirpur is dropped. Only text that calls Shyamoli *the* demo area changes.
+  2. **Invariant 7 amended** (CLAUDE.md) as drafted, with one change: when the mission ends the line does not just disappear. Completed: "The team marked this rescue as complete." Aborted: "The team's mission was stopped. Your report is still with the coordinators." The 5-minute staleness rule is approved. S8b is unblocked.
+  3. **Ticket dates approved** as proposed in the Plan v9 block.
+  4. **Hosting:** a free, always-on cloud VM with a persistent disk and HTTPS; the laptop with a Cloudflare Tunnel as the backup. A deploy ticket comes before the 19–20 Nov preliminary package. No paid services.
+- **Why:** two areas prove any-area with data already built; a citizen should learn how a mission ended rather than see the line vanish; the preliminary submission needs a working link.
+- **Decided by:** owner, in chat, 7 Nov 2026.
+
 ## 2026-11-07 — Plan v9: two submissions, Old Dhaka, any-area, S8a/S8b, a "before" layer
 
 - **Decision:**

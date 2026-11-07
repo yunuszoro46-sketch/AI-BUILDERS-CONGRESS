@@ -25,7 +25,7 @@ Preliminary submission **Fri 20 Nov 2026, 23:59 BST** (written sections + workin
 4. Report `id` is `crypto.randomUUID()` at save time and reused forever. A retry is the same POST.
 5. `/api/*` is never cached by the service worker.
 6. Classifier failure, timeout, or low confidence yields `"unclassified"`, never a guess shown as fact.
-7. No UI string says: sent, delivered, help is coming, safe route, real-time.
+7. No UI string says: sent, delivered, help is coming, safe route, real-time. **Exception (S8b; owner, 7 Nov 2026):** the citizen's page may say a team is on the way **only** when a real mission exists for that report's incident and its assigned team has itself marked the mission `en_route`; it names the team. Distance and arrival time are always labelled estimates. Every team update shows its age, and one older than 5 minutes is shown as out of date. When the mission ends the line changes, it does not just disappear: completed → "The team marked this rescue as complete."; aborted → "The team's mission was stopped. Your report is still with the coordinators." Acknowledgement alone never says a team is coming, and "help is coming" stays banned.
 8. Every hazard shows its state and age. "No reports" never means "clear".
 9. Only a signed-in coordinator can verify, set `confirmed` or `cleared`, link reports, set an incident's priority, or request and approve missions. Automation and AI can only suggest. The public only reports. (Amended from "verifier (PIN)" by the owner, 4 Nov 2026.)
 10. Earthquake data always shows its source and when it was fetched. No connection never means "no earthquakes".

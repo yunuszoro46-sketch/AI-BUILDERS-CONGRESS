@@ -13,16 +13,18 @@ Decisions: `docs/DECISIONS.md` (7 Nov). Product: `docs/PRODUCT-DIRECTION-v2.md`.
 - **Feature freeze: Sun 20 Dec 18:00.** The 17 Nov freeze is dropped. 21–23 Dec: stabilization and the final package only.
 - **Demo area: Old Dhaka, Buriganga riverfront** (Lalbagh Fort – Chawkbazar – riverfront; about W 90.385, S 23.705, E 90.405, N 23.722, to be checked on OSM). Replaces Shyamoli.
 
-Ticket dates below are **proposed** (owner to confirm). Order is fixed: S8a, S8, S8b, S9, then S10 and S11.
+Ticket dates approved by the owner (7 Nov). Order is fixed: S8a, S8, S8b, S9, deploy, then S10 and S11.
 
-- [ ] **S8a Any area, Old Dhaka first (proposed Sat 7 – Mon 9 Nov).** `data/ward.json` becomes `data/areas/<id>.json`; one build command per area (map tiles, glyphs, graph); an area switcher on `/ops`; Old Dhaka built and checked on OSM; Mirpur built as the second area to prove it; Shyamoli removed from strings, docs and seed data.
-  Done when: both areas build from one command each; `/ops` switches between them; no Shyamoli text in the running app; the map renders with the network unplugged for the selected area.
-- [ ] **S8 Map + rescue operations board, 250 m grid (proposed Tue 10 – Fri 13 Nov), on Old Dhaka.**
+- [ ] **S8a Any area: Old Dhaka (main) and Shyamoli (second) (Sat 7 – Mon 9 Nov).** `data/ward.json` becomes `data/areas/<id>.json`; one build command per area (map tiles, glyphs, graph); an area switcher on `/ops`; Old Dhaka built and checked on OSM as the main demo area; Shyamoli kept as `data/areas/shyamoli.json`, the second area that proves any-area. Text that calls Shyamoli *the* demo area changes; Shyamoli itself stays.
+  Done when: both areas build from one command each; `/ops` switches between them; Old Dhaka is the default; the map renders with the network unplugged for the selected area.
+- [ ] **S8 Map + rescue operations board, 250 m grid (Tue 10 – Fri 13 Nov), on Old Dhaka.**
   - **First:** fix an incident staying "in response" after all its missions are aborted.
   - Then the old S8 plus the grid, with these visual goals: dark ops map; the Buriganga in blue; Bangla + English landmark labels as HTML markers; incidents by priority; teams on the map; 250 m heat grid of possibly trapped people (with its legend); lanes coloured by estimated vehicle access (labelled estimate); ghats marked; an opening zoom from Dhaka to the area; an AI "Do this next" list (advisory).
-- [ ] **S8b Citizen sees the team (proposed Sat 14 – Sun 15 Nov). Blocked: needs the invariant 7 amendment approved first.** Once a real mission's team has marked itself en route, `/report` shows the team, distance and ETA (labelled estimates, with the age of the last update) and a Signal button when the team is near (reuse the W8 flash + tone and the locate request).
-- [ ] **S9 AI v2 (proposed Mon 16 – Wed 18 Nov).** As the Plan v8 S9, plus a **"before" layer**: an AI risk estimate per 250 m cell from density, building-age and lane-width proxies; synthetic and labelled; advisory.
-- [ ] **Preliminary package (Thu 19 – Fri 20 Nov 23:59 BST).** Written sections and a working prototype link (hosting: owner to decide).
+- [ ] **S8b Citizen sees the team (Sat 14 – Sun 15 Nov).** Invariant 7 amended (owner, 7 Nov). Once a real mission's team has marked itself en route, `/report` shows the team, distance and ETA (labelled estimates, with the age of the last update; older than 5 minutes shown as out of date) and a Signal button when the team is near (reuse the W8 flash + tone and the locate request). When the mission ends: completed → "The team marked this rescue as complete."; aborted → "The team's mission was stopped. Your report is still with the coordinators."
+- [ ] **S9 AI v2 (Mon 16 – Wed 18 Nov).** As the Plan v8 S9, plus a **"before" layer**: an AI risk estimate per 250 m cell from density, building-age and lane-width proxies; synthetic and labelled; advisory.
+- [ ] **Deploy (by Thu 19 Nov, before the preliminary package).** A free, always-on cloud VM with a persistent disk (SQLite file) and HTTPS; the production build (`npm run build && npm start`); secrets only in the server's environment; synthetic, labelled demo data only. Backup: the laptop with a Cloudflare Tunnel. No paid services.
+  Done when: the HTTPS link serves `/report`, `/ops` and `/field`; a report saved there survives a restart of the app and of the VM; the backup tunnel has been tried once.
+- [ ] **Preliminary package (Thu 19 – Fri 20 Nov 23:59 BST).** Written sections and the working prototype link from the deploy ticket.
 - [ ] **S10 Old Dhaka demo scenario (after 20 Nov; date to set).** Replay/reset through the real workflows, simulated labels, a live public report possible.
 - [ ] **S11 Proof and freeze (by Sun 20 Dec 18:00).** End-to-end run, independent review, freeze.
 - [ ] **Final package (21 – 24 Dec 24:00 BST).** Demo link, repository, 3–5 min video, tool/MCP disclosure, prompt library, data and AI provenance.

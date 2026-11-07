@@ -35,7 +35,7 @@ uses QuakeShield.
 | Item | Status |
 | --- | --- |
 | Direction | **Product Direction v2 + Plan v9** (owner, 7 Nov 2026; [DECISIONS](docs/DECISIONS.md), top of [TASKS](docs/TASKS.md)). [docs/SPEC.md](docs/SPEC.md) holds the non-negotiables N1–N6, the architecture, lifecycles and security. |
-| Next task | **S8a** any area: `data/areas/<id>.json`, an area switcher on `/ops`, Old Dhaka first and Mirpur second; then S8 on Old Dhaka. S1–S7.1 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
+| Next task | **S8a** any area: `data/areas/<id>.json`, an area switcher on `/ops`, Old Dhaka (main) and Shyamoli (second); then S8 on Old Dhaka. S1–S7.1 are built and waiting for browser confirmation; the eval labels await the owner and a second labeller. |
 | Automated checks | `npm run check` is green: type check, lint (0 warnings), **66 test files, 1174 tests**, production build, service-worker check. GitHub Actions runs it on every push to `main`; the latest runs passed. |
 | AI | **A deterministic mock only.** No real model is connected. Gemini is planned as an isolated task after AI-8. |
 | Database | SQLite, WAL, schema version **7** (fresh, ADR 0005). Any older file is refused untouched; move it aside. |
@@ -131,7 +131,7 @@ Status words: **Accepted** means the owner confirmed it in the browser. **Built*
 
 ## 5. What needs to be done
 
-Plan v9, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Dates after S7.1 are proposed. Full
+Plan v9, strictly in order, one ticket at a time; each ends with the owner's browser confirmation. Dates approved 7 Nov. Full
 "Done when" for each: the top block of [docs/TASKS.md](docs/TASKS.md). Details: [docs/SPEC.md](docs/SPEC.md) §8.
 
 | # | Ticket | Day |
@@ -145,10 +145,11 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 | S6 | Missions with simulated teams, `/field` | **built** 4 Nov, awaiting confirmation |
 | S7 | Citizen flow: SOS, consent, 999 line, offline queue with honest wording | **built** 4 Nov, awaiting confirmation |
 | S7.1 | Remove a received report from the phone, queue cleanup, start-up race fixed | **built** 4 Nov, awaiting confirmation |
-| S8a | Any area: `data/areas/<id>.json`, one build per area, area switcher on `/ops`; Old Dhaka, then Mirpur; Shyamoli removed | Sat 7 – Mon 9 Nov |
+| S8a | Any area: `data/areas/<id>.json`, one build per area, area switcher on `/ops`; Old Dhaka (main) and Shyamoli (second) | Sat 7 – Mon 9 Nov |
 | S8 | First the "in response after all missions aborted" fix; then the dark ops map on Old Dhaka: Buriganga, Bangla + English landmarks, incidents by priority, teams, 250 m grid of possibly trapped, estimated lane access, ghats, opening zoom, AI "Do this next" | Tue 10 – Fri 13 Nov |
-| S8b | Citizen sees the team (team, distance, ETA as estimates; Signal button). Blocked on the invariant 7 amendment | Sat 14 – Sun 15 Nov |
+| S8b | Citizen sees the team (team, distance, ETA as estimates; Signal button; how the mission ended). Invariant 7 amended 7 Nov | Sat 14 – Sun 15 Nov |
 | S9 | AI v2: deeper analysis, disaster-level and coordination intelligence, real provider for synthetic data, flood/cyclone examples, a "before" risk layer per grid cell | Mon 16 – Wed 18 Nov |
+| — | Deploy: free cloud VM + HTTPS (backup: laptop + Cloudflare Tunnel) | by Thu 19 Nov |
 | — | **Preliminary submission** (written sections + prototype link) | **Fri 20 Nov 23:59 BST** |
 | S10 | Old Dhaka demo scenario with replay/reset | after 20 Nov |
 | S11 | End-to-end proof, review, **freeze 18:00** | by **Sun 20 Dec** |
@@ -159,8 +160,7 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 **Open inputs:**
 
 - non-code tickets NC1–NC6 (TASKS): business model one-pager, NRB advisor, CloudCamp mentor request, a second eval labeller, Bangla for the new citizen strings, an AI-use log for the prompt library;
-- where the prototype link for 20 Nov is hosted;
-- approval of the invariant 7 amendment (S8b).
+- the cloud VM account for the deploy ticket (free tier).
 
 **Not before 24 Dec** (the platform list in SPEC §8):
 
@@ -187,7 +187,7 @@ Plan v9, strictly in order, one ticket at a time; each ends with the owner's bro
 | No photos | Not in the slice; a bounded upload endpoint is on the platform list. |
 | Login backoff is per username | Route handlers cannot see the client address; set `TRUST_PROXY=1` only behind a real proxy. |
 | Nothing tested on a real phone | All checks ran in headless Chromium against the production build; network failures were simulated. |
-| The built map is still the Shyamoli box | Old Dhaka replaces it in S8a (Plan v9). Neither is an official ward; facility facts still need a person to verify them. |
+| The built map is still only the Shyamoli box | S8a adds Old Dhaka as the main area and keeps Shyamoli as the second. Neither is an official ward; facility facts still need a person to verify them. |
 
 ## 7. Pages and API
 
@@ -240,7 +240,7 @@ The full rules are in [CLAUDE.md](CLAUDE.md). The ones you will hit:
   - Failure means "unavailable" with the safe fallback, never a guess.
   - The AI never confirms, clears, dispatches or merges.
   - Keys live in `.env.local` on the server only.
-- **Words never on screen:** sent, delivered, help is coming, safe route, real-time, "AI verified", "building safe". Use "I'm OK", never "safe", for status messages.
+- **Words never on screen:** sent, delivered, help is coming, safe route, real-time (one exception from S8b: a team named as on the way only after it marked its own mission en route; see CLAUDE.md invariant 7), "AI verified", "building safe". Use "I'm OK", never "safe", for status messages.
 - **Colour:** red, orange and yellow mean priority only, and every marker also carries a letter. Magnitude uses its own purple scale. No green.
 
 ## 9. Code layout, stack and documents

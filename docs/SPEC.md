@@ -201,7 +201,7 @@ Superseded on 7 Nov 2026 by **Plan v9** (the top block of [TASKS.md](TASKS.md); 
 - feature freeze **Sun 20 Dec 18:00**; 21–23 Dec stabilization and the final package;
 - final submission **Thu 24 Dec 2026, 24:00 BST**; Congress Day Sat 26 Dec;
 - demo area **Old Dhaka** (Buriganga riverfront) instead of Shyamoli; any area through `data/areas/<id>.json` (S8a);
-- new tickets S8a (any area), S8b (citizen sees the team; needs an invariant 7 amendment) and a "before" risk layer in S9.
+- new tickets S8a (any area: Old Dhaka main, Shyamoli kept as the second area), S8b (citizen sees the team; invariant 7 amended 7 Nov), a deploy ticket before the preliminary package (free cloud VM + HTTPS; laptop + Cloudflare Tunnel as backup) and a "before" risk layer in S9.
 
 The v7 roadmap is kept in git history (commit ad8a3f3).
 
