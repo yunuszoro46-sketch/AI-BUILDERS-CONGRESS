@@ -1,6 +1,5 @@
-# Rokkha (রক্ষা)
 
-*Formerly QuakeShield. The repository, code identifiers and test ids keep the old name.*
+
 
 **AI-Powered Disaster Intelligence** (AI Builders Congress, Climate Shield challenge): turning fragmented emergency
 information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Old Dhaka (Buriganga riverfront) is the full
