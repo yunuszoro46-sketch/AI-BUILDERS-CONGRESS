@@ -2,7 +2,7 @@
 
 
 **AI-Powered Disaster Intelligence** (AI Builders Congress, Climate Shield challenge): turning fragmented emergency
-information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Old Dhaka (Buriganga riverfront) is the full
+information into organised, actionable rescue intelligence. Multi-hazard: an earthquake in Old Dhaka (Buriganga riverfront) is the ful
 demonstration; flood and cyclone are examples
 
 Citizens report emergencies in Bangla, English or both. Rokkha organises those reports into **incidents** with an
